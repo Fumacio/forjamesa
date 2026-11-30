@@ -121,6 +121,12 @@ export interface Note {
   updatedAt: number;
 }
 
+export interface Journal {
+  text: string;
+  shared: boolean; // visible para los jugadores
+  updatedAt: number;
+}
+
 export interface DiceTermResult {
   expr: string;
   rolls: number[];
@@ -159,7 +165,9 @@ export interface Campaign {
   tokens: Token[];
   combat: CombatState;
   map: MapState;
-  notes: Note[];
+  notes: Note[]; // formato antiguo; se fusiona en `journal`
+  /** Diario de la campaña: un único documento que escribe el DM. */
+  journal?: Journal;
   chat: ChatMessage[];
 }
 
@@ -208,6 +216,8 @@ export type Action =
   | { type: 'fog/all'; reveal: boolean }
   | { type: 'note/upsert'; note: Note }
   | { type: 'note/delete'; id: string }
+  | { type: 'journal/update'; text?: string; shared?: boolean }
+  | { type: 'map/clear' }
   | { type: 'chat/send'; text: string; whisper?: boolean }
   | { type: 'chat/roll'; expression: string; label?: string; whisper?: boolean }
   | { type: 'chat/clear' };

@@ -345,6 +345,17 @@ function SettingsTab({ state, dispatch }: { state: CampaignView; dispatch: Dispa
           </button>
         </div>
       )}
+      <div className="span2 me-danger">
+        <button
+          className="btn small danger"
+          onClick={async () => {
+            if (await ask('¿Vaciar el mapa? Se quitan todas las fichas, el atrezo y el terreno pintado. Las hojas de personaje y el bestiario se conservan.', { confirm: 'Vaciar mapa', danger: true }))
+              dispatch({ type: 'map/clear' });
+          }}
+        >
+          Vaciar el mapa
+        </button>
+      </div>
     </div>
   );
 }

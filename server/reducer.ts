@@ -34,6 +34,7 @@ export function newCampaign(name: string, description: string): Campaign {
       showGrid: true, fogEnabled: false, revealed: [], feetPerCell: 5,
     },
     notes: [],
+    journal: { text: '', shared: false, updatedAt: now },
     chat: [],
   };
 }
@@ -173,7 +174,24 @@ function doRoll(c: Campaign, actor: Actor, expression: string, rng: Rng, label?:
  * Devuelve true si hay que persistir/emitir.
  */
 export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
+  ensureJournal(c);
   switch (action.type) {
+    case 'journal/update': {
+      requireGm(actor);
+      if (action.text !== undefined) c.journal!.text = String(action.text).slice(0, 200_000);
+      if (action.shared !== undefined) c.journal!.shared = !!action.shared;
+      c.journal!.updatedAt = Date.now();
+      break;
+    }
+    case 'map/clear': {
+      requireGm(actor);
+      // Deja el tablero vacío: sin fichas, atrezo, terreno pintado ni niebla revelada
+      c.tokens = [];
+      c.map.tiles = {};
+      c.map.revealed = [];
+      c.combat = { active: false, round: 0, turnTokenId: null, log: [] };
+      break;
+    }
     case 'campaign/update': {
       requireGm(actor);
       if (action.name !== undefined) c.name = String(action.name).slice(0, 80) || c.name;
@@ -603,6 +621,17 @@ function tickConditions(c: Campaign, t: Token) {
   }
 }
 
+/** Campañas antiguas: fusiona las notas sueltas en el diario único. */
+export function ensureJournal(c: Campaign) {
+  if (c.journal) return;
+  const text = c.notes
+    .slice()
+    .reverse()
+    .map((n) => `## ${n.title}\n\n${n.body}`.trim())
+    .join('\n\n');
+  c.journal = { text, shared: c.notes.some((n) => n.shared), updatedAt: Date.now() };
+}
+
 /** 0 = caído, 1 = crítico (≤25 %), 2 = malherido (≤50 %), 3 = herido, 4 = ileso. */
 export function healthBucket(t: Pick<Token, 'hp' | 'maxHp'>): number {
   if (t.hp <= 0) return 0;
@@ -612,6 +641,7 @@ export function healthBucket(t: Pick<Token, 'hp' | 'maxHp'>): number {
 
 /** Vista filtrada para un cliente: los jugadores no ven fichas ocultas, susurros ajenos ni notas privadas. */
 export function viewFor(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
+  ensureJournal(c);
   const me = actor.name.toLowerCase();
   const base = {
     ...c,
@@ -633,7 +663,8 @@ export function viewFor(c: Campaign, actor: Actor, online: Actor[]): CampaignVie
       ...c.combat,
       turnTokenId: c.combat.turnTokenId && hiddenIds.has(c.combat.turnTokenId) ? null : c.combat.turnTokenId,
     },
-    notes: c.notes.filter((n) => n.shared),
+    notes: [],
+    journal: c.journal?.shared ? c.journal : { text: '', shared: false, updatedAt: c.journal?.updatedAt ?? 0 },
     chat: c.chat.filter((m) => !m.whisper || m.author.toLowerCase() === me),
     monsters: [],
   };

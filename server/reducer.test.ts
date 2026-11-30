@@ -147,3 +147,27 @@ test('pintar terreno por casillas y recortar al achicar el mapa', () => {
   applyAction(c, { type: 'terrain/clear' }, gm, rng);
   assert.deepEqual(c.map.tiles, {});
 });
+
+test('diario único y vaciar el mapa', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'journal/update', text: 'Sesión 1: llegan al faro.' }, gm, rng);
+  assert.equal(c.journal!.text, 'Sesión 1: llegan al faro.');
+  assert.equal(viewFor(c, ana, []).journal!.text, '', 'privado por defecto');
+  applyAction(c, { type: 'journal/update', shared: true }, gm, rng);
+  assert.equal(viewFor(c, ana, []).journal!.text, 'Sesión 1: llegan al faro.');
+  assert.throws(() => applyAction(c, { type: 'journal/update', text: 'x' }, ana, rng), ActionError);
+
+  // Campaña antigua con notas sueltas
+  const old = newCampaign('Vieja', '');
+  delete old.journal;
+  old.notes = [{ id: 'a', title: 'Sesión 2', body: 'B', shared: false, updatedAt: 0 }, { id: 'b', title: 'Sesión 1', body: 'A', shared: true, updatedAt: 0 }];
+  const v = viewFor(old, gm, []);
+  assert.equal(v.journal!.text, '## Sesión 1\n\nA\n\n## Sesión 2\n\nB');
+
+  applyAction(c, { type: 'token/addProp', prop: 'mesa' }, gm, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);
+  applyAction(c, { type: 'terrain/paint', cells: ['1,1'], terrain: 'musgo' }, gm, rng);
+  applyAction(c, { type: 'map/clear' }, gm, rng);
+  assert.equal(c.tokens.length, 0);
+  assert.deepEqual(c.map.tiles, {});
+});

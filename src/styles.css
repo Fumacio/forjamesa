@@ -374,6 +374,37 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .prop-item span { color: var(--ink); }
 .prop-item:hover { border-color: var(--verdigris); background: #fff8e8; }
 
+/* Panel lateral (Personajes, Bestiario, Diario) junto al tablero */
+.table-layout.with-panel { grid-template-columns: minmax(400px, 34vw) 1fr 380px; }
+.side-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid #000; box-shadow: 6px 0 18px rgba(0, 0, 0, 0.35); z-index: 3; }
+.side-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule); }
+.side-panel-head h3 { display: flex; align-items: center; gap: 8px; font-size: 22px; }
+.side-panel-body { flex: 1; min-height: 0; overflow: auto; }
+.side-panel .split { height: 100%; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+.side-panel .list-pane { max-height: 32vh; border-right: 0; border-bottom: 1px solid var(--rule); box-shadow: none; }
+.side-panel .detail-pane { padding: 14px 16px; }
+.side-panel .stat-row, .side-panel .abilities { grid-template-columns: repeat(3, 1fr); }
+.side-panel .sheet-head { flex-wrap: wrap; }
+.side-panel .name-input { font-size: 26px; }
+.side-panel .statblock { max-width: none; padding: 14px 16px; }
+.side-panel .sb-abilities { grid-template-columns: repeat(3, 1fr); }
+.side-panel .attacks td.actions { white-space: normal; }
+.journal { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 14px; }
+.journal-bar { display: flex; align-items: center; gap: 8px; }
+.journal-text { flex: 1; min-height: 280px; resize: none; font: 18px/1.65 var(--display); background: rgba(255, 250, 235, 0.55); border-color: var(--rule-soft); padding: 12px 14px; }
+.journal-read { white-space: pre-wrap; font: 18px/1.7 var(--display); padding: 4px 2px; }
+@media (max-width: 1000px) and (min-width: 701px) {
+  /* Panel a la izquierda del mapa; iniciativa y chat debajo de ambos */
+  .table-layout.with-panel { grid-template-columns: minmax(300px, 44%) 1fr; }
+  .table-layout.with-panel .side-panel { grid-column: 1; grid-row: 1; height: 58vh; }
+  .table-layout.with-panel .map-area { grid-column: 2; grid-row: 1; }
+  .table-layout.with-panel .sidebar { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 700px) {
+  .table-layout.with-panel { grid-template-columns: 1fr; }
+  .side-panel { position: fixed; left: 0; right: 0; bottom: 0; top: 96px; z-index: 40; border-right: 0; }
+}
+
 /* Tablero 3D */
 .board3d { position: absolute; inset: 0; cursor: grab; }
 .board3d.tool-ruler, .board3d.tool-ping { cursor: crosshair; }
@@ -614,3 +645,4 @@ kbd { font: 14px var(--ui); background: var(--vellum-3); border: 1px solid var(-
   .topbar { gap: 8px 10px; padding: 6px 10px; }
   .topbar-right { gap: 6px; flex-wrap: wrap; }
 }
+.me-danger { border-top: 1px solid var(--rule-soft); padding-top: 10px; margin-top: 4px; }

@@ -15,7 +15,9 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 - **Personajes**: hoja con características, salvaciones, CA, PG, ataques con tirada de impacto, daño y crítico. Cada jugador edita solo sus fichas.
 - **Bestiario**: 26 criaturas del SRD 5.1 y criaturas propias. Al añadirlas se tiran sus PG.
 - **Chat y dados**: `/r 2d20kh1+5 # sigilo`, `/gr` (tirada secreta del DM), `/w` (mensaje privado al DM), bandeja de dados con ventaja/desventaja. Las tiradas se hacen en el servidor con un generador criptográfico.
-- **Diario**: notas de sesión del DM, privadas o compartidas con el grupo.
+- **Diario**: un único documento por campaña; se abre al costado con el botón Diario, se escribe directamente y se guarda solo. El DM decide si los jugadores pueden leerlo. (Las notas sueltas de versiones anteriores se fusionan en él.)
+- **Paneles laterales**: Personajes, Bestiario y Diario se abren al costado del tablero, que siempre queda visible.
+- **Vaciar el mapa** (Editor de mapas → Ajustes): quita fichas, atrezo y terreno pintado, conservando hojas de personaje y bestiario.
 - **Comodidad en partida** (ideas tomadas de Foundry VTT, Roll20, Owlbear Rodeo y Fantasy Grounds):
   - Barra de acciones rápidas sobre el tablero con iniciativa, ataques, daño, crítico, pruebas y salvaciones, y un interruptor de ventaja/desventaja.
   - La cámara sigue el turno; un clic en la iniciativa centra la ficha. Atajo `C` para centrar.

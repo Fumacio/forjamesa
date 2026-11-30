@@ -8,11 +8,11 @@ import CombatPanel from '../components/CombatPanel.tsx';
 import ChatPanel from '../components/ChatPanel.tsx';
 import CharactersTab from '../components/CharactersTab.tsx';
 import BestiaryTab from '../components/BestiaryTab.tsx';
-import NotesTab from '../components/NotesTab.tsx';
+import JournalPanel from '../components/JournalPanel.tsx';
 import QuickBar from '../components/QuickBar.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
 
-type Tab = 'mesa' | 'personajes' | 'bestiario' | 'diario';
+type Panel = 'personajes' | 'bestiario' | 'diario';
 
 export default function CampaignPage() {
   const { id = '' } = useParams();
@@ -34,7 +34,8 @@ export default function CampaignPage() {
 
   const conn = useCampaign(id, identity.name, identity.gmKey);
   const { state, dispatch } = conn;
-  const [tab, setTab] = useState<Tab>('mesa');
+  // Panel lateral abierto junto al tablero (el mapa siempre queda visible)
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [showInvite, setShowInvite] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -43,7 +44,6 @@ export default function CampaignPage() {
   const focusToken = (tokenId: string) => {
     setSelected(tokenId);
     setFocus({ id: tokenId, n: Date.now() });
-    setTab('mesa');
   };
 
   // "?" abre la ayuda de atajos
@@ -68,11 +68,10 @@ export default function CampaignPage() {
   const tabs = useMemo(
     () =>
       [
-        { id: 'mesa', label: 'Mesa', icon: 'mapa' },
         { id: 'personajes', label: 'Personajes', icon: 'personajes' },
         ...(isGm ? [{ id: 'bestiario', label: 'Bestiario', icon: 'bestiario' }] : []),
         { id: 'diario', label: 'Diario', icon: 'diario' },
-      ] as { id: Tab; label: string; icon: string }[],
+      ] as { id: Panel; label: string; icon: string }[],
     [isGm],
   );
 
@@ -123,7 +122,13 @@ export default function CampaignPage() {
         </div>
         <nav className="tabs">
           {tabs.map((t) => (
-            <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+            <button
+              key={t.id}
+              className={`tab ${panel === t.id ? 'active' : ''}`}
+              aria-pressed={panel === t.id}
+              title={panel === t.id ? `Cerrar ${t.label.toLowerCase()}` : `Abrir ${t.label.toLowerCase()} al costado`}
+              onClick={() => setPanel((cur) => (cur === t.id ? null : t.id))}
+            >
               <Icon name={t.icon} size={17} />
               {t.label}
             </button>
@@ -159,9 +164,25 @@ export default function CampaignPage() {
         </div>
       </header>
 
-      <main className={`content tab-${tab}`}>
-        {tab === 'mesa' && (
-          <div className="table-layout">
+      <main className="content">
+          <div className={`table-layout ${panel ? 'with-panel' : ''}`}>
+            {panel && (
+              <aside className={`side-panel sheet-paper panel-${panel}`} aria-label={tabs.find((t) => t.id === panel)?.label}>
+                <div className="side-panel-head">
+                  <h3>
+                    <Icon name={tabs.find((t) => t.id === panel)?.icon ?? 'diario'} size={20} /> {tabs.find((t) => t.id === panel)?.label}
+                  </h3>
+                  <button className="btn ghost small" onClick={() => setPanel(null)} aria-label="Cerrar el panel">
+                    ✕
+                  </button>
+                </div>
+                <div className="side-panel-body">
+                  {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
+                  {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
+                  {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
+                </div>
+              </aside>
+            )}
             <div className="map-area">
               <MapBoard
                 state={state}
@@ -180,10 +201,6 @@ export default function CampaignPage() {
               <ChatPanel state={state} dispatch={dispatch} target={state.tokens.find((t) => t.id === selected) ?? null} />
             </aside>
           </div>
-        )}
-        {tab === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
-        {tab === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => setTab('mesa')} />}
-        {tab === 'diario' && <NotesTab state={state} dispatch={dispatch} />}
       </main>
 
       {conn.toast && <div className="toast">{conn.toast}</div>}
