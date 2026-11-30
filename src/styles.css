@@ -280,6 +280,23 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .map-toolbar .tool.active { color: var(--walnut); background: var(--gilt-2); }
 .map-toolbar select { width: 38px; padding: 2px; font-size: 12px; background: var(--walnut-3); color: #f1e4c6; border-color: #5a4633; }
 .map-toolbar .sep { height: 1px; background: #4a3828; margin: 3px 2px; }
+/* Tablero 3D */
+.board3d { position: absolute; inset: 0; cursor: grab; }
+.board3d.tool-ruler, .board3d.tool-ping { cursor: crosshair; }
+.board3d.tool-reveal, .board3d.tool-hide { cursor: cell; }
+.board3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.board3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #eadcbd; font: italic 20px var(--display); }
+.labels3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.l3d { position: absolute; left: 0; top: 0; white-space: nowrap; font: 15px var(--display); padding: 1px 8px; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.l3d-name { background: rgba(235, 223, 196, 0.94); color: var(--ink); }
+.l3d-move, .l3d-ruler { background: var(--rubric); color: #f6e6d8; }
+.map-toolbar .mode-toggle { font: 15px var(--display-sc); }
+.cam3d { position: absolute; right: 14px; top: 14px; display: flex; gap: 3px; background: rgba(28, 20, 15, 0.94); border: 1px solid #000; border-radius: 8px; padding: 4px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); }
+.cam3d button { width: 34px; height: 32px; border: 0; border-radius: 5px; background: transparent; color: #cdbb95; font-size: 17px; cursor: pointer; }
+.cam3d button:hover { background: var(--walnut-3); color: #f1e4c6; }
+.hint3d { position: absolute; right: 14px; top: 58px; color: rgba(234, 220, 189, 0.8); font-size: 13px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+@media (max-width: 700px) { .hint3d { display: none; } }
+
 /* Zona del tablero: mapa + barra de acciones rápidas */
 .map-area { position: relative; min-height: 0; min-width: 0; }
 .map-area > .map-viewport { position: absolute; inset: 0; }

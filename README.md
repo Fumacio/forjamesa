@@ -6,6 +6,7 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 
 - **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran solo con su nombre.
 - **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
+- **Vista 3D** (botón `3D` del tablero, con [three.js](https://threejs.org)): el mapa como losa sobre una mesa de madera, miniaturas con peana y medallón, sombras, niebla en bloques y cámara orbital (arrastrar para mover, clic derecho para girar, rueda para acercar, o los botones de giro). Funcionan mover fichas, regla, señales y pincel de niebla. Se descarga solo al activarla.
 - **Niebla de guerra**: el DM revela o cubre casillas con pincel; los jugadores no ven lo que hay en zonas ocultas.
 - **Combate**: iniciativa automática (tirada del servidor), orden de turnos, rondas, daño/curación con PG temporales, estados (condiciones 5e), salvaciones de muerte, aviso de concentración, fichas ocultas y dificultad del encuentro según PX.
 - **Personajes**: hoja con características, salvaciones, CA, PG, ataques con tirada de impacto, daño y crítico. Cada jugador edita solo sus fichas.

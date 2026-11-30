@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CampaignView, Ping, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { Icon, MAP_PRESETS, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
+
+// El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
+const Board3D = lazy(() => import('./Board3D.tsx'));
 
 type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
 
@@ -21,6 +24,14 @@ interface Props {
 }
 
 const FOLLOW_KEY = 'forjamesa.seguirTurno';
+const MODE3D_KEY = 'forjamesa.modo3d';
+const readMode3d = () => {
+  try {
+    return localStorage.getItem(MODE3D_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 const readFollow = () => {
   try {
     return localStorage.getItem(FOLLOW_KEY) !== '0';
@@ -58,11 +69,31 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [showSettings, setShowSettings] = useState(false);
   const [follow, setFollow] = useState(readFollow);
   const [panning, setPanning] = useState(false);
+  const [mode3d, setMode3d] = useState(readMode3d);
+  const [panReq, setPanReq] = useState<{ x: number; y: number; n: number } | null>(null);
+  const [resetReq, setResetReq] = useState(0);
   const fitted = useRef(false);
+
+  const toggle3d = () => {
+    setMode3d((m) => {
+      try {
+        localStorage.setItem(MODE3D_KEY, m ? '0' : '1');
+      } catch {
+        /* sin almacenamiento */
+      }
+      return !m;
+    });
+    setDrag(null);
+    setRuler(null);
+  };
 
   /** Centra la vista en una ficha con una transición corta. */
   const panTo = useCallback(
     (t: Token) => {
+      if (mode3d) {
+        setPanReq({ x: t.x + t.size / 2, y: t.y + t.size / 2, n: Date.now() });
+        return;
+      }
       const el = viewportRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
@@ -70,7 +101,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       setView((v) => ({ ...v, x: r.width / 2 - (t.x + t.size / 2) * cell * v.scale, y: r.height / 2 - (t.y + t.size / 2) * cell * v.scale }));
       window.setTimeout(() => setPanning(false), 450);
     },
-    [cell],
+    [cell, mode3d],
   );
 
   // Seguir el turno: al cambiar el turno, la cámara va a la ficha activa
@@ -100,12 +131,16 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   };
 
   const fit = useCallback(() => {
+    if (mode3d) {
+      setResetReq((n) => n + 1);
+      return;
+    }
     const el = viewportRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     const scale = Math.min(r.width / W, r.height / H, 1.5) * 0.95;
     setView({ scale, x: (r.width - W * scale) / 2, y: (r.height - H * scale) / 2 });
-  }, [W, H]);
+  }, [W, H, mode3d]);
 
   useLayoutEffect(() => {
     if (!fitted.current) {
@@ -133,7 +168,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         if (pendingFog?.cells.has(k)) vis = pendingFog.reveal;
         if (!vis) ctx.fillRect(x, y, 1, 1);
       }
-  }, [map.fogEnabled, map.cols, map.rows, revealed, pendingFog]);
+  }, [map.fogEnabled, map.cols, map.rows, revealed, pendingFog, mode3d]);
 
   const toWorld = (clientX: number, clientY: number) => {
     const r = viewportRef.current!.getBoundingClientRect();
@@ -155,18 +190,31 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     return out;
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
-    const r = viewportRef.current!.getBoundingClientRect();
-    const mx = e.clientX - r.left;
-    const my = e.clientY - r.top;
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    setView((v) => {
-      const scale = Math.min(4, Math.max(0.15, v.scale * factor));
-      const k = scale / v.scale;
-      return { scale, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k };
-    });
-  };
+  // Zoom con la rueda. Se registra como listener nativo no pasivo para poder cancelar el
+  // desplazamiento de la página (y el zoom del navegador con Ctrl/pinza en el panel táctil).
+  const mode3dRef = useRef(mode3d);
+  mode3dRef.current = mode3d;
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
+      e.preventDefault();
+      if (mode3dRef.current) return; // en 3D el zoom lo gestiona la cámara orbital
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      const factor = Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015));
+      setView((v) => {
+        const scale = Math.min(4, Math.max(0.15, v.scale * factor));
+        const k = scale / v.scale;
+        return { scale, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k };
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
@@ -264,11 +312,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   }, [isGm, selected, state.tokens, state.combat, dispatch, panTo, setSelected]);
 
   const activeRuler = drag?.kind === 'ruler' ? drag : ruler;
-  const visibleTokens = state.tokens.filter((t) => {
-    if (!t.onMap) return false;
-    if (isGm || !map.fogEnabled || canControl(state, t) || t.kind === 'pc') return true;
-    return revealed.has(`${t.x},${t.y}`);
-  });
+  const visibleTokens = useMemo(
+    () =>
+      state.tokens.filter((t) => {
+        if (!t.onMap) return false;
+        if (isGm || !map.fogEnabled || canControl(state, t) || t.kind === 'pc') return true;
+        return revealed.has(`${t.x},${t.y}`);
+      }),
+    [state, isGm, map.fogEnabled, revealed],
+  );
+  const icons = useMemo(
+    () => Object.fromEntries(state.tokens.map((t) => [t.id, tokenIcon(t, state.characters)])),
+    [state.tokens, state.characters],
+  );
   const selectedToken = state.tokens.find((t) => t.id === selected);
 
   const tools: { id: Tool; icon: string; label: string; gm?: boolean }[] = [
@@ -281,15 +337,34 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
 
   return (
     <div
-      className={`map-viewport tool-${tool}`}
+      className={`map-viewport tool-${tool} ${mode3d ? 'is-3d' : ''}`}
       ref={viewportRef}
-      onWheel={onWheel}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerDown={mode3d ? undefined : onPointerDown}
+      onPointerMove={mode3d ? undefined : onPointerMove}
+      onPointerUp={mode3d ? undefined : onPointerUp}
+      onPointerCancel={mode3d ? undefined : onPointerUp}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {mode3d ? (
+        <Suspense fallback={<div className="board3d-loading">Preparando la mesa en 3D…</div>}>
+          <Board3D
+            state={state}
+            tokens={visibleTokens}
+            icons={icons}
+            tool={tool}
+            brush={brush}
+            selected={selected}
+            pings={pings}
+            panRequest={panReq}
+            resetRequest={resetReq}
+            canControl={(t) => canControl(state, t)}
+            onSelect={setSelected}
+            onMove={(id, x, y) => dispatch({ type: 'token/move', id, x, y })}
+            onPing={(x, y) => sendPing({ x, y, color: isGm ? '#e0a84f' : '#5fa8ff' })}
+            onFog={(cells, reveal) => dispatch({ type: 'fog/paint', cells, reveal })}
+          />
+        </Suspense>
+      ) : (
       <div className={`map-world ${panning ? 'panning' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
         {!map.background ? (
           <div className="map-bg default" />
@@ -331,8 +406,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           </div>
         ))}
       </div>
+      )}
 
       <div className="map-ui map-toolbar">
+        <button
+          className={`tool mode-toggle ${mode3d ? 'active' : ''}`}
+          title={mode3d ? 'Volver a la vista 2D' : 'Ver la mesa en 3D (clic derecho y arrastrar para girar)'}
+          aria-label="Vista 3D"
+          aria-pressed={mode3d}
+          onClick={toggle3d}
+        >
+          {mode3d ? '2D' : '3D'}
+        </button>
+        <span className="sep" />
         {tools
           .filter((t) => !t.gm || isGm)
           .map((t) => (
