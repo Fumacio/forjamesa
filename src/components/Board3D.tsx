@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CampaignView, Character, Ping, Token } from '../../shared/types.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 import { propModel } from '../three/gltfProps.ts';
+import { characterFigure, customMonsterFigure, figureModel, monsterFigure, NPC_FIGURE, updateFigures } from '../three/gltfCharacters.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
 
 export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
@@ -20,6 +21,7 @@ export interface Board3DProps {
   pings: (Ping & { id: number })[];
   panRequest: { x: number; y: number; n: number } | null;
   resetRequest: number;
+  camCommand: { op: 'orbit' | 'tilt' | 'zoom'; v: number; n: number } | null;
   canControl: (t: Token) => boolean;
   onSelect: (id: string | null) => void;
   onMove: (id: string, x: number, y: number) => void;
@@ -424,6 +426,7 @@ export default function Board3D(props: Board3DProps) {
 
     // ---------- Bucle de render ----------
     let raf = 0;
+    const clock = new THREE.Clock();
     const tmp = new THREE.Vector3();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -440,6 +443,7 @@ export default function Board3D(props: Board3DProps) {
         if (k >= 1) w.panAnim = null;
       }
       controls.update();
+      updateFigures(clock.getDelta());
 
       // Las fichas se deslizan hacia su casilla
       for (const obj of w.tokens.values()) obj.group.position.lerp(obj.target, 0.25);
@@ -689,8 +693,12 @@ export default function Board3D(props: Board3DProps) {
       obj.base.visible = !isProp;
       if (obj.model) {
         const down = !isProp && t.hp === 0;
-        obj.model.rotation.set(down ? -Math.PI / 2 : 0, -(t.rotation ?? 0) * (Math.PI / 2), 0, 'YXZ');
-        obj.model.position.y = isProp ? 0 : down ? 0.12 + 0.17 * t.size : 0.12;
+        // Las figuras animadas se tumban solas (animación Lie_Idle); las procedurales se giran
+        const animated = typeof obj.model.userData.setDown === 'function';
+        if (animated) obj.model.userData.setDown(down);
+        const lay = down && !animated;
+        obj.model.rotation.set(lay ? -Math.PI / 2 : 0, -(t.rotation ?? 0) * (Math.PI / 2), 0, 'YXZ');
+        obj.model.position.y = isProp ? 0 : lay ? 0.12 + 0.17 * t.size : 0.12;
       }
       // Número para distinguir criaturas repetidas
       if (spec.number !== obj.numText) {
@@ -782,28 +790,28 @@ export default function Board3D(props: Board3DProps) {
     }
   }, [props.pings]);
 
-  // Girar e inclinar la cámara con botones (para quien no tenga clic derecho o use pantalla táctil)
-  const orbit = (dTheta: number, dPhi: number) => {
+  // Órdenes del dial de cámara (girar, inclinar, acercar)
+  useEffect(() => {
     const w = world.current;
-    if (!w) return;
+    const cmd = props.camCommand;
+    if (!w || !cmd) return;
     const offset = w.camera.position.clone().sub(w.controls.target);
-    const sph = new THREE.Spherical().setFromVector3(offset);
-    sph.theta += dTheta;
-    sph.phi = Math.max(0.15, Math.min(w.controls.maxPolarAngle, sph.phi + dPhi));
-    w.camera.position.copy(w.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+    if (cmd.op === 'zoom') {
+      const len = THREE.MathUtils.clamp(offset.length() / cmd.v, w.controls.minDistance, w.controls.maxDistance);
+      offset.setLength(len);
+    } else {
+      const sph = new THREE.Spherical().setFromVector3(offset);
+      if (cmd.op === 'orbit') sph.theta += cmd.v;
+      else sph.phi = Math.max(0.15, Math.min(w.controls.maxPolarAngle, sph.phi + cmd.v));
+      offset.setFromSpherical(sph);
+    }
+    w.camera.position.copy(w.controls.target).add(offset);
     w.controls.update();
-  };
+  }, [props.camCommand]);
 
   return (
     <div className={`board3d tool-${props.tool}`} ref={hostRef}>
       <div className="labels3d" ref={labelRef} aria-hidden />
-      <div className="map-ui cam3d" role="group" aria-label="Cámara 3D">
-        <button onClick={() => orbit(Math.PI / 8, 0)} title="Girar a la izquierda" aria-label="Girar a la izquierda">⟲</button>
-        <button onClick={() => orbit(0, -0.15)} title="Ver más desde arriba" aria-label="Ver más desde arriba">▲</button>
-        <button onClick={() => orbit(0, 0.15)} title="Ver más de lado" aria-label="Ver más de lado">▼</button>
-        <button onClick={() => orbit(-Math.PI / 8, 0)} title="Girar a la derecha" aria-label="Girar a la derecha">⟳</button>
-      </div>
-      <div className="map-ui hint3d">Arrastrar: mover vista · Clic derecho + arrastrar: girar · Rueda: zoom</div>
     </div>
   );
 }
@@ -860,18 +868,27 @@ function modelFor(t: Token, characters: Character[]): { key: string; build: () =
     const def = PROP_BY_ID.get(t.prop);
     return { key: `prop:${t.prop}`, build: () => (def ? propModel(def) : buildProp(t.prop!)) };
   }
+  // Figuras de la librería KayKit; las criaturas sin modelo en la librería usan el procedural
   if (t.kind === 'pc') {
     const ch = characters.find((c) => c.id === t.refId);
     const race = ch?.race ?? 'humano';
     const cls = ch?.className ?? '';
-    return { key: `pc:${race}:${cls}:${t.color}`, build: () => buildCharacter(race, cls, t.color) };
+    return { key: `pc:${race}:${cls}`, build: () => figureModel(characterFigure(race, cls), () => buildCharacter(race, cls, t.color)) };
   }
   if (t.kind === 'monster') {
     const k = (t.refId ?? '').replace(/^srd-/, '');
+    if (k === 'mimico') {
+      const def = PROP_BY_ID.get('cofre')!;
+      return { key: 'mon:mimico', build: () => propModel(def) };
+    }
+    const fig = monsterFigure(k);
+    if (fig) return { key: `mon:${k}`, build: () => figureModel(fig, () => buildMonster(k, t.color)) };
+    if (t.refId && !t.refId.startsWith('srd-'))
+      return { key: `mon:custom:${t.color}`, build: () => figureModel(customMonsterFigure(t.color), () => buildMonster(k, t.color)) };
     return { key: `mon:${k}:${t.color}`, build: () => buildMonster(k, t.color) };
   }
-  if (t.kind === 'object') return { key: 'prop:caja', build: () => buildProp('caja') };
-  return { key: `npc:${t.color}`, build: () => buildNpc(t.color) };
+  if (t.kind === 'object') return { key: 'prop:caja', build: () => propModel(PROP_BY_ID.get('caja')!) };
+  return { key: 'npc', build: () => figureModel(NPC_FIGURE, () => buildNpc(t.color)) };
 }
 
 function numberSprite(n: string) {
@@ -901,6 +918,7 @@ function numberSprite(n: string) {
 /** Libera geometrías y materiales propios (no los compartidos de los modelos). */
 function disposeObject(root: THREE.Object3D) {
   root.traverse((o) => {
+    if (typeof o.userData.dispose === 'function') o.userData.dispose();
     const m = o as THREE.Mesh;
     if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
     const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.Material[];

@@ -2,3 +2,6 @@ Modelos 3D de los packs KayKit de Kay Lousberg (www.kaylousberg.com), licencia C
 - KayKit Dungeon Remastered 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
 - KayKit Halloween Bits 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
 - KayKit Medieval Hexagon Pack 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
+- KayKit Character Pack: Adventurers 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+- KayKit Character Pack: Skeletons 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+  (personajes aligerados: solo animaciones Idle y Lie_Idle)

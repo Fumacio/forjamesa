@@ -2,10 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { CampaignView, Ping, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
-import { uploadImage } from '../lib/useCampaign.ts';
-import { Icon, MAP_PRESETS, Modal, NumberField, tokenIcon } from './ui.tsx';
+import { Icon, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
-import { PROPS } from '../../shared/props.ts';
+import MapEditor from './MapEditor.tsx';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
@@ -67,8 +66,25 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [brush, setBrush] = useState(1);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const [showProps, setShowProps] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [camCmd, setCamCmd] = useState<{ op: 'orbit' | 'tilt' | 'zoom'; v: number; n: number } | null>(null);
+  /** Órdenes de cámara del dial: en 3D las ejecuta Board3D; en 2D solo hay zoom. */
+  const cam = (op: 'orbit' | 'tilt' | 'zoom', v: number) => {
+    if (mode3d) return setCamCmd({ op, v, n: Date.now() });
+    if (op !== 'zoom') return;
+    const el = viewportRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const mx = r.width / 2;
+    const my = r.height / 2;
+    setPanning(true);
+    setView((vw) => {
+      const scale = Math.min(4, Math.max(0.15, vw.scale * v));
+      const k = scale / vw.scale;
+      return { scale, x: mx - (mx - vw.x) * k, y: my - (my - vw.y) * k };
+    });
+    window.setTimeout(() => setPanning(false), 450);
+  };
   const [follow, setFollow] = useState(readFollow);
   const [panning, setPanning] = useState(false);
   const [mode3d, setMode3d] = useState(readMode3d);
@@ -359,6 +375,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             pings={pings}
             panRequest={panReq}
             resetRequest={resetReq}
+            camCommand={camCmd}
             canControl={(t) => canControl(state, t)}
             onSelect={setSelected}
             onMove={(id, x, y) => dispatch({ type: 'token/move', id, x, y })}
@@ -410,51 +427,50 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       </div>
       )}
 
-      <div className="map-ui map-toolbar">
-        <button
-          className={`tool mode-toggle ${mode3d ? 'active' : ''}`}
-          title={mode3d ? 'Volver a la vista 2D' : 'Ver la mesa en 3D (clic derecho y arrastrar para girar)'}
-          aria-label="Vista 3D"
-          aria-pressed={mode3d}
-          onClick={toggle3d}
-        >
-          {mode3d ? '2D' : '3D'}
-        </button>
-        <span className="sep" />
-        {tools
-          .filter((t) => !t.gm || isGm)
-          .map((t) => (
-            <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} onClick={() => setTool(t.id)}>
-              <Icon name={t.icon} size={20} />
-            </button>
-          ))}
-        {(tool === 'reveal' || tool === 'hide') && (
-          <select value={brush} onChange={(e) => setBrush(Number(e.target.value))} title="Tamaño del pincel">
-            <option value={1}>1×1</option>
-            <option value={3}>3×3</option>
-            <option value={5}>5×5</option>
-            <option value={9}>9×9</option>
-          </select>
-        )}
-        <span className="sep" />
-        <button className="tool" title="Ver el mapa entero" aria-label="Ver el mapa entero" onClick={fit}>
-          <Icon name="brujula" size={20} />
-        </button>
-        <button
-          className={`tool ${follow ? 'active' : ''}`}
-          title={follow ? 'La cámara sigue el turno (clic para desactivar)' : 'Seguir el turno con la cámara'}
-          aria-label="Seguir el turno"
-          aria-pressed={follow}
-          onClick={toggleFollow}
-        >
-          <Icon name="espadas" size={20} />
-        </button>
+      <div className="map-ui map-topbar" role="toolbar" aria-label="Herramientas del tablero">
+        <div className="tb-group seg" role="group" aria-label="Vista">
+          <button className={!mode3d ? 'on' : ''} aria-pressed={!mode3d} onClick={() => mode3d && toggle3d()} title="Vista 2D">
+            2D
+          </button>
+          <button className={mode3d ? 'on' : ''} aria-pressed={mode3d} onClick={() => !mode3d && toggle3d()} title="Vista 3D">
+            3D
+          </button>
+        </div>
+        <div className="tb-group" role="group" aria-label="Herramientas">
+          {tools
+            .filter((t) => !t.gm || isGm)
+            .map((t) => (
+              <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}>
+                <Icon name={t.icon} size={19} />
+              </button>
+            ))}
+          {(tool === 'reveal' || tool === 'hide') && (
+            <select value={brush} onChange={(e) => setBrush(Number(e.target.value))} title="Tamaño del pincel" aria-label="Tamaño del pincel">
+              <option value={1}>1×1</option>
+              <option value={3}>3×3</option>
+              <option value={5}>5×5</option>
+              <option value={9}>9×9</option>
+            </select>
+          )}
+        </div>
+        <div className="tb-group" role="group" aria-label="Cámara">
+          <button
+            className={`tool ${follow ? 'active' : ''}`}
+            title={follow ? 'La cámara sigue el turno (clic para desactivar)' : 'Seguir el turno con la cámara'}
+            aria-label="Seguir el turno"
+            aria-pressed={follow}
+            onClick={toggleFollow}
+          >
+            <Icon name="espadas" size={19} />
+          </button>
+        </div>
         {isGm && (
-          <>
+          <div className="tb-group" role="group" aria-label="Mapa">
             <button
               className={`tool ${map.showGrid ? 'active' : ''}`}
               title={map.showGrid ? 'Ocultar grilla' : 'Mostrar grilla'}
               aria-label="Grilla"
+              aria-pressed={map.showGrid}
               onClick={() => dispatch({ type: 'map/update', patch: { showGrid: !map.showGrid } })}
             >
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
@@ -465,30 +481,26 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
               className={`tool ${map.fogEnabled ? 'active' : ''}`}
               title={map.fogEnabled ? 'Desactivar niebla de guerra' : 'Activar niebla de guerra'}
               aria-label="Niebla de guerra"
+              aria-pressed={map.fogEnabled}
               onClick={() => dispatch({ type: 'map/update', patch: { fogEnabled: !map.fogEnabled } })}
             >
-              <Icon name="oculto" size={20} />
+              <Icon name="oculto" size={19} />
             </button>
-            <button className="tool" title="Elegir mapa y medidas" aria-label="Elegir mapa y medidas" onClick={() => setShowSettings(true)}>
-              <Icon name="mapa" size={20} />
+            <button className={`tb-labeled ${editorOpen ? 'on' : ''}`} aria-pressed={editorOpen} onClick={() => setEditorOpen((v) => !v)}>
+              <Icon name="mapa" size={18} /> Editor de mapas
             </button>
-            <button
-              className={`tool ${showProps ? 'active' : ''}`}
-              title="Atrezo: mesas, sillas, cofres, árboles…"
-              aria-label="Atrezo"
-              aria-pressed={showProps}
-              onClick={() => setShowProps((v) => !v)}
-            >
-              <Icon name="atrezo" size={20} />
-            </button>
-          </>
+          </div>
         )}
       </div>
 
-      {showProps && isGm && (
-        <PropPalette
-          onPick={(id) => {
-            // En 2D se coloca en el centro de la vista; en 3D, en el centro del mapa
+      {editorOpen && isGm && (
+        <MapEditor
+          state={state}
+          dispatch={dispatch}
+          campaignId={campaignId}
+          onClose={() => setEditorOpen(false)}
+          onPlaceProp={(id) => {
+            // En 2D aparece en el centro de la vista; en 3D, en el centro del mapa
             const el = viewportRef.current;
             if (!mode3d && el) {
               const r = el.getBoundingClientRect();
@@ -497,9 +509,31 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
               dispatch({ type: 'token/addProp', prop: id, x: cx, y: cy });
             } else dispatch({ type: 'token/addProp', prop: id });
           }}
-          onClose={() => setShowProps(false)}
         />
       )}
+
+      <div className={`map-ui cam-dial ${editorOpen && isGm ? 'shifted' : ''}`} role="group" aria-label="Cámara">
+        {mode3d && (
+          <div className="dial-ring">
+            <button className="d-up" onClick={() => cam('tilt', -0.15)} title="Ver más desde arriba" aria-label="Ver más desde arriba">▲</button>
+            <button className="d-left" onClick={() => cam('orbit', Math.PI / 8)} title="Girar a la izquierda" aria-label="Girar a la izquierda">⟲</button>
+            <button className="d-center" onClick={fit} title="Ver el mapa entero" aria-label="Ver el mapa entero">
+              <Icon name="brujula" size={18} />
+            </button>
+            <button className="d-right" onClick={() => cam('orbit', -Math.PI / 8)} title="Girar a la derecha" aria-label="Girar a la derecha">⟳</button>
+            <button className="d-down" onClick={() => cam('tilt', 0.15)} title="Ver más de lado" aria-label="Ver más de lado">▼</button>
+          </div>
+        )}
+        <div className="dial-zoom">
+          <button onClick={() => cam('zoom', 1.25)} title="Acercar" aria-label="Acercar">＋</button>
+          <button onClick={() => cam('zoom', 0.8)} title="Alejar" aria-label="Alejar">−</button>
+          {!mode3d && (
+            <button onClick={fit} title="Ver el mapa entero" aria-label="Ver el mapa entero">
+              <Icon name="brujula" size={16} />
+            </button>
+          )}
+        </div>
+      </div>
 
             {selectedToken && (
         <div className="map-ui token-float">
@@ -515,7 +549,6 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         </div>
       )}
 
-      {showSettings && <MapSettings state={state} dispatch={dispatch} campaignId={campaignId} onClose={() => setShowSettings(false)} />}
     </div>
   );
 }
@@ -590,38 +623,6 @@ function TokenView({
   );
 }
 
-function PropPalette({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
-  const cats = ['Taberna', 'Mazmorra', 'Exterior'] as const;
-  const [cat, setCat] = useState<(typeof cats)[number]>('Taberna');
-  return (
-    <div className="map-ui prop-palette sheet-paper" role="dialog" aria-label="Atrezo">
-      <div className="row">
-        <strong>Atrezo</strong>
-        <span className="spacer" />
-        <button className="btn ghost tiny" onClick={onClose} aria-label="Cerrar">
-          ✕
-        </button>
-      </div>
-      <div className="prop-cats" role="tablist">
-        {cats.map((c) => (
-          <button key={c} role="tab" aria-selected={cat === c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>
-            {c}
-          </button>
-        ))}
-      </div>
-      <div className="prop-grid">
-        {PROPS.filter((p) => p.category === cat).map((p) => (
-          <button key={p.id} className="prop-item" onClick={() => onPick(p.id)} title={`Colocar ${p.name.toLowerCase()} (${p.size}×${p.size})`}>
-            <Icon name={`prop-${p.id}`} size={30} />
-            <span>{p.name}</span>
-          </button>
-        ))}
-      </div>
-      <p className="muted small">Aparece en el centro de la vista; luego arrástralo. Selecciónalo para girarlo o quitarlo.</p>
-    </div>
-  );
-}
-
 function RulerView({ r, cell, feet }: { r: { from: [number, number]; to: [number, number] }; cell: number; feet: number }) {
   const [x1, y1] = r.from.map((v) => (v + 0.5) * cell);
   const [x2, y2] = r.to.map((v) => (v + 0.5) * cell);
@@ -640,109 +641,5 @@ function RulerView({ r, cell, feet }: { r: { from: [number, number]; to: [number
         </text>
       </g>
     </svg>
-  );
-}
-
-function MapSettings({ state, dispatch, campaignId, onClose }: { state: CampaignView; dispatch: Dispatch; campaignId: string; onClose: () => void }) {
-  const [m, setM] = useState({ ...state.map });
-  const [uploading, setUploading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    setUploading(true);
-    setErr(null);
-    try {
-      const url = await uploadImage(campaignId, f);
-      // Ajusta columnas/filas a la proporción de la imagen
-      const img = new Image();
-      img.onload = () => {
-        const cols = Math.min(120, Math.max(5, Math.round(img.width / 70)));
-        const rows = Math.min(120, Math.max(5, Math.round((cols * img.height) / img.width)));
-        setM((x) => ({ ...x, background: url, bgTile: 0, cols, rows }));
-      };
-      img.src = url;
-      setM((x) => ({ ...x, background: url, bgTile: 0 }));
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const save = async () => {
-    const ok = await dispatch({
-      type: 'map/update',
-      patch: { background: m.background, bgTile: m.bgTile ?? 0, cols: m.cols, rows: m.rows, cellPx: m.cellPx, feetPerCell: m.feetPerCell },
-    });
-    if (ok) onClose();
-  };
-
-  return (
-    <Modal title="Elegir mapa" onClose={onClose} wide>
-      <div className="preset-grid" role="group" aria-label="Terrenos">
-        {MAP_PRESETS.map((p) => (
-          <button
-            key={p.id}
-            aria-pressed={m.background === p.url}
-            className={`preset ${m.background === p.url ? 'on' : ''}`}
-            onClick={() => setM({ ...m, background: p.url, bgTile: p.tile })}
-          >
-            <span className="preset-img" style={{ backgroundImage: `url("${p.url}")` }} />
-            <span>{p.name}</span>
-          </button>
-        ))}
-      </div>
-      <div className="form-grid">
-        <label className="span2">
-          O sube tu propio mapa de batalla (PNG, JPG o WEBP)
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => onFile(e.target.files?.[0])} />
-        </label>
-        {uploading && <p className="muted span2">Subiendo…</p>}
-        {err && <p className="error-text span2">{err}</p>}
-        {m.background && !m.bgTile && (
-          <div className="span2 bg-preview">
-            <img src={m.background} alt="Vista previa" />
-            <button className="btn small ghost" onClick={() => setM({ ...m, background: '' })}>
-              Quitar imagen
-            </button>
-          </div>
-        )}
-        <label>
-          Columnas
-          <NumberField value={m.cols} min={5} max={120} onChange={(n) => setM({ ...m, cols: n })} />
-        </label>
-        <label>
-          Filas
-          <NumberField value={m.rows} min={5} max={120} onChange={(n) => setM({ ...m, rows: n })} />
-        </label>
-        <label>
-          Tamaño de casilla (px)
-          <NumberField value={m.cellPx} min={24} max={200} onChange={(n) => setM({ ...m, cellPx: n })} />
-        </label>
-        <label>
-          Pies por casilla
-          <NumberField value={m.feetPerCell} min={1} max={100} onChange={(n) => setM({ ...m, feetPerCell: n })} />
-        </label>
-        {!!m.bgTile && (
-          <label>
-            Escala de la textura (casillas)
-            <NumberField value={m.bgTile} min={1} max={20} onChange={(n) => setM({ ...m, bgTile: Math.max(1, n) })} />
-          </label>
-        )}
-      </div>
-      <div className="row gap wrap" style={{ marginTop: 12 }}>
-        <button className="btn ghost small" onClick={() => dispatch({ type: 'fog/all', reveal: true })}>
-          Revelar todo
-        </button>
-        <button className="btn ghost small" onClick={() => dispatch({ type: 'fog/all', reveal: false })}>
-          Cubrir todo
-        </button>
-        <span className="spacer" />
-        <button className="btn primary" onClick={save} disabled={uploading}>
-          Guardar
-        </button>
-      </div>
-    </Modal>
   );
 }

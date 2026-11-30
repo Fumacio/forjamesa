@@ -46,19 +46,6 @@ export function tokenIcon(t: Pick<Token, 'kind' | 'refId' | 'prop'>, characters:
   return 'pnj';
 }
 
-// ---------- Mapas predefinidos (texturas CC0 de Poly Haven) ----------
-
-export const MAP_PRESETS = [
-  { id: 'mazmorra', name: 'Mazmorra', tile: 4 },
-  { id: 'castillo', name: 'Castillo', tile: 4 },
-  { id: 'taberna', name: 'Taberna', tile: 3 },
-  { id: 'cueva', name: 'Cueva', tile: 6 },
-  { id: 'bosque', name: 'Bosque', tile: 5 },
-  { id: 'pradera', name: 'Pradera', tile: 5 },
-  { id: 'playa', name: 'Costa', tile: 5 },
-  { id: 'nieve', name: 'Tundra', tile: 5 },
-].map((p) => ({ ...p, url: `/textures/${p.id}.jpg` }));
-
 // ---------- Piezas comunes ----------
 
 export function Logo({ big }: { big?: boolean }) {

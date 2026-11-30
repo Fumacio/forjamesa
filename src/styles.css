@@ -280,6 +280,70 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .map-toolbar .tool.active { color: var(--walnut); background: var(--gilt-2); }
 .map-toolbar select { width: 38px; padding: 2px; font-size: 12px; background: var(--walnut-3); color: #f1e4c6; border-color: #5a4633; }
 .map-toolbar .sep { height: 1px; background: #4a3828; margin: 3px 2px; }
+/* Barra superior del tablero (horizontal; se ajusta en varias filas si no cabe) */
+.map-topbar { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 8; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: none; }
+.map-topbar > * { pointer-events: auto; }
+.tb-group { display: flex; align-items: center; gap: 2px; padding: 3px; background: rgba(28, 20, 15, 0.94); border: 1px solid #000; border-radius: 9px; box-shadow: 0 0 0 1px rgba(227, 180, 90, 0.18), 0 6px 18px rgba(0, 0, 0, 0.45); }
+.tb-group .tool { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; border: 0; background: transparent; color: #cdbb95; cursor: pointer; }
+.tb-group .tool:hover { color: #f1e4c6; background: var(--walnut-3); }
+.tb-group .tool.active { color: var(--walnut); background: var(--gilt-2); }
+.tb-group select { height: 30px; padding: 2px 4px; font-size: 13px; background: var(--walnut-3); color: #f1e4c6; border-color: #5a4633; }
+.tb-group.seg button { min-width: 38px; height: 34px; border: 0; border-radius: 6px; background: transparent; color: #cdbb95; font: 16px var(--display-sc); cursor: pointer; }
+.tb-group.seg button.on { background: var(--gilt-2); color: var(--walnut); }
+.tb-labeled { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #eadcbd; font: 500 15px var(--ui); cursor: pointer; }
+.tb-labeled:hover { background: var(--walnut-3); }
+.tb-labeled.on { background: var(--verdigris); color: #f3ead2; }
+.map-area .token-float { top: 64px; left: 10px; }
+
+/* Editor de mapas (panel lateral) */
+.map-editor { position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 100%); z-index: 9; display: flex; flex-direction: column; border-left: 1px solid #000; box-shadow: -10px 0 30px rgba(0, 0, 0, 0.45); }
+.me-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; }
+.me-head h3 { font-size: 22px; }
+.me-tabs { display: flex; margin: 0 12px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.me-tabs button { flex: 1; border: 0; background: var(--vellum-3); padding: 7px 4px; font: 15px var(--display); color: var(--ink-soft); cursor: pointer; }
+.me-tabs button + button { border-left: 1px solid var(--rule); }
+.me-tabs button.on { background: var(--verdigris); color: #f3ead2; }
+.me-body { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.me-body p { margin: 0; }
+.me-search { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { border: 1px solid var(--rule); background: var(--vellum-3); color: var(--ink-soft); border-radius: 999px; padding: 2px 10px; font: 14px var(--ui); cursor: pointer; }
+.chips button.on { border-color: var(--verdigris); background: var(--verdigris); color: #f3ead2; }
+.me-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.me-grid.scenes { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.me-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px; background: var(--vellum-3); border: 1px solid var(--rule-soft); border-radius: 7px; color: var(--ink); font: 14px/1.15 var(--display); cursor: pointer; text-align: center; }
+.me-card:hover { border-color: var(--ink-soft); background: #fff8e8; }
+.me-card.on { border-color: var(--verdigris); box-shadow: 0 0 0 2px var(--verdigris); }
+.me-card.prop { color: #3a2a1d; padding: 8px 4px 6px; }
+.me-card.prop span { color: var(--ink); }
+.me-thumb { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 5px; background-size: 160%; background-position: center; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.me-card.scene .me-thumb { aspect-ratio: 16 / 10; }
+.me-size { position: absolute; right: 4px; bottom: 4px; background: rgba(20, 12, 6, 0.8); color: #f1e4c6; font: 12px var(--ui); padding: 0 5px; border-radius: 3px; }
+.me-props { position: absolute; left: 4px; top: 4px; display: flex; gap: 2px; color: #fff6dc; filter: drop-shadow(0 1px 2px #000); }
+.me-upload { align-self: flex-start; cursor: pointer; }
+
+/* Dial de cámara */
+.cam-dial { position: absolute; right: 12px; bottom: 12px; z-index: 7; display: flex; align-items: center; gap: 8px; }
+.cam-dial.shifted { right: calc(min(340px, 100%) + 12px); }
+.dial-ring { position: relative; width: 112px; height: 112px; border-radius: 50%; background: radial-gradient(circle, rgba(40, 30, 22, 0.96) 55%, rgba(28, 20, 15, 0.96) 56%); border: 1px solid #000; box-shadow: 0 0 0 2px rgba(227, 180, 90, 0.25), 0 8px 22px rgba(0, 0, 0, 0.5); }
+.dial-ring button { position: absolute; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: #cdbb95; font-size: 16px; cursor: pointer; display: grid; place-items: center; }
+.dial-ring button:hover { background: var(--walnut-3); color: #f1e4c6; }
+.dial-ring .d-up { top: 4px; left: 39px; }
+.dial-ring .d-down { bottom: 4px; left: 39px; }
+.dial-ring .d-left { left: 4px; top: 39px; }
+.dial-ring .d-right { right: 4px; top: 39px; }
+.dial-ring .d-center { left: 39px; top: 39px; background: var(--walnut-3); color: var(--gilt-2); }
+.dial-zoom { display: flex; flex-direction: column; gap: 4px; }
+.dial-zoom button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #000; background: rgba(28, 20, 15, 0.94); color: #eadcbd; font-size: 18px; cursor: pointer; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); }
+.dial-zoom button:hover { background: var(--walnut-3); }
+@media (max-width: 700px) {
+  .dial-ring { width: 92px; height: 92px; }
+  .dial-ring button { width: 28px; height: 28px; }
+  .dial-ring .d-up, .dial-ring .d-down, .dial-ring .d-center { left: 32px; }
+  .dial-ring .d-left, .dial-ring .d-right, .dial-ring .d-center { top: 32px; }
+  .tb-labeled { padding: 0 8px; font-size: 14px; }
+}
+
 /* Atrezo */
 .token.prop { padding: 0; display: grid; place-items: center; color: #2a1d14; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 1px rgba(255, 245, 220, 0.9)); }
 .token.prop .icon { transition: transform 0.15s; }

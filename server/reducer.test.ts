@@ -117,3 +117,19 @@ test('atrezo: el DM coloca y gira objetos; los jugadores no', () => {
   assert.throws(() => applyAction(c, { type: 'token/addProp', prop: 'mesa' }, ana, rng), ActionError);
   assert.throws(() => applyAction(c, { type: 'token/addProp', prop: 'nave-espacial' }, gm, rng), ActionError);
 });
+
+test('escenas preajustadas: cambian el terreno y sustituyen el atrezo', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'token/addProp', prop: 'roca' }, gm, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);
+  applyAction(c, { type: 'scene/apply', scene: 'taberna' }, gm, rng);
+  assert.equal(c.map.background, '/textures/taberna.jpg');
+  assert.equal(c.map.cols, 18);
+  assert.ok(!c.tokens.some((t) => t.prop === 'roca'));
+  assert.ok(c.tokens.some((t) => t.prop === 'mesa'));
+  assert.ok(c.tokens.some((t) => t.kind === 'monster'), 'las criaturas se mantienen');
+  for (const t of c.tokens) assert.ok(t.x + t.size <= c.map.cols && t.y + t.size <= c.map.rows);
+  assert.throws(() => applyAction(c, { type: 'scene/apply', scene: 'taberna' }, ana, rng), ActionError);
+  applyAction(c, { type: 'props/clear' }, gm, rng);
+  assert.ok(!c.tokens.some((t) => t.prop));
+});

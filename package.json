@@ -30,6 +30,8 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/express": "^4.17.25",
     "@types/multer": "^2.3.0",
     "@types/node": "^22.20.7",

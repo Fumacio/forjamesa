@@ -12,6 +12,14 @@ const TEXTURES = {
   playa: 'coast_sand_01',
   nieve: 'snow_02',
   castillo: 'medieval_blocks_02',
+  templo: 'marble_01',
+  pantano: 'brown_mud_leaves_01',
+  camino: 'grass_path_2',
+  musgo: 'mossy_cobblestone',
+  tablones: 'dark_wooden_planks',
+  ladrillo: 'brick_floor',
+  tierra: 'dirt_floor',
+  hojas: 'forest_leaves_02',
 };
 
 const out = path.resolve('public/textures');

@@ -187,6 +187,8 @@ export type Action =
   | { type: 'token/addMonster'; monsterId: string; count?: number; inCombat?: boolean; hidden?: boolean }
   | { type: 'token/addCustom'; name: string; kind: TokenKind; hp: number; ac: number; initMod: number; color: string; inCombat: boolean }
   | { type: 'token/addProp'; prop: string; x?: number; y?: number }
+  | { type: 'scene/apply'; scene: string }
+  | { type: 'props/clear' }
   | { type: 'token/update'; id: string; patch: Partial<Token> }
   | { type: 'token/move'; id: string; x: number; y: number }
   | { type: 'token/remove'; id: string }

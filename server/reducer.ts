@@ -4,6 +4,7 @@ import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
 import { SRD_MONSTERS } from '../shared/srd.ts';
 import { PROP_BY_ID } from '../shared/props.ts';
+import { SCENE_BY_ID, TERRAINS, terrainUrl } from '../shared/terrains.ts';
 
 export interface Actor {
   name: string;
@@ -308,6 +309,36 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
         t.y = clampInt(action.y, 0, c.map.rows - def.size);
       }
       c.tokens.push(t);
+      break;
+    }
+    case 'scene/apply': {
+      requireGm(actor);
+      const scene = SCENE_BY_ID.get(action.scene);
+      if (!scene) throw new ActionError('Esa escena no existe');
+      const terrain = TERRAINS.find((x) => x.id === scene.terrain)!;
+      Object.assign(c.map, { cols: scene.cols, rows: scene.rows, background: terrainUrl(terrain.id), bgTile: terrain.tile, revealed: [] });
+      // Sustituye el atrezo; las demás fichas se quedan dentro del nuevo mapa
+      c.tokens = c.tokens.filter((t) => !t.prop);
+      for (const t of c.tokens) {
+        t.x = Math.min(t.x, scene.cols - t.size);
+        t.y = Math.min(t.y, scene.rows - t.size);
+      }
+      for (const [id, x, y, rot] of scene.props) {
+        const def = PROP_BY_ID.get(id);
+        if (!def) continue;
+        c.tokens.push(
+          baseToken(c, {
+            name: def.name, kind: 'object', prop: def.id, size: def.size, color: '#8a6a48', inCombat: false, hp: 1, maxHp: 1,
+            rotation: rot ?? 0, x: clampInt(x, 0, scene.cols - def.size), y: clampInt(y, 0, scene.rows - def.size),
+          }),
+        );
+      }
+      sys(c, `🗺 Escena: ${scene.name}.`);
+      break;
+    }
+    case 'props/clear': {
+      requireGm(actor);
+      c.tokens = c.tokens.filter((t) => !t.prop);
       break;
     }
     case 'token/update': {
