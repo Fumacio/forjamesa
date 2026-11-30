@@ -88,3 +88,18 @@ test('comandos de chat', () => {
   assert.equal(c.chat[0].label, 'Bola de fuego');
   assert.throws(() => applyAction(c, { type: 'chat/send', text: '/r abc' }, ana, rng), ActionError);
 });
+
+test('los estados con duración caducan al empezar el turno', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin', count: 2 }, gm, rng);
+  const [a, b] = c.tokens;
+  applyAction(c, { type: 'token/update', id: a.id, patch: { initiative: 20 } }, gm, rng);
+  applyAction(c, { type: 'token/update', id: b.id, patch: { initiative: 5 } }, gm, rng);
+  applyAction(c, { type: 'token/update', id: a.id, patch: { conditions: ['Aturdido', 'Derribado'], condRounds: { Aturdido: 1 } } }, gm, rng);
+  applyAction(c, { type: 'combat/start' }, gm, rng);
+  assert.ok(a.conditions.includes('Aturdido'), 'empezar el combate no descuenta');
+  applyAction(c, { type: 'combat/next' }, gm, rng); // turno de b
+  applyAction(c, { type: 'combat/next' }, gm, rng); // vuelve a a: caduca
+  assert.deepEqual(a.conditions, ['Derribado']);
+  assert.ok(c.chat.some((m) => m.text.includes('ya no está: Aturdido')));
+});

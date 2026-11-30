@@ -14,7 +14,20 @@ interface Props {
   pings: (Ping & { id: number })[];
   sendPing: (p: Omit<Ping, 'by'>) => void;
   campaignId: string;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  /** Petición de centrar la vista en una ficha (cambia `n` para repetirla). */
+  focus: { id: string; n: number } | null;
 }
+
+const FOLLOW_KEY = 'forjamesa.seguirTurno';
+const readFollow = () => {
+  try {
+    return localStorage.getItem(FOLLOW_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
 
 interface View {
   x: number;
@@ -28,7 +41,7 @@ type Drag =
   | { kind: 'ruler'; from: [number, number]; to: [number, number] }
   | { kind: 'fog'; cells: Set<string>; reveal: boolean };
 
-export default function MapBoard({ state, dispatch, pings, sendPing, campaignId }: Props) {
+export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus }: Props) {
   const { map } = state;
   const isGm = state.me.isGm;
   const cell = map.cellPx;
@@ -42,9 +55,49 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   const [brush, setBrush] = useState(1);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [follow, setFollow] = useState(readFollow);
+  const [panning, setPanning] = useState(false);
   const fitted = useRef(false);
+
+  /** Centra la vista en una ficha con una transición corta. */
+  const panTo = useCallback(
+    (t: Token) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setPanning(true);
+      setView((v) => ({ ...v, x: r.width / 2 - (t.x + t.size / 2) * cell * v.scale, y: r.height / 2 - (t.y + t.size / 2) * cell * v.scale }));
+      window.setTimeout(() => setPanning(false), 450);
+    },
+    [cell],
+  );
+
+  // Seguir el turno: al cambiar el turno, la cámara va a la ficha activa
+  const turnId = state.combat.active ? state.combat.turnTokenId : null;
+  useEffect(() => {
+    if (!follow || !turnId) return;
+    const t = state.tokens.find((x) => x.id === turnId && x.onMap);
+    if (t) panTo(t);
+  }, [turnId, follow]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Centrar a petición (clic en la iniciativa)
+  useEffect(() => {
+    if (!focus) return;
+    const t = state.tokens.find((x) => x.id === focus.id && x.onMap);
+    if (t) panTo(t);
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleFollow = () => {
+    setFollow((f) => {
+      try {
+        localStorage.setItem(FOLLOW_KEY, f ? '0' : '1');
+      } catch {
+        /* sin almacenamiento */
+      }
+      return !f;
+    });
+  };
 
   const fit = useCallback(() => {
     const el = viewportRef.current;
@@ -186,7 +239,13 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   // Teclas rápidas
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches('input, textarea, select')) return;
+      if ((e.target as HTMLElement).matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isGm && state.combat.active && (e.key === 'n' || e.key === 'N')) dispatch({ type: 'combat/next' });
+      if (isGm && state.combat.active && (e.key === 'b' || e.key === 'B')) dispatch({ type: 'combat/prev' });
+      if (e.key === 'c' || e.key === 'C') {
+        const t = state.tokens.find((x) => x.id === (selected ?? state.combat.turnTokenId));
+        if (t) panTo(t);
+      }
       const keys: Record<string, Tool> = { v: 'select', r: 'ruler', p: 'ping' };
       if (isGm) Object.assign(keys, { f: 'reveal', h: 'hide' });
       const t = keys[e.key.toLowerCase()];
@@ -202,7 +261,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isGm, selected, state.tokens, dispatch]);
+  }, [isGm, selected, state.tokens, state.combat, dispatch, panTo, setSelected]);
 
   const activeRuler = drag?.kind === 'ruler' ? drag : ruler;
   const visibleTokens = state.tokens.filter((t) => {
@@ -231,7 +290,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
       onPointerCancel={onPointerUp}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="map-world" style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
+      <div className={`map-world ${panning ? 'panning' : ''}`} style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
         {!map.background ? (
           <div className="map-bg default" />
         ) : map.bgTile ? (
@@ -257,6 +316,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
               isTurn={state.combat.active && state.combat.turnTokenId === t.id}
               selected={selected === t.id}
               dragging={dragging}
+              moved={dragging ? Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) * map.feetPerCell : 0}
             />
           );
         })}
@@ -289,8 +349,17 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
           </select>
         )}
         <span className="sep" />
-        <button className="tool" title="Centrar el mapa" aria-label="Centrar el mapa" onClick={fit}>
+        <button className="tool" title="Ver el mapa entero" aria-label="Ver el mapa entero" onClick={fit}>
           <Icon name="brujula" size={20} />
+        </button>
+        <button
+          className={`tool ${follow ? 'active' : ''}`}
+          title={follow ? 'La cámara sigue el turno (clic para desactivar)' : 'Seguir el turno con la cámara'}
+          aria-label="Seguir el turno"
+          aria-pressed={follow}
+          onClick={toggleFollow}
+        >
+          <Icon name="espadas" size={20} />
         </button>
         {isGm && (
           <>
@@ -319,11 +388,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
         )}
       </div>
 
-      <div className="map-ui map-hint muted small">
-        Rueda: zoom · Arrastrar fondo / clic derecho: mover vista · Alt+clic: señalar
-      </div>
-
-      {selectedToken && (
+            {selectedToken && (
         <div className="map-ui token-float">
           <div className="row">
             <strong>{selectedToken.name}</strong>
@@ -351,6 +416,7 @@ function TokenView({
   isTurn,
   selected,
   dragging,
+  moved,
 }: {
   t: Token;
   cell: number;
@@ -360,6 +426,7 @@ function TokenView({
   isTurn: boolean;
   selected: boolean;
   dragging: boolean;
+  moved: number;
 }) {
   const px = cell * t.size;
   const down = t.hp === 0;
@@ -375,6 +442,11 @@ function TokenView({
         {!t.imageUrl && <Icon name={icon} size={px * 0.58} />}
       </div>
       {number && <span className="token-num">{number}</span>}
+      {dragging && moved > 0 && (
+        <span className="token-moved">
+          {moved} pies · {(moved * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m
+        </span>
+      )}
       {t.conditions.length > 0 && (
         <div className="token-conds">
           {t.conditions.slice(0, 4).map((c) => (

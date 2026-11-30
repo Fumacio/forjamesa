@@ -298,7 +298,7 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       const t = findToken(c, action.id);
       if (!canControlToken(t, actor)) throw new ActionError('No controlas esa ficha');
       const p = action.patch;
-      const allowedForPlayer: (keyof Token)[] = ['conditions', 'deathSaves', 'initiative', 'tempHp', 'hp'];
+      const allowedForPlayer: (keyof Token)[] = ['conditions', 'condRounds', 'deathSaves', 'initiative', 'tempHp', 'hp'];
       for (const key of Object.keys(p) as (keyof Token)[]) {
         if (key === 'id' || key === 'refId') continue;
         if (!actor.isGm && !allowedForPlayer.includes(key)) continue;
@@ -308,6 +308,15 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       if (p.maxHp !== undefined) t.maxHp = clampInt(p.maxHp, 1, 9999, t.maxHp);
       if (p.hp !== undefined) t.hp = clampInt(p.hp, 0, t.maxHp, t.hp);
       if (p.size !== undefined) t.size = clampInt(p.size, 1, 6, 1);
+      if (p.condRounds !== undefined || p.conditions !== undefined) {
+        // Solo duraciones válidas y de estados que la ficha tiene
+        const clean: Record<string, number> = {};
+        for (const [k, v] of Object.entries(t.condRounds ?? {})) {
+          const n = clampInt(v, 0, 100, 0);
+          if (n > 0 && t.conditions.includes(k)) clean[k] = n;
+        }
+        t.condRounds = clean;
+      }
       syncCharacterFromToken(c, t);
       break;
     }
@@ -492,7 +501,28 @@ function advanceTurn(c: Campaign, dir: 1 | -1) {
   }
   const t = order[idx];
   c.combat.turnTokenId = t.id;
-  if (dir === 1) log(c, `▶ Turno de ${t.name}.`);
+  if (dir === 1) {
+    log(c, `▶ Turno de ${t.name}.`);
+    tickConditions(c, t);
+  }
+}
+
+/** Al empezar su turno, los estados con duración pierden una ronda y caducan al llegar a 0. */
+function tickConditions(c: Campaign, t: Token) {
+  if (!t.condRounds) return;
+  const expired: string[] = [];
+  for (const [name, rounds] of Object.entries(t.condRounds)) {
+    if (rounds <= 1) {
+      expired.push(name);
+      delete t.condRounds[name];
+    } else t.condRounds[name] = rounds - 1;
+  }
+  if (expired.length) {
+    t.conditions = t.conditions.filter((x) => !expired.includes(x));
+    const msg = `${t.name} ya no está: ${expired.join(', ')}.`;
+    log(c, msg);
+    if (!t.hidden) sys(c, `⌛ ${msg}`);
+  }
 }
 
 /** 0 = caído, 1 = crítico (≤25 %), 2 = malherido (≤50 %), 3 = herido, 4 = ileso. */

@@ -81,6 +81,8 @@ export interface Token {
   tempHp: number;
   ac: number;
   conditions: string[];
+  /** Rondas restantes por estado; se descuentan al empezar el turno de la ficha. Sin entrada = indefinido. */
+  condRounds?: Record<string, number>;
   deathSaves: { success: number; fail: number };
   xp: number;
 }

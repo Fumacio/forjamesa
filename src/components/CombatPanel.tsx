@@ -10,7 +10,17 @@ const order = (tokens: Token[]) =>
     .filter((t) => t.inCombat)
     .sort((a, b) => (b.initiative ?? -99) - (a.initiative ?? -99) || b.initMod - a.initMod || a.name.localeCompare(b.name));
 
-export default function CombatPanel({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
+export default function CombatPanel({
+  state,
+  dispatch,
+  onFocus,
+  selected,
+}: {
+  state: CampaignView;
+  dispatch: Dispatch;
+  onFocus: (id: string) => void;
+  selected: string | null;
+}) {
   const isGm = state.me.isGm;
   const { combat } = state;
   const [open, setOpen] = useState<string | null>(null);
@@ -97,13 +107,13 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
           </p>
         )}
         {list.map((t) => (
-          <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={combat.active && combat.turnTokenId === t.id} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+          <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={combat.active && combat.turnTokenId === t.id} open={open === t.id} selected={selected === t.id} onToggle={() => (setOpen(open === t.id ? null : t.id), onFocus(t.id))} />
         ))}
         {isGm && offCombat.length > 0 && (
           <details className="off-combat">
             <summary className="muted small">Fuera de combate ({offCombat.length})</summary>
             {offCombat.map((t) => (
-              <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={false} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+              <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={false} open={open === t.id} selected={selected === t.id} onToggle={() => (setOpen(open === t.id ? null : t.id), onFocus(t.id))} />
             ))}
           </details>
         )}
@@ -125,10 +135,26 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
   );
 }
 
-function InitRow({ t, state, dispatch, isTurn, open, onToggle }: { t: Token; state: CampaignView; dispatch: Dispatch; isTurn: boolean; open: boolean; onToggle: () => void }) {
+function InitRow({
+  t,
+  state,
+  dispatch,
+  isTurn,
+  open,
+  selected,
+  onToggle,
+}: {
+  t: Token;
+  state: CampaignView;
+  dispatch: Dispatch;
+  isTurn: boolean;
+  open: boolean;
+  selected: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <div className={`init-row ${isTurn ? 'turn' : ''} ${t.hp === 0 ? 'down' : ''} ${t.hidden ? 'hidden-token' : ''}`}>
-      <div className="init-main" onClick={onToggle}>
+    <div className={`init-row ${selected ? 'selected' : ''} ${isTurn ? 'turn' : ''} ${t.hp === 0 ? 'down' : ''} ${t.hidden ? 'hidden-token' : ''}`}>
+      <div className="init-main" onClick={onToggle} title="Ver en el mapa y abrir sus controles">
         <span className="init-val" title="Iniciativa">
           {t.initiative ?? '—'}
         </span>

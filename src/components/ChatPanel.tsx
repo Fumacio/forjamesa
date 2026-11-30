@@ -1,17 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CampaignView, ChatMessage } from '../../shared/types.ts';
+import type { CampaignView, ChatMessage, Token } from '../../shared/types.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon } from './ui.tsx';
+import { canControl } from './TokenCard.tsx';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
-export default function ChatPanel({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
+export default function ChatPanel({ state, dispatch, target }: { state: CampaignView; dispatch: Dispatch; target: Token | null }) {
   const [text, setText] = useState('');
   const [whisper, setWhisper] = useState(false);
   const [pool, setPool] = useState<Record<number, number>>({});
   const [mod, setMod] = useState(0);
   const [adv, setAdv] = useState<'' | 'kh1' | 'kl1'>('');
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const canApply = !!target && (state.me.isGm || canControl(state, target));
+  const apply = (amount: number) => target && dispatch({ type: "token/damage", id: target.id, amount });
+
+  // Intro (fuera de cualquier campo) lleva al chat
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || (e.target as HTMLElement).matches("input, textarea, select, button")) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const isGm = state.me.isGm;
 
   useEffect(() => {
@@ -61,7 +76,7 @@ export default function ChatPanel({ state, dispatch }: { state: CampaignView; di
       <div className="chat-list" ref={listRef}>
         {state.chat.length === 0 && <p className="muted small empty">Escribe un mensaje o /r 1d20+5 para tirar dados.</p>}
         {state.chat.map((m) => (
-          <Message key={m.id} m={m} me={state.me.name} />
+          <Message key={m.id} m={m} me={state.me.name} target={canApply ? target : null} onApply={apply} />
         ))}
       </div>
 
@@ -113,7 +128,7 @@ export default function ChatPanel({ state, dispatch }: { state: CampaignView; di
       )}
 
       <form className="chat-input" onSubmit={send}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje, /r 2d6+3 # daño, /w secreto" maxLength={1000} />
+        <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje, /r 2d6+3 # daño, /w secreto" maxLength={1000} />
         <label className="check small" title={isGm ? 'Solo tú verás el mensaje o tirada' : 'Solo el DM lo verá'}>
           <input type="checkbox" checked={whisper} onChange={(e) => setWhisper(e.target.checked)} />
           {isGm ? '🔒' : '🤫'}
@@ -124,7 +139,7 @@ export default function ChatPanel({ state, dispatch }: { state: CampaignView; di
   );
 }
 
-function Message({ m, me }: { m: ChatMessage; me: string }) {
+function Message({ m, me, target, onApply }: { m: ChatMessage; me: string; target: Token | null; onApply: (amount: number) => void }) {
   const time = new Date(m.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
   if (m.system) return <div className="msg system">{m.text}</div>;
   return (
@@ -167,6 +182,23 @@ function Message({ m, me }: { m: ChatMessage; me: string }) {
           </div>
           {m.roll.crit === 'hit' && <div className="crit-tag">¡CRÍTICO!</div>}
           {m.roll.crit === 'miss' && <div className="crit-tag">Pifia</div>}
+          {target && m.roll.total > 0 && !m.roll.terms.some((t) => /d20/.test(t.expr)) && (
+            <div className="apply-row">
+              <span className="muted small">A {target.name}:</span>
+              <button className="btn tiny danger" onClick={() => onApply(m.roll!.total)} title={`Restar ${m.roll.total} PG`}>
+                Daño {m.roll.total}
+              </button>
+              <button className="btn tiny" onClick={() => onApply(Math.floor(m.roll!.total / 2))} title="Mitad del daño (salvación superada o resistencia)">
+                ½
+              </button>
+              <button className="btn tiny" onClick={() => onApply(m.roll!.total * 2)} title="Doble daño (vulnerabilidad)">
+                ×2
+              </button>
+              <button className="btn tiny heal" onClick={() => onApply(-m.roll!.total)} title={`Curar ${m.roll.total} PG`}>
+                Curar
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="msg-text">{m.text}</div>

@@ -12,20 +12,31 @@ export function canControl(state: CampaignView, t: Token) {
 
 /** Controles de una ficha: PG, daño/curación, estados, salvaciones de muerte y acciones del monstruo. */
 export default function TokenCard({ state, token, dispatch, compact }: { state: CampaignView; token: Token; dispatch: Dispatch; compact?: boolean }) {
-  const [amount, setAmount] = useState(0);
+  const [amount, setAmount] = useState("");
   const [showConds, setShowConds] = useState(false);
+  const [rounds, setRounds] = useState(0);
   const mine = canControl(state, token);
   const isGm = state.me.isGm;
   const update = (patch: Partial<Token>) => dispatch({ type: 'token/update', id: token.id, patch });
-  const toggleCond = (name: string) =>
-    update({ conditions: token.conditions.includes(name) ? token.conditions.filter((c) => c !== name) : [...token.conditions, name] });
+  const toggleCond = (name: string) => {
+    const has = token.conditions.includes(name);
+    const condRounds = { ...(token.condRounds ?? {}) };
+    if (has) delete condRounds[name];
+    else if (rounds > 0) condRounds[name] = rounds;
+    update({ conditions: has ? token.conditions.filter((c) => c !== name) : [...token.conditions, name], condRounds });
+  };
 
   const monster = token.kind === 'monster' && isGm ? [...SRD_MONSTERS, ...state.monsters].find((m) => m.id === token.refId) : undefined;
 
-  const applyAmount = (sign: 1 | -1) => {
-    if (!amount) return;
-    dispatch({ type: 'token/damage', id: token.id, amount: Math.abs(amount) * sign });
-    setAmount(0);
+  // Entrada rápida: "7" o "-7" = daño, "+7" = curación
+  const parsed = /^s*([+-]?)s*(d+)s*$/.exec(amount);
+  const applyAmount = (sign?: 1 | -1) => {
+    if (!parsed) return;
+    const n = Number(parsed[2]);
+    if (!n) return;
+    const s = sign ?? (parsed[1] === "+" ? -1 : 1);
+    dispatch({ type: 'token/damage', id: token.id, amount: n * s });
+    setAmount("");
   };
 
   const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${token.name}: ${label}`, whisper: isGm && token.kind !== 'pc' && token.hidden });
@@ -40,6 +51,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
             return (
               <button key={c} className="cond" title={info?.desc} onClick={() => mine && toggleCond(c)}>
                 {info?.icon} {c}
+                {token.condRounds?.[c] ? <b className="cond-rounds" title="Rondas restantes"> {token.condRounds[c]}r</b> : null}
                 {mine && ' ✕'}
               </button>
             );
@@ -50,11 +62,20 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
       {(mine || isGm) && (
         <>
           <div className="row gap">
-            <NumberField value={amount} onChange={setAmount} min={0} className="w-amount" title="Cantidad" />
-            <button className="btn small danger" onClick={() => applyAmount(1)} disabled={!amount}>
+            <input
+              className="num w-amount"
+              inputMode="numeric"
+              value={amount}
+              placeholder="-7 / +5"
+              aria-label="Daño o curación: 7 o -7 resta, +7 cura; Intro para aplicar"
+              title="7 o -7 resta PG, +7 cura. Intro para aplicar"
+              onChange={(e) => setAmount(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyAmount()}
+            />
+            <button className="btn small danger" onClick={() => applyAmount(1)} disabled={!parsed}>
               Daño
             </button>
-            <button className="btn small heal" onClick={() => applyAmount(-1)} disabled={!amount}>
+            <button className="btn small heal" onClick={() => applyAmount(-1)} disabled={!parsed}>
               Curar
             </button>
             <button className="btn small ghost" onClick={() => setShowConds((v) => !v)}>
@@ -64,6 +85,11 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
 
           {showConds && (
             <div className="cond-picker">
+              <label className="inline cond-duration" title="Se descuenta al empezar el turno de esta ficha; 0 = sin límite">
+                Duración
+                <NumberField value={rounds} min={0} max={100} onChange={(n) => setRounds(Math.max(0, Math.min(100, n)))} />
+                rondas
+              </label>
               {CONDITIONS.map((c) => (
                 <button key={c.name} className={`cond ${token.conditions.includes(c.name) ? 'on' : ''}`} title={c.desc} onClick={() => toggleCond(c.name)}>
                   {c.icon} {c.name}

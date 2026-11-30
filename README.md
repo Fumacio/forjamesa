@@ -12,6 +12,16 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 - **Bestiario**: 26 criaturas del SRD 5.1 y criaturas propias. Al añadirlas se tiran sus PG.
 - **Chat y dados**: `/r 2d20kh1+5 # sigilo`, `/gr` (tirada secreta del DM), `/w` (mensaje privado al DM), bandeja de dados con ventaja/desventaja. Las tiradas se hacen en el servidor con un generador criptográfico.
 - **Diario**: notas de sesión del DM, privadas o compartidas con el grupo.
+- **Comodidad en partida** (ideas tomadas de Foundry VTT, Roll20, Owlbear Rodeo y Fantasy Grounds):
+  - Barra de acciones rápidas sobre el tablero con iniciativa, ataques, daño, crítico, pruebas y salvaciones, y un interruptor de ventaja/desventaja.
+  - La cámara sigue el turno; un clic en la iniciativa centra la ficha. Atajo `C` para centrar.
+  - Aviso de "¡Es tu turno!" con sonido opcional y título de pestaña parpadeante.
+  - Con una ficha seleccionada, cada tirada de daño del chat ofrece *Daño*, *½*, *×2* y *Curar* para aplicarla.
+  - PG rápidos: escribe `7`, `-7` o `+5` y pulsa Intro.
+  - Estados con duración en rondas que caducan solos al empezar el turno de la ficha.
+  - Distancia recorrida (pies y metros) mientras arrastras una ficha.
+  - Atajos: `N`/`B` turno siguiente/anterior (DM), `Intro` para escribir en el chat, `?` para la ayuda.
+  - *Ver como jugador*: el DM abre la mesa tal como la ve cada jugador (`/c/<id>?jugador=Nombre`).
 - Los jugadores ven el estado de salud aproximado de los enemigos (ileso, herido, malherido…), no sus PG ni su CA.
 
 ## Uso
