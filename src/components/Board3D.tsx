@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CampaignView, Character, Ping, Token } from '../../shared/types.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
+import { propModel } from '../three/gltfProps.ts';
+import { PROP_BY_ID } from '../../shared/props.ts';
 
 export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
 
@@ -673,7 +675,9 @@ export default function Board3D(props: Board3DProps) {
         }
         obj.model = mk ? mk.build() : null;
         if (obj.model) {
-          obj.model.scale.setScalar(t.size * (t.prop ? 1 : 1.35));
+          // Figuras algo mayores que su casilla; atrezo procedural 1×1 por tamaño; glTF ya viene ajustado a su tamaño por defecto
+          const def = t.prop ? PROP_BY_ID.get(t.prop) : undefined;
+          obj.model.scale.setScalar(!t.prop ? t.size * 1.35 : def?.model ? t.size / def.size : t.size);
           obj.model.traverse((o) => (o.userData.tokenId = t.id));
           obj.group.add(obj.model);
         }
@@ -852,7 +856,10 @@ function createToken(t: Token, spec: MedallionSpec): TokenObj {
 /** Qué miniatura le corresponde a una ficha (null = medallión con retrato). */
 function modelFor(t: Token, characters: Character[]): { key: string; build: () => THREE.Group } | null {
   if (t.imageUrl) return null;
-  if (t.prop) return { key: `prop:${t.prop}`, build: () => buildProp(t.prop!) };
+  if (t.prop) {
+    const def = PROP_BY_ID.get(t.prop);
+    return { key: `prop:${t.prop}`, build: () => (def ? propModel(def) : buildProp(t.prop!)) };
+  }
   if (t.kind === 'pc') {
     const ch = characters.find((c) => c.id === t.refId);
     const race = ch?.race ?? 'humano';
@@ -895,7 +902,7 @@ function numberSprite(n: string) {
 function disposeObject(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    m.geometry?.dispose();
+    if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
     const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.Material[];
     for (const x of mats) if (!x.userData.shared) x.dispose();
   });

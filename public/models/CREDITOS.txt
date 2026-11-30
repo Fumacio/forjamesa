@@ -1,0 +1,4 @@
+Modelos 3D de los packs KayKit de Kay Lousberg (www.kaylousberg.com), licencia CC0 1.0:
+- KayKit Dungeon Remastered 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+- KayKit Halloween Bits 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
+- KayKit Medieval Hexagon Pack 1.0 — https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
