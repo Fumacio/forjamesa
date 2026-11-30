@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
 import { useCampaign } from '../lib/useCampaign.ts';
-import { Logo, Modal } from '../components/ui.tsx';
+import { Icon, Logo, Modal } from '../components/ui.tsx';
 import MapBoard from '../components/MapBoard.tsx';
 import CombatPanel from '../components/CombatPanel.tsx';
 import ChatPanel from '../components/ChatPanel.tsx';
@@ -44,11 +44,11 @@ export default function CampaignPage() {
   const tabs = useMemo(
     () =>
       [
-        { id: 'mesa', label: '🗺️ Mesa' },
-        { id: 'personajes', label: '🧙 Personajes' },
-        ...(isGm ? [{ id: 'bestiario', label: '🐉 Bestiario' }] : []),
-        { id: 'diario', label: '📜 Diario' },
-      ] as { id: Tab; label: string }[],
+        { id: 'mesa', label: 'Mesa', icon: 'mapa' },
+        { id: 'personajes', label: 'Personajes', icon: 'personajes' },
+        ...(isGm ? [{ id: 'bestiario', label: 'Bestiario', icon: 'bestiario' }] : []),
+        { id: 'diario', label: 'Diario', icon: 'diario' },
+      ] as { id: Tab; label: string; icon: string }[],
     [isGm],
   );
 
@@ -95,18 +95,19 @@ export default function CampaignPage() {
         </Link>
         <div className="campaign-title">
           <strong>{state.name}</strong>
-          {state.combat.active && <span className="live">⚔ Ronda {state.combat.round}</span>}
+          {state.combat.active && <span className="live">En combate · ronda {state.combat.round}</span>}
         </div>
         <nav className="tabs">
           {tabs.map((t) => (
             <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+              <Icon name={t.icon} size={17} />
               {t.label}
             </button>
           ))}
         </nav>
         <div className="topbar-right">
           <button className="btn small" onClick={() => setShowInvite(true)}>
-            🔗 Invitar · <b>{state.joinCode}</b>
+            Invitar <b className="code">{state.joinCode}</b>
           </button>
           <div className="online" title={state.online.map((o) => o.name + (o.isGm ? ' (DM)' : '')).join(', ')}>
             {state.online.map((o) => (

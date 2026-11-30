@@ -38,7 +38,7 @@ export default function NotesTab({ state, dispatch }: { state: CampaignView; dis
           <span className="spacer" />
           {isGm && (
             <button className="btn small primary" onClick={create}>
-              ＋ Nota
+              Nueva nota
             </button>
           )}
         </div>

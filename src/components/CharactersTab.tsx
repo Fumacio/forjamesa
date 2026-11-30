@@ -6,7 +6,7 @@ import { critDamage, formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { uid } from '../lib/session.ts';
-import { Avatar, NumberField } from './ui.tsx';
+import { Avatar, classIcon, Icon, NumberField } from './ui.tsx';
 
 const CLASSES = ['Bárbaro', 'Bardo', 'Brujo', 'Clérigo', 'Druida', 'Explorador', 'Guerrero', 'Hechicero', 'Mago', 'Monje', 'Paladín', 'Pícaro'];
 
@@ -47,13 +47,13 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
           <h3>Personajes</h3>
           <span className="spacer" />
           <button className="btn small primary" onClick={create}>
-            ＋ Nuevo
+            Nuevo personaje
           </button>
         </div>
         {state.characters.length === 0 && <p className="muted small empty">Todavía no hay personajes. ¡Crea el primero!</p>}
         {state.characters.map((c) => (
           <button key={c.id} className={`list-item ${c.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(c.id)}>
-            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} size={36} />
+            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} icon={classIcon(c.className)} size={40} />
             <div>
               <strong>{c.name}</strong>
               <div className="muted small">
@@ -135,7 +135,7 @@ function CharacterSheet({
     <div className={`sheet ${editable ? '' : 'readonly'}`}>
       <div className="sheet-head">
         <label className="portrait" title={editable ? 'Cambiar retrato' : ''}>
-          <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} size={84} />
+          <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} icon={classIcon(c.className)} size={92} />
           {editable && <input type="file" accept="image/*" hidden onChange={(e) => onPortrait(e.target.files?.[0])} />}
         </label>
         <div className="sheet-title">
@@ -172,7 +172,7 @@ function CharacterSheet({
         <div className="sheet-actions">
           {editable && (
             <button className="btn small" onClick={() => dispatch({ type: 'token/addCharacter', characterId: c.id })} disabled={onTable}>
-              {onTable ? 'En la mesa' : '🗺️ Poner en la mesa'}
+              {onTable ? 'Ya está en la mesa' : 'Poner en la mesa'}
             </button>
           )}
           {editable && (
@@ -256,7 +256,7 @@ function CharacterSheet({
                 set({ attacks: [...c.attacks, { id: uid(), name: 'Espada larga', toHit: mod('str') + prof, damage: `1d8${formatMod(mod('str'))}`, damageType: 'cortante' }] })
               }
             >
-              ＋ Ataque
+              Añadir ataque
             </button>
           )}
         </div>
@@ -281,13 +281,13 @@ function CharacterSheet({
                   </td>
                   <td className="actions">
                     <button className="btn tiny" onClick={() => roll(`1d20${formatMod(at.toHit)}`, `${at.name} — ataque`)}>
-                      🎯 {formatMod(at.toHit)}
+                      <Icon name="d20" size={14} /> {formatMod(at.toHit)}
                     </button>
                     <button className="btn tiny" onClick={() => roll(at.damage, `${at.name} — daño ${at.damageType}`)}>
-                      💥
+                      Daño
                     </button>
                     <button className="btn tiny" title="Daño crítico" onClick={() => roll(critDamage(at.damage), `${at.name} — CRÍTICO`)}>
-                      ✖2
+                      Crítico
                     </button>
                     {editable && (
                       <button className="btn tiny ghost" onClick={() => set({ attacks: c.attacks.filter((_, j) => j !== i) })}>

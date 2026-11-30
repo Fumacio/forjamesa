@@ -1,16 +1,70 @@
-import { useEffect, type ReactNode } from 'react';
-import type { Token } from '../../shared/types.ts';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import type { Character, Token } from '../../shared/types.ts';
+
+// ---------- Íconos (game-icons.net, CC BY 3.0) usados como máscara de color ----------
+
+export function Icon({ name, size = 18, className, style, title }: { name: string; size?: number; className?: string; style?: CSSProperties; title?: string }) {
+  const url = `url("/icons/${name}.svg")`;
+  return (
+    <span
+      className={`icon ${className ?? ''}`}
+      role={title ? 'img' : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+      title={title}
+      style={{ width: size, height: size, WebkitMaskImage: url, maskImage: url, ...style }}
+    />
+  );
+}
+
+const strip = (s: string) =>
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+const CLASS_ICONS = new Set(['barbaro', 'bardo', 'brujo', 'clerigo', 'druida', 'explorador', 'guerrero', 'hechicero', 'mago', 'monje', 'paladin', 'picaro']);
+
+export function classIcon(className: string): string {
+  const k = strip(className);
+  return CLASS_ICONS.has(k) ? `clase-${k}` : 'pnj';
+}
+
+const MONSTER_ICONS = new Set([
+  'kobold', 'bandido', 'guardia', 'sectario', 'rata-gigante', 'goblin', 'esqueleto', 'zombi', 'lobo', 'orco', 'hobgoblin', 'gnoll',
+  'bugbear', 'lobo-terrible', 'arana-gigante', 'necrofago', 'oso-pardo', 'capitan-bandido', 'ogro', 'mimico', 'cubo-gelatinoso',
+  'lechuzoso', 'minotauro', 'tumulario', 'trol', 'dragon-rojo-joven',
+]);
+
+export function monsterIcon(id: string | null | undefined): string {
+  const k = (id ?? '').replace(/^srd-/, '');
+  return MONSTER_ICONS.has(k) ? k : 'monstruo';
+}
+
+export function tokenIcon(t: Pick<Token, 'kind' | 'refId'>, characters: Character[]): string {
+  if (t.kind === 'pc') return classIcon(characters.find((c) => c.id === t.refId)?.className ?? '');
+  if (t.kind === 'monster') return monsterIcon(t.refId);
+  if (t.kind === 'object') return 'objeto';
+  return 'pnj';
+}
+
+// ---------- Mapas predefinidos (texturas CC0 de Poly Haven) ----------
+
+export const MAP_PRESETS = [
+  { id: 'mazmorra', name: 'Mazmorra', tile: 4 },
+  { id: 'castillo', name: 'Castillo', tile: 4 },
+  { id: 'taberna', name: 'Taberna', tile: 3 },
+  { id: 'cueva', name: 'Cueva', tile: 6 },
+  { id: 'bosque', name: 'Bosque', tile: 5 },
+  { id: 'pradera', name: 'Pradera', tile: 5 },
+  { id: 'playa', name: 'Costa', tile: 5 },
+  { id: 'nieve', name: 'Tundra', tile: 5 },
+].map((p) => ({ ...p, url: `/textures/${p.id}.jpg` }));
+
+// ---------- Piezas comunes ----------
 
 export function Logo({ big }: { big?: boolean }) {
   return (
     <div className={`logo ${big ? 'big' : ''}`}>
-      <svg viewBox="0 0 64 64" aria-hidden>
-        <polygon points="32,3 58,18 58,46 32,61 6,46 6,18" fill="#1b1430" stroke="currentColor" strokeWidth="4" />
-        <polygon points="32,14 48,40 16,40" fill="none" stroke="currentColor" strokeWidth="3" />
-      </svg>
-      <span>
-        Forja<b>Mesa</b>
-      </span>
+      <Icon name="d20" size={big ? 54 : 24} />
+      <span>ForjaMesa</span>
     </div>
   );
 }
@@ -23,7 +77,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
+      <div className={`modal sheet-paper ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
           <button className="btn ghost small" onClick={onClose} aria-label="Cerrar">
@@ -52,7 +106,7 @@ export function HpBar({ token }: { token: Pick<Token, 'hp' | 'maxHp' | 'tempHp'>
   const pct = Math.max(0, Math.min(1, token.hp / Math.max(1, token.maxHp)));
   const b = token.hp <= 0 ? 0 : pct <= 0.25 ? 1 : pct <= 0.5 ? 2 : pct < 1 ? 3 : 4;
   return (
-    <div className="hpbar" title={`${token.hp}/${token.maxHp} PG`}>
+    <div className="hpbar" title={`${token.hp} de ${token.maxHp} PG`}>
       <div className={`fill b${b}`} style={{ width: `${pct * 100}%` }} />
       <span>
         {token.hp}/{token.maxHp}
@@ -71,13 +125,15 @@ export function initials(name: string) {
     .join('');
 }
 
-export function Avatar({ name, color, imageUrl, size = 32 }: { name: string; color: string; imageUrl?: string; size?: number }) {
+/** Medallón: retrato si hay imagen; si no, el ícono de clase o criatura sobre el color de la ficha. */
+export function Avatar({ name, color, imageUrl, icon, size = 32 }: { name: string; color: string; imageUrl?: string; icon?: string; size?: number }) {
   return (
     <div
       className="avatar"
-      style={{ width: size, height: size, borderColor: color, background: imageUrl ? `center/cover url("${imageUrl}")` : color + '33', fontSize: size * 0.38 }}
+      title={name}
+      style={{ width: size, height: size, ['--c' as string]: color, backgroundImage: imageUrl ? `url("${imageUrl}")` : undefined }}
     >
-      {!imageUrl && initials(name)}
+      {!imageUrl && (icon ? <Icon name={icon} size={size * 0.62} /> : <span style={{ fontSize: size * 0.38 }}>{initials(name)}</span>)}
     </div>
   );
 }
@@ -105,6 +161,7 @@ export function NumberField({
       min={min}
       max={max}
       title={title}
+      aria-label={title}
       onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
     />
   );

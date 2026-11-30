@@ -1,0 +1,9 @@
+Texturas de Poly Haven (https://polyhaven.com), dominio público CC0.
+mazmorra.jpg: https://polyhaven.com/a/cobblestone_floor_03
+bosque.jpg: https://polyhaven.com/a/forest_ground_04
+taberna.jpg: https://polyhaven.com/a/old_wood_floor
+pradera.jpg: https://polyhaven.com/a/sparse_grass
+cueva.jpg: https://polyhaven.com/a/aerial_rocks_02
+playa.jpg: https://polyhaven.com/a/coast_sand_01
+nieve.jpg: https://polyhaven.com/a/snow_02
+castillo.jpg: https://polyhaven.com/a/medieval_blocks_02

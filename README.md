@@ -52,6 +52,12 @@ El servidor es la fuente de verdad: los clientes envían acciones (`token/move`,
 
 **Acceso de DM**: al crear la campaña, el navegador guarda una clave secreta. Para abrir la campaña como DM en otro dispositivo, usa el *enlace secreto de DM* del botón «Invitar».
 
-## Licencia del contenido
+## Licencia del contenido y créditos
 
-Las estadísticas de criaturas y las condiciones se basan en el System Reference Document 5.1 de Wizards of the Coast, publicado bajo licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ForjaMesa no está afiliado a Wizards of the Coast.
+- **Criaturas y condiciones**: System Reference Document 5.1 de Wizards of the Coast, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Íconos** (`public/icons`): [game-icons.net](https://game-icons.net), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Autores en `public/icons/CREDITOS.txt`. Se les quitó el fondo para usarlos como máscara de color. Se vuelven a descargar con `node scripts/fetch-icons.mjs`.
+- **Texturas de mapas** (`public/textures`): [Poly Haven](https://polyhaven.com), CC0. Lista en `public/textures/CREDITOS.txt`; script `node scripts/fetch-textures.mjs`.
+- **Portada**: *Carta Marina* de Olaus Magnus (1539), dominio público, vía Wikimedia Commons.
+- **Tipografías**: IM Fell English y Alegreya Sans (Google Fonts, SIL Open Font License).
+
+ForjaMesa no está afiliado a Wizards of the Coast.

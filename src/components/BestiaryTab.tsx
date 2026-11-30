@@ -5,7 +5,7 @@ import { ABILITY_LABEL, abilityMod, defaultAbilities } from '../../shared/rules.
 import { crValue, SRD_MONSTERS } from '../../shared/srd.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
-import { Modal, NumberField } from './ui.tsx';
+import { Icon, Modal, monsterIcon, NumberField } from './ui.tsx';
 
 const SIZES: Monster['size'][] = ['Diminuto', 'Pequeño', 'Mediano', 'Grande', 'Enorme', 'Gargantuesco'];
 
@@ -44,7 +44,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
               })
             }
           >
-            ＋ Crear
+            Crear criatura
           </button>
         </div>
         <div className="filters">
@@ -59,7 +59,10 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
         </div>
         {filtered.map((m) => (
           <button key={m.id} className={`list-item ${m.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(m.id)}>
-            <span className="cr-badge">{m.cr}</span>
+            <span className="cr-badge" title={`Valor de desafío ${m.cr}`}>
+              <Icon name={monsterIcon(m.id)} size={24} />
+              <b>{m.cr}</b>
+            </span>
             <div>
               <strong>{m.name}</strong>
               {m.custom && <span className="pill tiny-pill">propio</span>}
@@ -75,7 +78,8 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
       <section className="detail-pane">
         {sel ? (
           <div className="statblock">
-            <div className="row">
+            <div className="statblock-head">
+              <Icon name={monsterIcon(sel.id)} size={64} />
               <div>
                 <h2>{sel.name}</h2>
                 <p className="muted">
@@ -130,12 +134,12 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                 <span className="sb-roll">
                   {a.toHit !== undefined && (
                     <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: `1d20${formatMod(a.toHit!)}`, label: `${sel.name}: ${a.name}`, whisper: true })}>
-                      🎯
+                      <Icon name="d20" size={14} /> Ataque
                     </button>
                   )}
                   {a.damage && (
                     <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: a.damage!, label: `${sel.name}: ${a.name} (daño)`, whisper: true })}>
-                      💥
+                      Daño
                     </button>
                   )}
                 </span>
@@ -150,7 +154,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                 <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Ocultos a los jugadores
               </label>
               <button className="btn primary" onClick={add}>
-                ⚔ Añadir al combate
+                <Icon name="espadas" size={16} /> Añadir al combate
               </button>
             </div>
             <p className="muted small">Los PG de cada criatura se tiran al añadirla ({sel.hpFormula}).</p>
@@ -239,7 +243,7 @@ function MonsterEditor({ monster, onClose, onSave }: { monster: Monster; onClose
             <h4>Acciones</h4>
             <span className="spacer" />
             <button type="button" className="btn tiny" onClick={() => setM({ ...m, actions: [...m.actions, { name: 'Nueva acción', text: '' }] })}>
-              ＋
+              Añadir acción
             </button>
           </div>
           {m.actions.map((a, i) => {

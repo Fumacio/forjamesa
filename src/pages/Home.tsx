@@ -69,17 +69,23 @@ export default function Home() {
 
   return (
     <div className="home">
-      <header className="home-hero">
-        <Logo big />
-        <p className="tagline">Tu mesa de D&amp;D en el navegador: tablero en tiempo real, iniciativa, fichas, bestiario y dados.</p>
+      <header className="hero">
+        <div className="hero-art" aria-hidden />
+        <div className="hero-text">
+          <Logo big />
+          <p className="tagline">
+            Extiende el mapa, tira iniciativa y juega D&amp;D con tu grupo desde el navegador. Todos ven el mismo tablero al mismo tiempo.
+          </p>
+        </div>
+        <p className="hero-credit">Carta Marina, Olaus Magnus, 1539</p>
       </header>
 
       {error && <div className="banner error">{error}</div>}
 
       <div className="home-grid">
-        <form className="card" onSubmit={create}>
-          <h2>🛡️ Crear campaña</h2>
-          <p className="muted">Serás el Dungeon Master. Comparte el código con tus jugadores.</p>
+        <form className="card sheet-paper" onSubmit={create}>
+          <h2>Dirigir una campaña</h2>
+          <p className="muted">Serás el Dungeon Master. Después compartes el código con tus jugadores.</p>
           <label>
             Nombre
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="La Mina Perdida de Phandelver" maxLength={80} />
@@ -89,13 +95,13 @@ export default function Home() {
             <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Opcional" maxLength={500} />
           </label>
           <button className="btn primary" disabled={busy}>
-            Crear y entrar como DM
+            Crear campaña
           </button>
         </form>
 
-        <form className="card" onSubmit={join}>
-          <h2>🎲 Unirse a una campaña</h2>
-          <p className="muted">Pídele el código de 6 caracteres a tu DM.</p>
+        <form className="card sheet-paper" onSubmit={join}>
+          <h2>Unirse a una mesa</h2>
+          <p className="muted">Escribe el código de 6 letras que te dio tu DM.</p>
           <label>
             Código
             <input
@@ -154,7 +160,18 @@ export default function Home() {
       )}
 
       <footer className="home-foot muted small">
-        Contenido de monstruos basado en el SRD 5.1 (CC BY 4.0). ForjaMesa no está afiliado a Wizards of the Coast.
+        <p>
+          Criaturas basadas en el SRD 5.1 (CC BY 4.0). Íconos de{' '}
+          <a href="https://game-icons.net" target="_blank" rel="noreferrer">
+            game-icons.net
+          </a>{' '}
+          (CC BY 3.0). Texturas de{' '}
+          <a href="https://polyhaven.com" target="_blank" rel="noreferrer">
+            Poly Haven
+          </a>{' '}
+          (CC0). Portada: Carta Marina de Olaus Magnus (dominio público).
+        </p>
+        <p>ForjaMesa no está afiliado a Wizards of the Coast.</p>
       </footer>
     </div>
   );

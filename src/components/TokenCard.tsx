@@ -117,7 +117,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
             <div className="death-saves">
               <span>Salvaciones de muerte</span>
               <button className="btn small" onClick={() => roll('1d20', 'Salvación de muerte')}>
-                🎲 Tirar
+                Tirar salvación
               </button>
               <div>
                 ✔

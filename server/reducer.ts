@@ -27,7 +27,10 @@ export function newCampaign(name: string, description: string): Campaign {
     monsters: [],
     tokens: [],
     combat: { active: false, round: 0, turnTokenId: null, log: [] },
-    map: { background: '', cols: 30, rows: 20, cellPx: 64, showGrid: true, fogEnabled: false, revealed: [], feetPerCell: 5 },
+    map: {
+      background: '/textures/mazmorra.jpg', bgTile: 4, cols: 30, rows: 20, cellPx: 64,
+      showGrid: true, fogEnabled: false, revealed: [], feetPerCell: 5,
+    },
     notes: [],
     chat: [],
   };
@@ -393,6 +396,7 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       if (p.rows !== undefined) c.map.rows = clampInt(p.rows, 5, 120, 20);
       if (p.cellPx !== undefined) c.map.cellPx = clampInt(p.cellPx, 24, 200, 64);
       if (p.feetPerCell !== undefined) c.map.feetPerCell = clampInt(p.feetPerCell, 1, 100, 5);
+      if (p.bgTile !== undefined) c.map.bgTile = clampInt(p.bgTile, 0, 20, 0);
       if (p.showGrid !== undefined) c.map.showGrid = !!p.showGrid;
       if (p.fogEnabled !== undefined) c.map.fogEnabled = !!p.fogEnabled;
       for (const t of c.tokens) {

@@ -101,6 +101,8 @@ export interface MapState {
   fogEnabled: boolean;
   revealed: string[]; // celdas "x,y" visibles para jugadores
   feetPerCell: number;
+  /** Casillas que ocupa cada repetición de la textura de fondo (0 = imagen estirada a todo el mapa). */
+  bgTile?: number;
 }
 
 export interface Note {

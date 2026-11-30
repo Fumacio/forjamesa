@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CampaignView, Token, TokenKind } from '../../shared/types.ts';
 import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
-import { Avatar, HpBar, Modal, NumberField } from './ui.tsx';
+import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
 
 const order = (tokens: Token[]) =>
@@ -30,7 +30,7 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
   return (
     <section className="panel combat">
       <div className="panel-head">
-        <h3>{combat.active ? `⚔ Ronda ${combat.round}` : 'Iniciativa'}</h3>
+        <h3>{combat.active ? `Ronda ${combat.round}` : 'Iniciativa'}</h3>
         {diff && diff.adjusted > 0 && (
           <span className={`pill diff-${diff.difficulty}`} title={`PX base ${diff.baseXp} · ajustados ${diff.adjusted} · umbrales ${diff.thresholds.join('/')}`}>
             {diff.difficulty}
@@ -39,7 +39,7 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
         <span className="spacer" />
         {isGm && (
           <button className="btn small ghost" onClick={() => setAdding(true)} title="Añadir combatiente">
-            ＋
+            Añadir
           </button>
         )}
       </div>
@@ -49,13 +49,13 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
           {!combat.active ? (
             <>
               <button className="btn small" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'npcs' })} disabled={!list.length}>
-                🎲 Inic. PNJ
+                <Icon name="d20" size={15} /> Tirar PNJ
               </button>
               <button className="btn small" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'all' })} disabled={!list.length}>
-                🎲 Todos
+                <Icon name="d20" size={15} /> Tirar todos
               </button>
               <button className="btn small primary" onClick={() => dispatch({ type: 'combat/start' })} disabled={!list.length}>
-                ⚔ Empezar
+                <Icon name="espadas" size={15} /> Empezar
               </button>
             </>
           ) : (
@@ -85,7 +85,7 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
         <div className="your-turn">
           <span>Tira tu iniciativa</span>
           <button className="btn small primary" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'all' })}>
-            🎲 Iniciativa
+            <Icon name="d20" size={15} /> Tirar iniciativa
           </button>
         </div>
       )}
@@ -93,7 +93,7 @@ export default function CombatPanel({ state, dispatch }: { state: CampaignView; 
       <div className="init-list">
         {list.length === 0 && (
           <p className="muted small empty">
-            {isGm ? 'Añade personajes con ＋ o monstruos desde el Bestiario.' : 'Aún no hay nadie en la iniciativa.'}
+            {isGm ? 'Pon a los personajes con «Añadir» y trae monstruos desde el Bestiario.' : 'Aún no hay nadie en la iniciativa.'}
           </p>
         )}
         {list.map((t) => (
@@ -132,11 +132,11 @@ function InitRow({ t, state, dispatch, isTurn, open, onToggle }: { t: Token; sta
         <span className="init-val" title="Iniciativa">
           {t.initiative ?? '—'}
         </span>
-        <Avatar name={t.name} color={t.color} imageUrl={t.imageUrl} size={30} />
+        <Avatar name={t.name} color={t.color} imageUrl={t.imageUrl} icon={tokenIcon(t, state.characters)} size={34} />
         <div className="init-info">
           <div className="init-name">
             {t.name}
-            {t.hidden && <span title="Oculta para los jugadores"> 👁‍🗨</span>}
+            {t.hidden && <Icon name="oculto" size={14} title="Oculta para los jugadores" className="inline-icon" />}
             {t.conditions.length > 0 && <span className="muted small"> · {t.conditions.join(', ')}</span>}
           </div>
           <HpBar token={t} />
@@ -162,7 +162,7 @@ function AddCombatant({ state, dispatch, onClose }: { state: CampaignView; dispa
       <div className="pick-list">
         {state.characters.map((c) => (
           <button key={c.id} className="pick" disabled={onTable.has(c.id)} onClick={() => dispatch({ type: 'token/addCharacter', characterId: c.id })}>
-            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} size={26} />
+            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} icon={classIcon(c.className)} size={28} />
             <span>
               {c.name} <span className="muted small">· {c.className} {c.level}</span>
             </span>

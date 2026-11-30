@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CampaignView, ChatMessage } from '../../shared/types.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
+import { Icon } from './ui.tsx';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -76,7 +77,9 @@ export default function ChatPanel({ state, dispatch }: { state: CampaignView; di
             }}
             title="Clic: añadir · clic derecho: quitar"
           >
-            {pool[d] ? <b>{pool[d]}</b> : null}d{d}
+            <Icon name={`d${d}`} size={22} />
+            <span>d{d}</span>
+            {pool[d] ? <b className="die-count">{pool[d]}</b> : null}
           </button>
         ))}
       </div>

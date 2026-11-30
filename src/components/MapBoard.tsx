@@ -3,7 +3,7 @@ import type { CampaignView, Ping, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
-import { initials, Modal, NumberField } from './ui.tsx';
+import { Icon, MAP_PRESETS, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
 
 type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
@@ -103,7 +103,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   };
 
   const onWheel = (e: React.WheelEvent) => {
-    if ((e.target as HTMLElement).closest('.map-ui')) return;
+    if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
     const r = viewportRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
@@ -116,7 +116,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.map-ui')) return;
+    if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const [cx, cy] = toCell(e.clientX, e.clientY);
 
@@ -213,11 +213,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   const selectedToken = state.tokens.find((t) => t.id === selected);
 
   const tools: { id: Tool; icon: string; label: string; gm?: boolean }[] = [
-    { id: 'select', icon: '🖐️', label: 'Mover / seleccionar (V)' },
-    { id: 'ruler', icon: '📏', label: 'Medir distancia (R)' },
-    { id: 'ping', icon: '📍', label: 'Señalar (P o Alt+clic)' },
-    { id: 'reveal', icon: '☀️', label: 'Revelar niebla (F)', gm: true },
-    { id: 'hide', icon: '🌑', label: 'Cubrir con niebla (H)', gm: true },
+    { id: 'select', icon: 'mover', label: 'Mover y seleccionar (V)' },
+    { id: 'ruler', icon: 'regla', label: 'Medir distancia (R)' },
+    { id: 'ping', icon: 'senal', label: 'Señalar un punto (P o Alt+clic)' },
+    { id: 'reveal', icon: 'revelar', label: 'Revelar zona (F)', gm: true },
+    { id: 'hide', icon: 'niebla', label: 'Cubrir con niebla (H)', gm: true },
   ];
 
   return (
@@ -232,7 +232,14 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="map-world" style={{ width: W, height: H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
-        {map.background ? <img className="map-bg" src={map.background} alt="" draggable={false} /> : <div className="map-bg default" />}
+        {!map.background ? (
+          <div className="map-bg default" />
+        ) : map.bgTile ? (
+          <div className="map-bg" style={{ backgroundImage: `url("${map.background}")`, backgroundSize: `${map.bgTile * cell}px` }} />
+        ) : (
+          <img className="map-bg" src={map.background} alt="" draggable={false} />
+        )}
+        <div className="map-vignette" />
         {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
 
         {visibleTokens.map((t) => {
@@ -246,6 +253,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
               cell={cell}
               x={x}
               y={y}
+              icon={tokenIcon(t, state.characters)}
               isTurn={state.combat.active && state.combat.turnTokenId === t.id}
               selected={selected === t.id}
               dragging={dragging}
@@ -268,8 +276,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
         {tools
           .filter((t) => !t.gm || isGm)
           .map((t) => (
-            <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
-              {t.icon}
+            <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} onClick={() => setTool(t.id)}>
+              <Icon name={t.icon} size={20} />
             </button>
           ))}
         {(tool === 'reveal' || tool === 'hide') && (
@@ -281,27 +289,31 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
           </select>
         )}
         <span className="sep" />
-        <button className="tool" title="Centrar mapa" onClick={fit}>
-          🎯
+        <button className="tool" title="Centrar el mapa" aria-label="Centrar el mapa" onClick={fit}>
+          <Icon name="brujula" size={20} />
         </button>
         {isGm && (
           <>
             <button
               className={`tool ${map.showGrid ? 'active' : ''}`}
-              title="Mostrar/ocultar grilla"
+              title={map.showGrid ? 'Ocultar grilla' : 'Mostrar grilla'}
+              aria-label="Grilla"
               onClick={() => dispatch({ type: 'map/update', patch: { showGrid: !map.showGrid } })}
             >
-              #
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+                <path d="M6 1v16M12 1v16M1 6h16M1 12h16" stroke="currentColor" strokeWidth="1.6" fill="none" />
+              </svg>
             </button>
             <button
               className={`tool ${map.fogEnabled ? 'active' : ''}`}
-              title="Niebla de guerra"
+              title={map.fogEnabled ? 'Desactivar niebla de guerra' : 'Activar niebla de guerra'}
+              aria-label="Niebla de guerra"
               onClick={() => dispatch({ type: 'map/update', patch: { fogEnabled: !map.fogEnabled } })}
             >
-              🌫️
+              <Icon name="oculto" size={20} />
             </button>
-            <button className="tool" title="Configurar mapa" onClick={() => setShowSettings(true)}>
-              ⚙️
+            <button className="tool" title="Elegir mapa y medidas" aria-label="Elegir mapa y medidas" onClick={() => setShowSettings(true)}>
+              <Icon name="mapa" size={20} />
             </button>
           </>
         )}
@@ -330,9 +342,28 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId 
   );
 }
 
-function TokenView({ t, cell, x, y, isTurn, selected, dragging }: { t: Token; cell: number; x: number; y: number; isTurn: boolean; selected: boolean; dragging: boolean }) {
+function TokenView({
+  t,
+  cell,
+  x,
+  y,
+  icon,
+  isTurn,
+  selected,
+  dragging,
+}: {
+  t: Token;
+  cell: number;
+  x: number;
+  y: number;
+  icon: string;
+  isTurn: boolean;
+  selected: boolean;
+  dragging: boolean;
+}) {
   const px = cell * t.size;
   const down = t.hp === 0;
+  const number = /\s(\d+)$/.exec(t.name)?.[1];
   return (
     <div
       data-token={t.id}
@@ -341,8 +372,9 @@ function TokenView({ t, cell, x, y, isTurn, selected, dragging }: { t: Token; ce
       title={t.name}
     >
       <div className="token-face" style={t.imageUrl ? { backgroundImage: `url("${t.imageUrl}")` } : undefined}>
-        {!t.imageUrl && <span style={{ fontSize: px * 0.34 }}>{initials(t.name)}</span>}
+        {!t.imageUrl && <Icon name={icon} size={px * 0.58} />}
       </div>
+      {number && <span className="token-num">{number}</span>}
       {t.conditions.length > 0 && (
         <div className="token-conds">
           {t.conditions.slice(0, 4).map((c) => (
@@ -397,10 +429,10 @@ function MapSettings({ state, dispatch, campaignId, onClose }: { state: Campaign
       img.onload = () => {
         const cols = Math.min(120, Math.max(5, Math.round(img.width / 70)));
         const rows = Math.min(120, Math.max(5, Math.round((cols * img.height) / img.width)));
-        setM((x) => ({ ...x, background: url, cols, rows }));
+        setM((x) => ({ ...x, background: url, bgTile: 0, cols, rows }));
       };
       img.src = url;
-      setM((x) => ({ ...x, background: url }));
+      setM((x) => ({ ...x, background: url, bgTile: 0 }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -411,21 +443,34 @@ function MapSettings({ state, dispatch, campaignId, onClose }: { state: Campaign
   const save = async () => {
     const ok = await dispatch({
       type: 'map/update',
-      patch: { background: m.background, cols: m.cols, rows: m.rows, cellPx: m.cellPx, feetPerCell: m.feetPerCell },
+      patch: { background: m.background, bgTile: m.bgTile ?? 0, cols: m.cols, rows: m.rows, cellPx: m.cellPx, feetPerCell: m.feetPerCell },
     });
     if (ok) onClose();
   };
 
   return (
-    <Modal title="Configurar mapa" onClose={onClose}>
+    <Modal title="Elegir mapa" onClose={onClose} wide>
+      <div className="preset-grid" role="group" aria-label="Terrenos">
+        {MAP_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            aria-pressed={m.background === p.url}
+            className={`preset ${m.background === p.url ? 'on' : ''}`}
+            onClick={() => setM({ ...m, background: p.url, bgTile: p.tile })}
+          >
+            <span className="preset-img" style={{ backgroundImage: `url("${p.url}")` }} />
+            <span>{p.name}</span>
+          </button>
+        ))}
+      </div>
       <div className="form-grid">
         <label className="span2">
-          Imagen de fondo (mapa de batalla)
+          O sube tu propio mapa de batalla (PNG, JPG o WEBP)
           <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
         {uploading && <p className="muted span2">Subiendo…</p>}
         {err && <p className="error-text span2">{err}</p>}
-        {m.background && (
+        {m.background && !m.bgTile && (
           <div className="span2 bg-preview">
             <img src={m.background} alt="Vista previa" />
             <button className="btn small ghost" onClick={() => setM({ ...m, background: '' })}>
@@ -449,6 +494,12 @@ function MapSettings({ state, dispatch, campaignId, onClose }: { state: Campaign
           Pies por casilla
           <NumberField value={m.feetPerCell} min={1} max={100} onChange={(n) => setM({ ...m, feetPerCell: n })} />
         </label>
+        {!!m.bgTile && (
+          <label>
+            Escala de la textura (casillas)
+            <NumberField value={m.bgTile} min={1} max={20} onChange={(n) => setM({ ...m, bgTile: Math.max(1, n) })} />
+          </label>
+        )}
       </div>
       <div className="row gap wrap" style={{ marginTop: 12 }}>
         <button className="btn ghost small" onClick={() => dispatch({ type: 'fog/all', reveal: true })}>
