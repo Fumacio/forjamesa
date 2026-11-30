@@ -5,6 +5,7 @@ import { SRD_MONSTERS } from '../../shared/srd.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { HpBar, NumberField } from './ui.tsx';
+import { ask } from '../lib/dialogs.tsx';
 
 export function canControl(state: CampaignView, t: Token) {
   return state.me.isGm || (t.owner !== '' && t.owner.toLowerCase() === state.me.name.toLowerCase());
@@ -238,7 +239,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
                 <input type="checkbox" checked={token.inCombat} onChange={(e) => update({ inCombat: e.target.checked, initiative: null })} /> En combate
               </label>
               <span className="spacer" />
-              <button className="btn tiny danger ghost" onClick={() => confirm(`¿Quitar ${token.name} de la mesa?`) && dispatch({ type: 'token/remove', id: token.id })}>
+              <button className="btn tiny danger ghost" onClick={async () => (await ask(`¿Quitar ${token.name} de la mesa?`, { confirm: 'Quitar', danger: true })) && dispatch({ type: 'token/remove', id: token.id })}>
                 Quitar
               </button>
             </div>

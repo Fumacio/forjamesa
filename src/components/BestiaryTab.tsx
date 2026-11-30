@@ -6,6 +6,7 @@ import { crValue, SRD_MONSTERS } from '../../shared/srd.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, Modal, monsterIcon, NumberField } from './ui.tsx';
+import { ask } from '../lib/dialogs.tsx';
 
 const SIZES: Monster['size'][] = ['Diminuto', 'Pequeño', 'Mediano', 'Grande', 'Enorme', 'Gargantuesco'];
 
@@ -94,7 +95,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                   </button>
                   <button
                     className="btn small ghost danger"
-                    onClick={() => confirm(`¿Eliminar ${sel.name} del bestiario?`) && dispatch({ type: 'monster/delete', id: sel.id })}
+                    onClick={async () => (await ask(`¿Eliminar ${sel.name} del bestiario?`, { confirm: 'Eliminar', danger: true })) && dispatch({ type: 'monster/delete', id: sel.id })}
                   >
                     Eliminar
                   </button>

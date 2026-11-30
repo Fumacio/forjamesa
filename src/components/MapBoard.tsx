@@ -7,6 +7,7 @@ import TokenCard, { canControl } from './TokenCard.tsx';
 import MapEditor from './MapEditor.tsx';
 import { brushArea, lineCells, renderPaint } from '../lib/terrainPaint.ts';
 import { TERRAINS } from '../../shared/terrains.ts';
+import { ask } from '../lib/dialogs.tsx';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
@@ -411,7 +412,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected && isGm) {
         const tok = state.tokens.find((x) => x.id === selected);
-        if (tok && confirm(`¿Quitar ${tok.name} de la mesa?`)) dispatch({ type: 'token/remove', id: selected });
+        if (tok) ask(`¿Quitar ${tok.name} de la mesa?`, { confirm: 'Quitar', danger: true }).then((ok) => ok && dispatch({ type: 'token/remove', id: tok.id }));
       }
     };
     window.addEventListener('keydown', onKey);

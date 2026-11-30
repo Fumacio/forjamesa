@@ -3,6 +3,7 @@ import type { CampaignView, ChatMessage, Token } from '../../shared/types.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon } from './ui.tsx';
 import { canControl } from './TokenCard.tsx';
+import { ask } from '../lib/dialogs.tsx';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -68,7 +69,7 @@ export default function ChatPanel({ state, dispatch, target }: { state: Campaign
         <h3>Chat y dados</h3>
         <span className="spacer" />
         {isGm && state.chat.length > 0 && (
-          <button className="btn tiny ghost" onClick={() => confirm('¿Vaciar el chat?') && dispatch({ type: 'chat/clear' })}>
+          <button className="btn tiny ghost" onClick={async () => (await ask('¿Vaciar el chat para todos?', { confirm: 'Vaciar', danger: true })) && dispatch({ type: 'chat/clear' })}>
             Vaciar
           </button>
         )}

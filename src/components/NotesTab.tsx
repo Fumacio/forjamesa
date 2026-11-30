@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CampaignView, Note } from '../../shared/types.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
+import { ask } from '../lib/dialogs.tsx';
 
 export default function NotesTab({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
   const isGm = state.me.isGm;
@@ -76,7 +77,7 @@ export default function NotesTab({ state, dispatch }: { state: CampaignView; dis
               <button
                 className="btn ghost danger"
                 onClick={async () => {
-                  if (confirm('¿Eliminar esta nota?') && (await dispatch({ type: 'note/delete', id: draft.id }))) {
+                  if ((await ask('¿Eliminar esta nota?', { confirm: 'Eliminar', danger: true })) && (await dispatch({ type: 'note/delete', id: draft.id }))) {
                     setSelectedId(null);
                     setDraft(null);
                   }

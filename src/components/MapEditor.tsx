@@ -6,6 +6,7 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { Icon, NumberField } from './ui.tsx';
 import { detectGrid } from '../lib/gridDetect.ts';
+import { ask } from '../lib/dialogs.tsx';
 
 type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'ajustes';
 
@@ -168,7 +169,7 @@ function TerrainTab({
         <div className="row gap">
           <span className="muted small">{painted} casillas pintadas.</span>
           <span className="spacer" />
-          <button className="btn tiny danger ghost" onClick={() => confirm('¿Borrar todo el terreno pintado?') && dispatch({ type: 'terrain/clear' })}>
+          <button className="btn tiny danger ghost" onClick={async () => (await ask('¿Borrar todo el terreno pintado?', { confirm: 'Borrar', danger: true })) && dispatch({ type: 'terrain/clear' })}>
             Borrar lo pintado
           </button>
         </div>
@@ -208,8 +209,9 @@ function ScenesTab({ state, dispatch }: { state: CampaignView; dispatch: Dispatc
             key={s.id}
             className="me-card scene"
             title={s.description}
-            onClick={() => {
-              if (!hasProps || confirm(`¿Cargar «${s.name}»? Se sustituirá el atrezo actual.`)) dispatch({ type: 'scene/apply', scene: s.id });
+            onClick={async () => {
+              if (!hasProps || (await ask(`¿Cargar «${s.name}»? Se sustituirá el atrezo actual.`, { confirm: 'Cargar escena' })))
+                dispatch({ type: 'scene/apply', scene: s.id });
             }}
           >
             <span className="me-thumb" style={{ backgroundImage: `url("${terrainUrl(s.terrain)}")` }}>
@@ -253,7 +255,7 @@ function PropsTab({ state, dispatch, onPlace }: { state: CampaignView; dispatch:
         </span>
         <span className="spacer" />
         {count > 0 && (
-          <button className="btn tiny danger ghost" onClick={() => confirm('¿Quitar todo el atrezo del mapa?') && dispatch({ type: 'props/clear' })}>
+          <button className="btn tiny danger ghost" onClick={async () => (await ask('¿Quitar todo el atrezo del mapa?', { confirm: 'Quitar todo', danger: true })) && dispatch({ type: 'props/clear' })}>
             Quitar todo
           </button>
         )}

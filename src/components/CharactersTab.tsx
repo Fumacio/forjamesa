@@ -7,6 +7,7 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { uid } from '../lib/session.ts';
 import { Avatar, classIcon, Icon, NumberField } from './ui.tsx';
+import { ask, notify } from '../lib/dialogs.tsx';
 
 const CLASSES = ['Bárbaro', 'Bardo', 'Brujo', 'Clérigo', 'Druida', 'Explorador', 'Guerrero', 'Hechicero', 'Mago', 'Monje', 'Paladín', 'Pícaro'];
 
@@ -127,7 +128,7 @@ function CharacterSheet({
     try {
       set({ imageUrl: await uploadImage(campaignId, f) });
     } catch (e) {
-      alert((e as Error).message);
+      notify((e as Error).message);
     }
   };
 
@@ -179,7 +180,7 @@ function CharacterSheet({
             <button
               className="btn small danger ghost"
               onClick={async () => {
-                if (confirm(`¿Eliminar a ${c.name}? Esta acción no se puede deshacer.`) && (await dispatch({ type: 'character/delete', id: c.id }))) onDeleted();
+                if ((await ask(`¿Eliminar a ${c.name}? Esta acción no se puede deshacer.`, { confirm: 'Eliminar', danger: true })) && (await dispatch({ type: 'character/delete', id: c.id }))) onDeleted();
               }}
             >
               Eliminar

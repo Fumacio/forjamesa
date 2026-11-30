@@ -4,6 +4,7 @@ import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
+import { ask } from '../lib/dialogs.tsx';
 
 const order = (tokens: Token[]) =>
   tokens
@@ -76,7 +77,7 @@ export default function CombatPanel({
               <button className="btn small primary grow" onClick={() => dispatch({ type: 'combat/next' })}>
                 Siguiente turno ▶
               </button>
-              <button className="btn small danger ghost" onClick={() => confirm('¿Terminar el combate?') && dispatch({ type: 'combat/end' })}>
+              <button className="btn small danger ghost" onClick={async () => (await ask('¿Terminar el combate?', { confirm: 'Terminar combate', danger: true })) && dispatch({ type: 'combat/end' })}>
                 Fin
               </button>
             </>
