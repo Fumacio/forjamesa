@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react';
+import type { CampaignView, ChatMessage } from '../../shared/types.ts';
+import type { Dispatch } from '../lib/useCampaign.ts';
+
+const DICE = [4, 6, 8, 10, 12, 20, 100];
+
+export default function ChatPanel({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
+  const [text, setText] = useState('');
+  const [whisper, setWhisper] = useState(false);
+  const [pool, setPool] = useState<Record<number, number>>({});
+  const [mod, setMod] = useState(0);
+  const [adv, setAdv] = useState<'' | 'kh1' | 'kl1'>('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const isGm = state.me.isGm;
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [state.chat.length]);
+
+  const poolExpr = () => {
+    const parts = Object.entries(pool)
+      .filter(([, n]) => n > 0)
+      .map(([s, n]) => {
+        if (Number(s) === 20 && adv && n === 1) return `2d20${adv}`;
+        return `${n}d${s}`;
+      });
+    if (!parts.length) return '';
+    return parts.join('+') + (mod ? (mod > 0 ? `+${mod}` : `${mod}`) : '');
+  };
+
+  const rollPool = async () => {
+    const expr = poolExpr();
+    if (!expr) return;
+    const label = adv === 'kh1' && pool[20] === 1 ? 'Con ventaja' : adv === 'kl1' && pool[20] === 1 ? 'Con desventaja' : undefined;
+    if (await dispatch({ type: 'chat/roll', expression: expr, label, whisper })) {
+      setPool({});
+      setMod(0);
+      setAdv('');
+    }
+  };
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    if (await dispatch({ type: 'chat/send', text, whisper })) setText('');
+  };
+
+  return (
+    <section className="panel chat">
+      <div className="panel-head">
+        <h3>Chat y dados</h3>
+        <span className="spacer" />
+        {isGm && state.chat.length > 0 && (
+          <button className="btn tiny ghost" onClick={() => confirm('¿Vaciar el chat?') && dispatch({ type: 'chat/clear' })}>
+            Vaciar
+          </button>
+        )}
+      </div>
+      <div className="chat-list" ref={listRef}>
+        {state.chat.length === 0 && <p className="muted small empty">Escribe un mensaje o /r 1d20+5 para tirar dados.</p>}
+        {state.chat.map((m) => (
+          <Message key={m.id} m={m} me={state.me.name} />
+        ))}
+      </div>
+
+      <div className="dice-tray">
+        {DICE.map((d) => (
+          <button
+            key={d}
+            className={`die d${d} ${pool[d] ? 'on' : ''}`}
+            onClick={() => setPool((p) => ({ ...p, [d]: (p[d] ?? 0) + 1 }))}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setPool((p) => ({ ...p, [d]: Math.max(0, (p[d] ?? 0) - 1) }));
+            }}
+            title="Clic: añadir · clic derecho: quitar"
+          >
+            {pool[d] ? <b>{pool[d]}</b> : null}d{d}
+          </button>
+        ))}
+      </div>
+      {poolExpr() && (
+        <div className="pool-row">
+          <code>{poolExpr()}</code>
+          <button className="btn tiny" onClick={() => setMod(mod - 1)}>
+            −
+          </button>
+          <button className="btn tiny" onClick={() => setMod(mod + 1)}>
+            +
+          </button>
+          {pool[20] === 1 && (
+            <>
+              <button className={`btn tiny ${adv === 'kh1' ? 'primary' : ''}`} onClick={() => setAdv(adv === 'kh1' ? '' : 'kh1')} title="Ventaja">
+                V
+              </button>
+              <button className={`btn tiny ${adv === 'kl1' ? 'primary' : ''}`} onClick={() => setAdv(adv === 'kl1' ? '' : 'kl1')} title="Desventaja">
+                D
+              </button>
+            </>
+          )}
+          <span className="spacer" />
+          <button className="btn tiny ghost" onClick={() => (setPool({}), setMod(0), setAdv(''))}>
+            ✕
+          </button>
+          <button className="btn small primary" onClick={rollPool}>
+            Tirar
+          </button>
+        </div>
+      )}
+
+      <form className="chat-input" onSubmit={send}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje, /r 2d6+3 # daño, /w secreto" maxLength={1000} />
+        <label className="check small" title={isGm ? 'Solo tú verás el mensaje o tirada' : 'Solo el DM lo verá'}>
+          <input type="checkbox" checked={whisper} onChange={(e) => setWhisper(e.target.checked)} />
+          {isGm ? '🔒' : '🤫'}
+        </label>
+        <button className="btn small primary">Enviar</button>
+      </form>
+    </section>
+  );
+}
+
+function Message({ m, me }: { m: ChatMessage; me: string }) {
+  const time = new Date(m.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+  if (m.system) return <div className="msg system">{m.text}</div>;
+  return (
+    <div className={`msg ${m.author === me ? 'mine' : ''} ${m.whisper ? 'whisper' : ''}`}>
+      <div className="msg-head">
+        <strong className={m.isGm ? 'gm-name' : ''}>{m.author}</strong>
+        {m.whisper && <span className="muted small"> (privado)</span>}
+        <span className="muted small">{time}</span>
+      </div>
+      {m.roll ? (
+        <div className={`roll ${m.roll.crit ?? ''}`}>
+          {m.label && <div className="roll-label">{m.label}</div>}
+          <div className="roll-body">
+            <span className="roll-total">{m.roll.total}</span>
+            <span className="roll-detail">
+              <code>{m.roll.expression}</code>
+              <span>
+                {m.roll.terms.map((t, i) => {
+                  const remaining = [...t.kept];
+                  return (
+                    <span key={i} className="term">
+                      {t.expr.startsWith('-') ? ' − ' : i > 0 ? ' + ' : ''}[
+                      {t.rolls.map((r, j) => {
+                        const k = remaining.indexOf(r);
+                        if (k >= 0) remaining.splice(k, 1);
+                        return (
+                          <span key={j} className={k < 0 ? 'dropped' : ''}>
+                            {j > 0 ? ', ' : ''}
+                            {r}
+                          </span>
+                        );
+                      })}
+                      ]
+                    </span>
+                  );
+                })}
+                {m.roll.modifier !== 0 && <span>{m.roll.modifier > 0 ? ` + ${m.roll.modifier}` : ` − ${-m.roll.modifier}`}</span>}
+              </span>
+            </span>
+          </div>
+          {m.roll.crit === 'hit' && <div className="crit-tag">¡CRÍTICO!</div>}
+          {m.roll.crit === 'miss' && <div className="crit-tag">Pifia</div>}
+        </div>
+      ) : (
+        <div className="msg-text">{m.text}</div>
+      )}
+    </div>
+  );
+}

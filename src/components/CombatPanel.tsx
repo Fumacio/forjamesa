@@ -1,0 +1,226 @@
+import { useState } from 'react';
+import type { CampaignView, Token, TokenKind } from '../../shared/types.ts';
+import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
+import type { Dispatch } from '../lib/useCampaign.ts';
+import { Avatar, HpBar, Modal, NumberField } from './ui.tsx';
+import TokenCard, { canControl } from './TokenCard.tsx';
+
+const order = (tokens: Token[]) =>
+  tokens
+    .filter((t) => t.inCombat)
+    .sort((a, b) => (b.initiative ?? -99) - (a.initiative ?? -99) || b.initMod - a.initMod || a.name.localeCompare(b.name));
+
+export default function CombatPanel({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
+  const isGm = state.me.isGm;
+  const { combat } = state;
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const list = order(state.tokens);
+  const offCombat = state.tokens.filter((t) => !t.inCombat);
+  const current = state.tokens.find((t) => t.id === combat.turnTokenId);
+  const myTurn = current && !isGm && canControl(state, current);
+
+  const diff = isGm
+    ? encounterDifficulty(
+        list.filter((t) => t.kind === 'pc').map((t) => state.characters.find((c) => c.id === t.refId)?.level ?? 1),
+        list.filter((t) => t.kind === 'monster').map((t) => t.xp),
+      )
+    : null;
+
+  return (
+    <section className="panel combat">
+      <div className="panel-head">
+        <h3>{combat.active ? `⚔ Ronda ${combat.round}` : 'Iniciativa'}</h3>
+        {diff && diff.adjusted > 0 && (
+          <span className={`pill diff-${diff.difficulty}`} title={`PX base ${diff.baseXp} · ajustados ${diff.adjusted} · umbrales ${diff.thresholds.join('/')}`}>
+            {diff.difficulty}
+          </span>
+        )}
+        <span className="spacer" />
+        {isGm && (
+          <button className="btn small ghost" onClick={() => setAdding(true)} title="Añadir combatiente">
+            ＋
+          </button>
+        )}
+      </div>
+
+      {isGm && (
+        <div className="combat-controls">
+          {!combat.active ? (
+            <>
+              <button className="btn small" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'npcs' })} disabled={!list.length}>
+                🎲 Inic. PNJ
+              </button>
+              <button className="btn small" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'all' })} disabled={!list.length}>
+                🎲 Todos
+              </button>
+              <button className="btn small primary" onClick={() => dispatch({ type: 'combat/start' })} disabled={!list.length}>
+                ⚔ Empezar
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn small" onClick={() => dispatch({ type: 'combat/prev' })} title="Turno anterior">
+                ◀
+              </button>
+              <button className="btn small primary grow" onClick={() => dispatch({ type: 'combat/next' })}>
+                Siguiente turno ▶
+              </button>
+              <button className="btn small danger ghost" onClick={() => confirm('¿Terminar el combate?') && dispatch({ type: 'combat/end' })}>
+                Fin
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {myTurn && (
+        <div className="your-turn">
+          <span>¡Es tu turno, {current!.name}!</span>
+          <button className="btn small primary" onClick={() => dispatch({ type: 'combat/next' })}>
+            Terminar turno
+          </button>
+        </div>
+      )}
+      {!isGm && !combat.active && state.tokens.some((t) => t.inCombat && canControl(state, t) && t.initiative === null) && (
+        <div className="your-turn">
+          <span>Tira tu iniciativa</span>
+          <button className="btn small primary" onClick={() => dispatch({ type: 'combat/rollInitiative', which: 'all' })}>
+            🎲 Iniciativa
+          </button>
+        </div>
+      )}
+
+      <div className="init-list">
+        {list.length === 0 && (
+          <p className="muted small empty">
+            {isGm ? 'Añade personajes con ＋ o monstruos desde el Bestiario.' : 'Aún no hay nadie en la iniciativa.'}
+          </p>
+        )}
+        {list.map((t) => (
+          <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={combat.active && combat.turnTokenId === t.id} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+        ))}
+        {isGm && offCombat.length > 0 && (
+          <details className="off-combat">
+            <summary className="muted small">Fuera de combate ({offCombat.length})</summary>
+            {offCombat.map((t) => (
+              <InitRow key={t.id} t={t} state={state} dispatch={dispatch} isTurn={false} open={open === t.id} onToggle={() => setOpen(open === t.id ? null : t.id)} />
+            ))}
+          </details>
+        )}
+      </div>
+
+      {isGm && combat.active && combat.log.length > 0 && (
+        <details className="combat-log">
+          <summary className="muted small">Registro del combate</summary>
+          <ul>
+            {combat.log.slice(-30).reverse().map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {adding && <AddCombatant state={state} dispatch={dispatch} onClose={() => setAdding(false)} />}
+    </section>
+  );
+}
+
+function InitRow({ t, state, dispatch, isTurn, open, onToggle }: { t: Token; state: CampaignView; dispatch: Dispatch; isTurn: boolean; open: boolean; onToggle: () => void }) {
+  return (
+    <div className={`init-row ${isTurn ? 'turn' : ''} ${t.hp === 0 ? 'down' : ''} ${t.hidden ? 'hidden-token' : ''}`}>
+      <div className="init-main" onClick={onToggle}>
+        <span className="init-val" title="Iniciativa">
+          {t.initiative ?? '—'}
+        </span>
+        <Avatar name={t.name} color={t.color} imageUrl={t.imageUrl} size={30} />
+        <div className="init-info">
+          <div className="init-name">
+            {t.name}
+            {t.hidden && <span title="Oculta para los jugadores"> 👁‍🗨</span>}
+            {t.conditions.length > 0 && <span className="muted small"> · {t.conditions.join(', ')}</span>}
+          </div>
+          <HpBar token={t} />
+        </div>
+        {t.ac >= 0 && (
+          <span className="ac" title="Clase de armadura">
+            {t.ac}
+          </span>
+        )}
+      </div>
+      {open && <TokenCard state={state} token={t} dispatch={dispatch} compact={false} />}
+    </div>
+  );
+}
+
+function AddCombatant({ state, dispatch, onClose }: { state: CampaignView; dispatch: Dispatch; onClose: () => void }) {
+  const [custom, setCustom] = useState({ name: '', kind: 'npc' as TokenKind, hp: 10, ac: 12, initMod: 0, color: TOKEN_COLORS[4], inCombat: true });
+  const onTable = new Set(state.tokens.filter((t) => t.kind === 'pc').map((t) => t.refId));
+  return (
+    <Modal title="Añadir a la mesa" onClose={onClose}>
+      <h4>Personajes</h4>
+      {state.characters.length === 0 && <p className="muted small">No hay personajes. Créalos en la pestaña Personajes.</p>}
+      <div className="pick-list">
+        {state.characters.map((c) => (
+          <button key={c.id} className="pick" disabled={onTable.has(c.id)} onClick={() => dispatch({ type: 'token/addCharacter', characterId: c.id })}>
+            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} size={26} />
+            <span>
+              {c.name} <span className="muted small">· {c.className} {c.level}</span>
+            </span>
+            <span className="muted small">{onTable.has(c.id) ? 'en mesa' : 'añadir'}</span>
+          </button>
+        ))}
+      </div>
+      {state.characters.some((c) => !onTable.has(c.id)) && (
+        <button
+          className="btn small"
+          onClick={() => state.characters.filter((c) => !onTable.has(c.id)).forEach((c) => dispatch({ type: 'token/addCharacter', characterId: c.id }))}
+        >
+          Añadir todo el grupo
+        </button>
+      )}
+      <hr />
+      <h4>Ficha rápida (PNJ, objeto, criatura improvisada)</h4>
+      <form
+        className="form-grid"
+        onSubmit={(e) => {
+          e.preventDefault();
+          dispatch({ type: 'token/addCustom', ...custom, name: custom.name || 'PNJ' });
+          setCustom({ ...custom, name: '' });
+        }}
+      >
+        <label className="span2">
+          Nombre
+          <input value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder="Capitana Mara" />
+        </label>
+        <label>
+          Tipo
+          <select value={custom.kind} onChange={(e) => setCustom({ ...custom, kind: e.target.value as TokenKind })}>
+            <option value="npc">PNJ</option>
+            <option value="monster">Monstruo</option>
+            <option value="object">Objeto</option>
+          </select>
+        </label>
+        <label>
+          Color
+          <input type="color" value={custom.color} onChange={(e) => setCustom({ ...custom, color: e.target.value })} />
+        </label>
+        <label>
+          PG
+          <NumberField value={custom.hp} min={1} onChange={(n) => setCustom({ ...custom, hp: n })} />
+        </label>
+        <label>
+          CA
+          <NumberField value={custom.ac} onChange={(n) => setCustom({ ...custom, ac: n })} />
+        </label>
+        <label>
+          Mod. iniciativa
+          <NumberField value={custom.initMod} onChange={(n) => setCustom({ ...custom, initMod: n })} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={custom.inCombat} onChange={(e) => setCustom({ ...custom, inCombat: e.target.checked })} /> En combate
+        </label>
+        <button className="btn primary span2">Añadir ficha</button>
+      </form>
+    </Modal>
+  );
+}

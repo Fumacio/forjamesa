@@ -1,0 +1,57 @@
+# ForjaMesa
+
+Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, en tiempo real con tus jugadores.
+
+## Funciones
+
+- **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran solo con su nombre.
+- **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
+- **Niebla de guerra**: el DM revela o cubre casillas con pincel; los jugadores no ven lo que hay en zonas ocultas.
+- **Combate**: iniciativa automática (tirada del servidor), orden de turnos, rondas, daño/curación con PG temporales, estados (condiciones 5e), salvaciones de muerte, aviso de concentración, fichas ocultas y dificultad del encuentro según PX.
+- **Personajes**: hoja con características, salvaciones, CA, PG, ataques con tirada de impacto, daño y crítico. Cada jugador edita solo sus fichas.
+- **Bestiario**: 26 criaturas del SRD 5.1 y criaturas propias. Al añadirlas se tiran sus PG.
+- **Chat y dados**: `/r 2d20kh1+5 # sigilo`, `/gr` (tirada secreta del DM), `/w` (mensaje privado al DM), bandeja de dados con ventaja/desventaja. Las tiradas se hacen en el servidor con un generador criptográfico.
+- **Diario**: notas de sesión del DM, privadas o compartidas con el grupo.
+- Los jugadores ven el estado de salud aproximado de los enemigos (ileso, herido, malherido…), no sus PG ni su CA.
+
+## Uso
+
+Requiere Node.js 20 o superior.
+
+```bash
+npm install
+npm run dev        # web en http://localhost:5173 (API en el puerto 3001)
+```
+
+Producción (un solo proceso sirve la web y la API):
+
+```bash
+npm run build
+PORT=8080 npm start
+```
+
+Otros comandos: `npm test` (pruebas de dados y reglas de combate) y `npm run typecheck`.
+
+### Variables de entorno
+
+| Variable   | Uso                                                      | Por defecto |
+| ---------- | -------------------------------------------------------- | ----------- |
+| `PORT`     | Puerto en producción                                     | `3001`      |
+| `API_PORT` | Puerto de la API en desarrollo (Vite lo usa como proxy)  | `3001`      |
+| `DATA_DIR` | Carpeta donde se guardan campañas e imágenes subidas     | `./data`    |
+
+## Arquitectura
+
+```
+shared/   tipos, motor de dados, reglas 5e y bestiario SRD (usados por servidor y cliente)
+server/   Express + Socket.IO; reducer de acciones con permisos y guardado en JSON
+src/      React + Vite: inicio, mesa (tablero, iniciativa, chat), personajes, bestiario y diario
+```
+
+El servidor es la fuente de verdad: los clientes envían acciones (`token/move`, `combat/next`, `chat/roll`…), el servidor las valida según el rol (DM o jugador), las aplica y manda a cada cliente su vista filtrada. Las campañas se guardan en `DATA_DIR/campaigns/<id>.json`.
+
+**Acceso de DM**: al crear la campaña, el navegador guarda una clave secreta. Para abrir la campaña como DM en otro dispositivo, usa el *enlace secreto de DM* del botón «Invitar».
+
+## Licencia del contenido
+
+Las estadísticas de criaturas y las condiciones se basan en el System Reference Document 5.1 de Wizards of the Coast, publicado bajo licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ForjaMesa no está afiliado a Wizards of the Coast.

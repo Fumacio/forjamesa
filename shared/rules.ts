@@ -1,0 +1,102 @@
+import type { Abilities, Ability } from './types.ts';
+
+export const ABILITY_LABEL: Record<Ability, string> = {
+  str: 'FUE',
+  dex: 'DES',
+  con: 'CON',
+  int: 'INT',
+  wis: 'SAB',
+  cha: 'CAR',
+};
+
+export const ABILITY_NAME: Record<Ability, string> = {
+  str: 'Fuerza',
+  dex: 'Destreza',
+  con: 'Constitución',
+  int: 'Inteligencia',
+  wis: 'Sabiduría',
+  cha: 'Carisma',
+};
+
+export const abilityMod = (score: number) => Math.floor((score - 10) / 2);
+export const proficiencyBonus = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
+
+export const defaultAbilities = (): Abilities => ({ str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 });
+
+export interface ConditionInfo {
+  name: string;
+  icon: string;
+  desc: string;
+}
+
+export const CONDITIONS: ConditionInfo[] = [
+  { name: 'Agarrado', icon: '🤝', desc: 'Velocidad 0 mientras dure el agarre.' },
+  { name: 'Apresado', icon: '⛓️', desc: 'Velocidad 0; ataques contra él con ventaja; sus ataques y salvaciones de DES con desventaja.' },
+  { name: 'Asustado', icon: '😱', desc: 'Desventaja en pruebas y ataques mientras vea la fuente; no puede acercarse a ella.' },
+  { name: 'Aturdido', icon: '💫', desc: 'Incapacitado; falla salvaciones de FUE y DES; ataques contra él con ventaja.' },
+  { name: 'Cegado', icon: '🙈', desc: 'Falla pruebas que requieran vista; sus ataques con desventaja, contra él con ventaja.' },
+  { name: 'Derribado', icon: '🛌', desc: 'Solo puede arrastrarse; ataques cuerpo a cuerpo contra él con ventaja.' },
+  { name: 'Ensordecido', icon: '🙉', desc: 'No oye; falla pruebas que requieran oído.' },
+  { name: 'Envenenado', icon: '🤢', desc: 'Desventaja en tiradas de ataque y pruebas de característica.' },
+  { name: 'Hechizado', icon: '💖', desc: 'No puede atacar a quien lo hechizó; este tiene ventaja social.' },
+  { name: 'Incapacitado', icon: '🚫', desc: 'No puede realizar acciones ni reacciones.' },
+  { name: 'Inconsciente', icon: '💤', desc: 'Incapacitado y derribado; los golpes a 1,5 m son críticos.' },
+  { name: 'Invisible', icon: '👻', desc: 'Sus ataques con ventaja, contra él con desventaja.' },
+  { name: 'Paralizado', icon: '🧊', desc: 'Incapacitado; falla salvaciones de FUE y DES; golpes a 1,5 m son críticos.' },
+  { name: 'Petrificado', icon: '🗿', desc: 'Convertido en piedra; resistencia a todo daño.' },
+  { name: 'Concentración', icon: '🎯', desc: 'Mantiene un conjuro; salvación de CON al recibir daño (CD 10 o la mitad del daño).' },
+  { name: 'Agotamiento', icon: '🥵', desc: 'Penalizadores acumulativos por nivel de agotamiento.' },
+  { name: 'Bendecido', icon: '✨', desc: '+1d4 a ataques y salvaciones.' },
+  { name: 'Esquivando', icon: '🌀', desc: 'Ataques contra él con desventaja; ventaja en salvaciones de DES.' },
+  { name: 'Marcado', icon: '🎯', desc: 'Marca del cazador / maldición: daño extra del lanzador.' },
+];
+
+// Umbrales de PX por personaje (fácil, medio, difícil, mortal) — reglas 5e 2014.
+const XP_THRESHOLDS: [number, number, number, number][] = [
+  [25, 50, 75, 100], [50, 100, 150, 200], [75, 150, 225, 400], [125, 250, 375, 500],
+  [250, 500, 750, 1100], [300, 600, 900, 1400], [350, 750, 1100, 1700], [450, 900, 1400, 2100],
+  [550, 1100, 1600, 2400], [600, 1200, 1900, 2800], [800, 1600, 2400, 3600], [1000, 2000, 3000, 4500],
+  [1100, 2200, 3400, 5100], [1250, 2500, 3800, 5700], [1400, 2800, 4300, 6400], [1600, 3200, 4800, 7200],
+  [2000, 3900, 5900, 8800], [2100, 4200, 6300, 9500], [2400, 4900, 7300, 10900], [2800, 5700, 8500, 12700],
+];
+
+export function encounterMultiplier(monsterCount: number): number {
+  if (monsterCount <= 0) return 0;
+  if (monsterCount === 1) return 1;
+  if (monsterCount === 2) return 1.5;
+  if (monsterCount <= 6) return 2;
+  if (monsterCount <= 10) return 2.5;
+  if (monsterCount <= 14) return 3;
+  return 4;
+}
+
+export type Difficulty = 'Trivial' | 'Fácil' | 'Medio' | 'Difícil' | 'Mortal';
+
+export function encounterDifficulty(partyLevels: number[], monsterXp: number[]) {
+  const thresholds = [0, 0, 0, 0];
+  for (const lvl of partyLevels) {
+    const row = XP_THRESHOLDS[Math.min(20, Math.max(1, lvl)) - 1];
+    row.forEach((v, i) => (thresholds[i] += v));
+  }
+  const baseXp = monsterXp.reduce((a, b) => a + b, 0);
+  const adjusted = Math.round(baseXp * encounterMultiplier(monsterXp.length));
+  let difficulty: Difficulty = 'Trivial';
+  if (partyLevels.length && adjusted > 0) {
+    if (adjusted >= thresholds[3]) difficulty = 'Mortal';
+    else if (adjusted >= thresholds[2]) difficulty = 'Difícil';
+    else if (adjusted >= thresholds[1]) difficulty = 'Medio';
+    else if (adjusted >= thresholds[0]) difficulty = 'Fácil';
+  }
+  return { baseXp, adjusted, thresholds, difficulty };
+}
+
+export const TOKEN_COLORS = ['#e0a84f', '#5fa8ff', '#6fd08c', '#e86a6a', '#b48cff', '#ff9f5a', '#4fd1c5', '#f06fb4', '#c9c9c9'];
+
+export const SIZE_CELLS: Record<string, number> = {
+  Diminuto: 1,
+  Pequeño: 1,
+  Mediano: 1,
+  Grande: 2,
+  Enorme: 3,
+  Gargantuesco: 4,
+};

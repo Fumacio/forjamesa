@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyAction, newCampaign, viewFor, initiativeOrder, ActionError } from './reducer.ts';
+import type { Character } from '../shared/types.ts';
+import { defaultAbilities } from '../shared/rules.ts';
+
+const gm = { name: 'DM', isGm: true };
+const ana = { name: 'Ana', isGm: false };
+const rng = () => 10;
+
+const pc = (over: Partial<Character> = {}): Character => ({
+  id: '', name: 'Lyra', player: 'Ana', race: 'Elfa', className: 'Pícara', level: 3, ac: 14, maxHp: 20, hp: 20, tempHp: 0,
+  speed: 30, abilities: { ...defaultAbilities(), dex: 16 }, saveProficiencies: [], attacks: [], color: '#5fa8ff', imageUrl: '',
+  notes: '', updatedAt: 0, ...over,
+});
+
+test('flujo de combate completo', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'character/upsert', character: pc() }, ana, rng);
+  const charId = c.characters[0].id;
+  applyAction(c, { type: 'token/addCharacter', characterId: charId }, ana, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin', count: 2 }, gm, rng);
+  assert.equal(c.tokens.length, 3);
+  assert.equal(c.tokens[1].name, 'Goblin 1');
+
+  applyAction(c, { type: 'combat/start' }, gm, rng);
+  assert.ok(c.combat.active);
+  assert.equal(c.combat.round, 1);
+  // Todos tiran 10: Lyra (+3) va primero
+  assert.equal(initiativeOrder(c)[0].name, 'Lyra');
+  assert.equal(c.combat.turnTokenId, c.tokens[0].id);
+
+  // Ana puede pasar su propio turno
+  applyAction(c, { type: 'combat/next' }, ana, rng);
+  assert.notEqual(c.combat.turnTokenId, c.tokens[0].id);
+  // ...pero no el de un goblin
+  assert.throws(() => applyAction(c, { type: 'combat/next' }, ana, rng), ActionError);
+
+  applyAction(c, { type: 'combat/next' }, gm, rng);
+  applyAction(c, { type: 'combat/next' }, gm, rng);
+  assert.equal(c.combat.round, 2);
+
+  const lyra = c.tokens[0];
+  applyAction(c, { type: 'token/update', id: lyra.id, patch: { tempHp: 5 } }, ana, rng);
+  applyAction(c, { type: 'token/damage', id: lyra.id, amount: 8 }, gm, rng);
+  assert.equal(lyra.tempHp, 0);
+  assert.equal(lyra.hp, 17);
+  assert.equal(c.characters[0].hp, 17, 'la ficha del personaje se sincroniza');
+
+  applyAction(c, { type: 'token/damage', id: lyra.id, amount: 50 }, gm, rng);
+  assert.equal(lyra.hp, 0);
+  assert.ok(lyra.conditions.includes('Inconsciente'));
+  applyAction(c, { type: 'token/damage', id: lyra.id, amount: -4 }, gm, rng);
+  assert.equal(lyra.hp, 4);
+  assert.ok(!lyra.conditions.includes('Inconsciente'));
+
+  applyAction(c, { type: 'combat/end' }, gm, rng);
+  assert.equal(c.combat.active, false);
+});
+
+test('permisos de jugador', () => {
+  const c = newCampaign('Prueba', '');
+  assert.throws(() => applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, ana, rng), ActionError);
+  applyAction(c, { type: 'character/upsert', character: pc({ player: 'Otro' }) }, ana, rng);
+  assert.equal(c.characters[0].player, 'Ana', 'un jugador solo crea fichas a su nombre');
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);
+  assert.throws(() => applyAction(c, { type: 'token/move', id: c.tokens[0].id, x: 1, y: 1 }, ana, rng), ActionError);
+});
+
+test('la vista del jugador oculta secretos', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-orco', hidden: true }, gm, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);
+  applyAction(c, { type: 'chat/send', text: '/gr 1d20' }, gm, rng);
+  applyAction(c, { type: 'note/upsert', note: { id: '', title: 'Secreto', body: '', shared: false, updatedAt: 0 } }, gm, rng);
+  const v = viewFor(c, ana, []);
+  assert.equal(v.tokens.length, 1);
+  assert.equal(v.tokens[0].maxHp, -1);
+  assert.equal(v.chat.length, 0);
+  assert.equal(v.notes.length, 0);
+  assert.equal(viewFor(c, gm, []).chat.length, 1);
+});
+
+test('comandos de chat', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'chat/send', text: '/r 2d6+1 # Bola de fuego' }, ana, rng);
+  assert.equal(c.chat[0].roll?.total, 21);
+  assert.equal(c.chat[0].label, 'Bola de fuego');
+  assert.throws(() => applyAction(c, { type: 'chat/send', text: '/r abc' }, ana, rng), ActionError);
+});
