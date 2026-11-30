@@ -133,3 +133,17 @@ test('escenas preajustadas: cambian el terreno y sustituyen el atrezo', () => {
   applyAction(c, { type: 'props/clear' }, gm, rng);
   assert.ok(!c.tokens.some((t) => t.prop));
 });
+
+test('pintar terreno por casillas y recortar al achicar el mapa', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'terrain/paint', cells: ['0,0', '1,0', '29,19', '99,99'], terrain: 'mazmorra' }, gm, rng);
+  assert.deepEqual(c.map.tiles, { '0,0': 'mazmorra', '1,0': 'mazmorra', '29,19': 'mazmorra' });
+  applyAction(c, { type: 'terrain/paint', cells: ['1,0'], terrain: null }, gm, rng);
+  assert.deepEqual(Object.keys(c.map.tiles!), ['0,0', '29,19']);
+  applyAction(c, { type: 'map/update', patch: { cols: 10, rows: 10 } }, gm, rng);
+  assert.deepEqual(Object.keys(c.map.tiles!), ['0,0']);
+  assert.throws(() => applyAction(c, { type: 'terrain/paint', cells: ['2,2'], terrain: 'lava' }, gm, rng), ActionError);
+  assert.throws(() => applyAction(c, { type: 'terrain/paint', cells: ['2,2'], terrain: 'musgo' }, ana, rng), ActionError);
+  applyAction(c, { type: 'terrain/clear' }, gm, rng);
+  assert.deepEqual(c.map.tiles, {});
+});

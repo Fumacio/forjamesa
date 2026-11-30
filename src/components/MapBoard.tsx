@@ -5,11 +5,13 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
 import MapEditor from './MapEditor.tsx';
+import { brushArea, lineCells, renderPaint } from '../lib/terrainPaint.ts';
+import { TERRAINS } from '../../shared/terrains.ts';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
 
-type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
+type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase';
 
 interface Props {
   state: CampaignView;
@@ -50,7 +52,8 @@ type Drag =
   | { kind: 'pan'; startX: number; startY: number; view: View }
   | { kind: 'token'; id: string; cellX: number; cellY: number; offX: number; offY: number; moved: boolean }
   | { kind: 'ruler'; from: [number, number]; to: [number, number] }
-  | { kind: 'fog'; cells: Set<string>; reveal: boolean };
+  | { kind: 'fog'; cells: Set<string>; reveal: boolean }
+  | { kind: 'paint' };
 
 export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus }: Props) {
   const { map } = state;
@@ -67,6 +70,95 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [mode3d, setMode3d] = useState(readMode3d);
+  const [paintTerrain, setPaintTerrain] = useState('mazmorra');
+  // Cambios de pintura aún no confirmados por el servidor (se ven al instante)
+  const [optimistic, setOptimistic] = useState<Record<string, string | null>>({});
+  const stroke = useRef<{ last: [number, number]; pending: Set<string>; erase: boolean; timer: number } | null>(null);
+
+  const flushStroke = () => {
+    const st = stroke.current;
+    if (!st || !st.pending.size) return;
+    dispatch({ type: 'terrain/paint', cells: [...st.pending], terrain: st.erase ? null : paintTerrain });
+    st.pending.clear();
+  };
+  const strokeTo = (cx: number, cy: number) => {
+    const st = stroke.current;
+    if (!st) return;
+    const cells = new Set<string>();
+    for (const [x, y] of lineCells(st.last[0], st.last[1], cx, cy)) for (const k of brushArea(x, y, brush, map.cols, map.rows)) cells.add(k);
+    st.last = [cx, cy];
+    for (const k of cells) st.pending.add(k);
+    setOptimistic((o) => {
+      const n = { ...o };
+      for (const k of cells) n[k] = st.erase ? null : paintTerrain;
+      return n;
+    });
+  };
+  const startStroke = (cx: number, cy: number, erase: boolean) => {
+    stroke.current = { last: [cx, cy], pending: new Set(), erase, timer: window.setInterval(flushStroke, 150) };
+    strokeTo(cx, cy);
+  };
+  const endStroke = () => {
+    if (!stroke.current) return;
+    window.clearInterval(stroke.current.timer);
+    flushStroke();
+    stroke.current = null;
+  };
+
+  // Quita de lo optimista lo que el servidor ya confirmó
+  useEffect(() => {
+    setOptimistic((o) => {
+      const t = map.tiles ?? {};
+      let changed = false;
+      const n: Record<string, string | null> = {};
+      for (const [k, v] of Object.entries(o)) {
+        if ((v === null && !(k in t)) || t[k] === v) {
+          changed = true;
+          continue;
+        }
+        n[k] = v;
+      }
+      return changed ? n : o;
+    });
+  }, [map.tiles]);
+
+  const tilesView = useMemo(() => {
+    const t = { ...(map.tiles ?? {}) };
+    for (const [k, v] of Object.entries(optimistic)) {
+      if (v === null) delete t[k];
+      else t[k] = v;
+    }
+    return t;
+  }, [map.tiles, optimistic]);
+
+  // Canvas del terreno pintado (compartido por 2D y 3D)
+  const [paint, setPaint] = useState<{ canvas: HTMLCanvasElement | null; v: number }>({ canvas: null, v: 0 });
+  useEffect(() => {
+    let cancelled = false;
+    const raf = requestAnimationFrame(() => {
+      renderPaint({ cols: map.cols, rows: map.rows, tiles: tilesView }).then((canvas) => {
+        if (!cancelled) setPaint((pt) => ({ canvas, v: pt.v + 1 }));
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [tilesView, map.cols, map.rows]);
+
+  const paintRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = paintRef.current;
+    if (!el) return;
+    if (!paint.canvas) {
+      el.width = el.height = 1;
+      return;
+    }
+    el.width = paint.canvas.width;
+    el.height = paint.canvas.height;
+    el.getContext('2d')!.drawImage(paint.canvas, 0, 0);
+  }, [paint, mode3d]);
   const [camCmd, setCamCmd] = useState<{ op: 'orbit' | 'tilt' | 'zoom'; v: number; n: number } | null>(null);
   /** Órdenes de cámara del dial: en 3D las ejecuta Board3D; en 2D solo hay zoom. */
   const cam = (op: 'orbit' | 'tilt' | 'zoom', v: number) => {
@@ -87,7 +179,6 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   };
   const [follow, setFollow] = useState(readFollow);
   const [panning, setPanning] = useState(false);
-  const [mode3d, setMode3d] = useState(readMode3d);
   const [panReq, setPanReq] = useState<{ x: number; y: number; n: number } | null>(null);
   const [resetReq, setResetReq] = useState(0);
   const fitted = useRef(false);
@@ -196,17 +287,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     const w = toWorld(clientX, clientY);
     return [Math.max(0, Math.min(map.cols - 1, Math.floor(w.x / cell))), Math.max(0, Math.min(map.rows - 1, Math.floor(w.y / cell)))];
   };
-  const brushCells = (cx: number, cy: number) => {
-    const out: string[] = [];
-    const r = Math.floor(brush / 2);
-    for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
-        const x = cx + dx;
-        const y = cy + dy;
-        if (x >= 0 && y >= 0 && x < map.cols && y < map.rows) out.push(`${x},${y}`);
-      }
-    return out;
-  };
+  const brushCells = (cx: number, cy: number) => brushArea(cx, cy, brush, map.cols, map.rows);
 
   // Zoom con la rueda. Se registra como listener nativo no pasivo para poder cancelar el
   // desplazamiento de la página (y el zoom del navegador con Ctrl/pinza en el panel táctil).
@@ -257,6 +338,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       setDrag({ kind: 'fog', cells: new Set(brushCells(cx, cy)), reveal: tool === 'reveal' });
       return;
     }
+    if ((tool === 'paint' || tool === 'erase') && isGm) {
+      startStroke(cx, cy, tool === 'erase');
+      setDrag({ kind: 'paint' });
+      return;
+    }
     // Selección / arrastre de fichas
     const tokenEl = (e.target as HTMLElement).closest<HTMLElement>('[data-token]');
     if (tokenEl) {
@@ -288,6 +374,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       if (nx !== drag.cellX || ny !== drag.cellY) setDrag({ ...drag, cellX: nx, cellY: ny, moved: true });
     } else if (drag.kind === 'ruler') {
       if (cx !== drag.to[0] || cy !== drag.to[1]) setDrag({ ...drag, to: [cx, cy] });
+    } else if (drag.kind === 'paint') {
+      strokeTo(cx, cy);
     } else if (drag.kind === 'fog') {
       const cells = brushCells(cx, cy);
       if (cells.some((c) => !drag.cells.has(c))) setDrag({ ...drag, cells: new Set([...drag.cells, ...cells]) });
@@ -299,6 +387,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     if (drag.kind === 'token' && drag.moved) dispatch({ type: 'token/move', id: drag.id, x: drag.cellX, y: drag.cellY });
     if (drag.kind === 'ruler') setRuler({ from: drag.from, to: drag.to });
     if (drag.kind === 'fog') dispatch({ type: 'fog/paint', cells: [...drag.cells], reveal: drag.reveal });
+    if (drag.kind === 'paint') endStroke();
     setDrag(null);
   };
 
@@ -313,7 +402,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         if (t) panTo(t);
       }
       const keys: Record<string, Tool> = { v: 'select', r: 'ruler', p: 'ping' };
-      if (isGm) Object.assign(keys, { f: 'reveal', h: 'hide' });
+      if (isGm) Object.assign(keys, { f: 'reveal', h: 'hide', t: 'paint' });
       const t = keys[e.key.toLowerCase()];
       if (t) setTool(t);
       if (e.key === 'Escape') {
@@ -351,6 +440,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     { id: 'ping', icon: 'senal', label: 'Señalar un punto (P o Alt+clic)' },
     { id: 'reveal', icon: 'revelar', label: 'Revelar zona (F)', gm: true },
     { id: 'hide', icon: 'niebla', label: 'Cubrir con niebla (H)', gm: true },
+    { id: 'paint', icon: 'pincel', label: 'Pintar terreno (T)', gm: true },
+    { id: 'erase', icon: 'goma', label: 'Borrar terreno pintado', gm: true },
   ];
 
   return (
@@ -362,6 +453,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       onPointerUp={mode3d ? undefined : onPointerUp}
       onPointerCancel={mode3d ? undefined : onPointerUp}
       onContextMenu={(e) => e.preventDefault()}
+      // El navegador puede desplazar este contenedor (sin barras) al enfocar un control: se anula
+      onScroll={(e) => {
+        e.currentTarget.scrollLeft = 0;
+        e.currentTarget.scrollTop = 0;
+      }}
     >
       {mode3d ? (
         <Suspense fallback={<div className="board3d-loading">Preparando la mesa en 3D…</div>}>
@@ -376,6 +472,10 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             panRequest={panReq}
             resetRequest={resetReq}
             camCommand={camCmd}
+            paint={paint}
+            onPaintStart={(x, y, erase) => startStroke(x, y, erase)}
+            onPaintMove={(x, y) => strokeTo(x, y)}
+            onPaintEnd={endStroke}
             canControl={(t) => canControl(state, t)}
             onSelect={setSelected}
             onMove={(id, x, y) => dispatch({ type: 'token/move', id, x, y })}
@@ -392,6 +492,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         ) : (
           <img className="map-bg" src={map.background} alt="" draggable={false} />
         )}
+        <canvas ref={paintRef} className="map-paint" style={{ width: W, height: H, display: paint.canvas ? undefined : 'none' }} />
         <div className="map-vignette" />
         {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
 
@@ -444,9 +545,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
                 <Icon name={t.icon} size={19} />
               </button>
             ))}
-          {(tool === 'reveal' || tool === 'hide') && (
+          {tool === 'paint' && (
+            <select value={paintTerrain} onChange={(e) => setPaintTerrain(e.target.value)} title="Suelo que pinta el pincel" aria-label="Suelo del pincel">
+              {TERRAINS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {(tool === 'reveal' || tool === 'hide' || tool === 'paint' || tool === 'erase') && (
             <select value={brush} onChange={(e) => setBrush(Number(e.target.value))} title="Tamaño del pincel" aria-label="Tamaño del pincel">
               <option value={1}>1×1</option>
+              <option value={2}>2×2</option>
               <option value={3}>3×3</option>
               <option value={5}>5×5</option>
               <option value={9}>9×9</option>
@@ -499,6 +610,12 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           dispatch={dispatch}
           campaignId={campaignId}
           onClose={() => setEditorOpen(false)}
+          paintTerrain={tool === 'paint' ? paintTerrain : null}
+          onPaintPick={(id) => {
+            setPaintTerrain(id);
+            setTool('paint');
+          }}
+          onStopPaint={() => setTool('select')}
           onPlaceProp={(id) => {
             // En 2D aparece en el centro de la vista; en 3D, en el centro del mapa
             const el = viewportRef.current;

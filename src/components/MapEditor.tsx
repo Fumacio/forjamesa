@@ -5,6 +5,7 @@ import { SCENES, TERRAINS, terrainUrl, type TerrainCategory } from '../../shared
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { Icon, NumberField } from './ui.tsx';
+import { detectGrid } from '../lib/gridDetect.ts';
 
 type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'ajustes';
 
@@ -15,12 +16,19 @@ export default function MapEditor({
   campaignId,
   onPlaceProp,
   onClose,
+  paintTerrain,
+  onPaintPick,
+  onStopPaint,
 }: {
   state: CampaignView;
   dispatch: Dispatch;
   campaignId: string;
   onPlaceProp: (id: string) => void;
   onClose: () => void;
+  /** Suelo activo del pincel (null si no se está pintando). */
+  paintTerrain: string | null;
+  onPaintPick: (id: string) => void;
+  onStopPaint: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('terrenos');
   const tabs: { id: Tab; label: string }[] = [
@@ -45,7 +53,9 @@ export default function MapEditor({
         ))}
       </div>
       <div className="me-body">
-        {tab === 'terrenos' && <TerrainTab state={state} dispatch={dispatch} campaignId={campaignId} />}
+        {tab === 'terrenos' && (
+          <TerrainTab state={state} dispatch={dispatch} campaignId={campaignId} paintTerrain={paintTerrain} onPaintPick={onPaintPick} onStopPaint={onStopPaint} />
+        )}
         {tab === 'escenas' && <ScenesTab state={state} dispatch={dispatch} />}
         {tab === 'atrezo' && <PropsTab state={state} dispatch={dispatch} onPlace={onPlaceProp} />}
         {tab === 'ajustes' && <SettingsTab state={state} dispatch={dispatch} />}
@@ -66,13 +76,30 @@ function Chips<T extends string>({ values, value, onChange }: { values: T[]; val
   );
 }
 
-function TerrainTab({ state, dispatch, campaignId }: { state: CampaignView; dispatch: Dispatch; campaignId: string }) {
+function TerrainTab({
+  state,
+  dispatch,
+  campaignId,
+  paintTerrain,
+  onPaintPick,
+  onStopPaint,
+}: {
+  state: CampaignView;
+  dispatch: Dispatch;
+  campaignId: string;
+  paintTerrain: string | null;
+  onPaintPick: (id: string) => void;
+  onStopPaint: () => void;
+}) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<TerrainCategory | 'Todo'>('Todo');
+  const [mode, setMode] = useState<'fill' | 'paint'>(paintTerrain ? 'paint' : 'fill');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const cats: TerrainCategory[] = ['Interiores', 'Mazmorras', 'Naturaleza', 'Agua y frío'];
   const list = TERRAINS.filter((t) => (cat === 'Todo' || t.category === cat) && t.name.toLowerCase().includes(q.toLowerCase()));
+  const painted = Object.keys(state.map.tiles ?? {}).length;
 
   const onFile = async (f?: File) => {
     if (!f) return;
@@ -80,13 +107,15 @@ function TerrainTab({ state, dispatch, campaignId }: { state: CampaignView; disp
     setErr(null);
     try {
       const url = await uploadImage(campaignId, f);
-      const img = new Image();
-      img.onload = () => {
-        const cols = Math.min(120, Math.max(5, Math.round(img.width / 70)));
-        const rows = Math.min(120, Math.max(5, Math.round((cols * img.height) / img.width)));
-        dispatch({ type: 'map/update', patch: { background: url, bgTile: 0, cols, rows } });
-      };
-      img.src = url;
+      const img = await loadImage(url);
+      // La imagen cubre todo el tablero: columnas y filas siguen su proporción y su cuadrícula
+      const g = detectGrid(img);
+      dispatch({ type: 'map/update', patch: { background: url, bgTile: 0, cols: g.cols, rows: g.rows } });
+      setInfo(
+        g.cellPx
+          ? `Cuadrícula detectada: ${g.cellPx} px por casilla → ${g.cols}×${g.rows} casillas.`
+          : `No vi una cuadrícula clara en la imagen; la ajusté a ${g.cols}×${g.rows} casillas. Puedes corregirlo en Ajustes.`,
+      );
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -94,30 +123,75 @@ function TerrainTab({ state, dispatch, campaignId }: { state: CampaignView; disp
     }
   };
 
+  const pick = (id: string) => {
+    if (mode === 'paint') onPaintPick(id);
+    else {
+      const t = TERRAINS.find((x) => x.id === id)!;
+      dispatch({ type: 'map/update', patch: { background: terrainUrl(id), bgTile: t.tile } });
+    }
+  };
+
   return (
     <>
+      <div className="me-mode" role="radiogroup" aria-label="Cómo aplicar el terreno">
+        <button role="radio" aria-checked={mode === 'fill'} className={mode === 'fill' ? 'on' : ''} onClick={() => (setMode('fill'), onStopPaint())}>
+          Todo el mapa
+        </button>
+        <button role="radio" aria-checked={mode === 'paint'} className={mode === 'paint' ? 'on' : ''} onClick={() => setMode('paint')}>
+          <Icon name="pincel" size={15} /> Pintar zonas
+        </button>
+      </div>
+      {mode === 'paint' && (
+        <p className="me-help">
+          {paintTerrain
+            ? 'Arrastra sobre el tablero para pintar (caminos, suelos, charcas…). Cambia el tamaño del pincel en la barra superior; la goma borra lo pintado.'
+            : 'Elige un suelo y arrastra sobre el tablero para pintarlo encima del terreno base.'}
+        </p>
+      )}
       <input className="me-search" placeholder="Buscar terrenos…" value={q} onChange={(e) => setQ(e.target.value)} />
       <Chips values={cats} value={cat} onChange={setCat} />
       <div className="me-grid">
         {list.map((t) => {
           const url = terrainUrl(t.id);
-          const on = state.map.background === url;
+          const on = mode === 'paint' ? paintTerrain === t.id : state.map.background === url;
           return (
-            <button key={t.id} className={`me-card ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => dispatch({ type: 'map/update', patch: { background: url, bgTile: t.tile } })}>
-              <span className="me-thumb" style={{ backgroundImage: `url("${url}")` }} />
+            <button key={t.id} className={`me-card ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => pick(t.id)}>
+              <span className="me-thumb" style={{ backgroundImage: `url("${url}")` }}>
+                {mode === 'paint' && <Icon name="pincel" size={16} className="me-brush" />}
+              </span>
               <span>{t.name}</span>
             </button>
           );
         })}
       </div>
+      {painted > 0 && (
+        <div className="row gap">
+          <span className="muted small">{painted} casillas pintadas.</span>
+          <span className="spacer" />
+          <button className="btn tiny danger ghost" onClick={() => confirm('¿Borrar todo el terreno pintado?') && dispatch({ type: 'terrain/clear' })}>
+            Borrar lo pintado
+          </button>
+        </div>
+      )}
       <label className="me-upload btn small">
         Subir mi propio mapa de batalla
         <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => onFile(e.target.files?.[0])} />
       </label>
+      <p className="muted small">El mapa subido ocupa todo el tablero: se detecta su cuadrícula y se ajustan columnas y filas.</p>
       {busy && <p className="muted small">Subiendo…</p>}
+      {info && <p className="me-help">{info}</p>}
       {err && <p className="error-text small">{err}</p>}
     </>
   );
+}
+
+function loadImage(url: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    img.src = url;
+  });
 }
 
 function ScenesTab({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
@@ -191,15 +265,57 @@ function PropsTab({ state, dispatch, onPlace }: { state: CampaignView; dispatch:
 function SettingsTab({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
   const m = state.map;
   const set = (patch: Partial<Omit<MapState, 'revealed'>>) => dispatch({ type: 'map/update', patch });
+  const uploaded = !!m.background && !m.bgTile; // imagen propia estirada a todo el mapa
+  // Agrandar o achicar manteniendo la proporción (útil con mapas subidos)
+  const scaleBy = (k: number) => {
+    const cols = Math.min(120, Math.max(5, Math.round(m.cols * k)));
+    const rows = Math.min(120, Math.max(5, Math.round((cols * m.rows) / m.cols)));
+    if (cols !== m.cols || rows !== m.rows) set({ cols, rows });
+  };
+  const fitToImage = () => {
+    const img = new Image();
+    img.onload = () => {
+      const g = detectGrid(img);
+      set({ cols: g.cols, rows: g.rows });
+    };
+    img.src = m.background;
+  };
   return (
     <div className="form-grid">
+      <div className="span2 me-size-row">
+        <span>
+          Tamaño del mapa: <b>{m.cols}×{m.rows}</b> casillas ({m.cols * m.feetPerCell}×{m.rows * m.feetPerCell} pies)
+        </span>
+        <div className="row gap">
+          <button className="btn small" onClick={() => scaleBy(0.8)} title="Achicar manteniendo la proporción">
+            − Achicar
+          </button>
+          <button className="btn small" onClick={() => scaleBy(1.25)} title="Agrandar manteniendo la proporción">
+            ＋ Agrandar
+          </button>
+          {uploaded && (
+            <button className="btn small" onClick={fitToImage} title="Volver a detectar la cuadrícula de la imagen">
+              Ajustar a la imagen
+            </button>
+          )}
+        </div>
+        {uploaded && <span className="muted small">Tu imagen siempre ocupa todo el tablero; al cambiar el tamaño cambian las casillas que caben en ella.</span>}
+      </div>
       <label>
         Columnas
-        <NumberField value={m.cols} min={5} max={120} onChange={(n) => set({ cols: n })} />
+        <div className="row gap">
+          <button className="btn tiny" onClick={() => set({ cols: m.cols - 1 })} aria-label="Una columna menos">−</button>
+          <NumberField value={m.cols} min={5} max={120} onChange={(n) => set({ cols: n })} />
+          <button className="btn tiny" onClick={() => set({ cols: m.cols + 1 })} aria-label="Una columna más">＋</button>
+        </div>
       </label>
       <label>
         Filas
-        <NumberField value={m.rows} min={5} max={120} onChange={(n) => set({ rows: n })} />
+        <div className="row gap">
+          <button className="btn tiny" onClick={() => set({ rows: m.rows - 1 })} aria-label="Una fila menos">−</button>
+          <NumberField value={m.rows} min={5} max={120} onChange={(n) => set({ rows: n })} />
+          <button className="btn tiny" onClick={() => set({ rows: m.rows + 1 })} aria-label="Una fila más">＋</button>
+        </div>
       </label>
       <label>
         Pies por casilla

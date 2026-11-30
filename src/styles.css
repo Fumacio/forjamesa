@@ -305,6 +305,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .me-tabs button.on { background: var(--verdigris); color: #f3ead2; }
 .me-body { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .me-body p { margin: 0; }
+.me-body > * { flex-shrink: 0; }
 .me-search { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .chips button { border: 1px solid var(--rule); background: var(--vellum-3); color: var(--ink-soft); border-radius: 999px; padding: 2px 10px; font: 14px var(--ui); cursor: pointer; }
@@ -321,6 +322,16 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .me-size { position: absolute; right: 4px; bottom: 4px; background: rgba(20, 12, 6, 0.8); color: #f1e4c6; font: 12px var(--ui); padding: 0 5px; border-radius: 3px; }
 .me-props { position: absolute; left: 4px; top: 4px; display: flex; gap: 2px; color: #fff6dc; filter: drop-shadow(0 1px 2px #000); }
 .me-upload { align-self: flex-start; cursor: pointer; }
+
+.map-paint { position: absolute; left: 0; top: 0; pointer-events: none; }
+.map-viewport.tool-paint, .map-viewport.tool-erase, .board3d.tool-paint, .board3d.tool-erase { cursor: crosshair; }
+.me-mode { display: flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.me-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--vellum-3); padding: 7px 4px; font: 500 14px var(--ui); color: var(--ink-soft); cursor: pointer; }
+.me-mode button + button { border-left: 1px solid var(--rule); }
+.me-mode button.on { background: var(--ink); color: #f1e4c6; }
+.me-help { font-size: 14px; background: #f3e2b8; border-left: 4px solid var(--gilt); padding: 6px 8px; border-radius: 3px; }
+.me-thumb .me-brush { position: absolute; right: 4px; top: 4px; color: #fff6dc; filter: drop-shadow(0 1px 2px #000); }
+.me-size-row { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--rule-soft); border-radius: 6px; background: rgba(255, 250, 235, 0.45); }
 
 /* Dial de cámara */
 .cam-dial { position: absolute; right: 12px; bottom: 12px; z-index: 7; display: flex; align-items: center; gap: 8px; }

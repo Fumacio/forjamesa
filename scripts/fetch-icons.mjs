@@ -76,6 +76,8 @@ const ICONS = {
   mazmorra: 'delapouite/dungeon-gate',
   castillo: 'delapouite/castle',
   atrezo: 'delapouite/wooden-chair',
+  pincel: 'delapouite/paint-brush',
+  goma: 'delapouite/paint-roller',
   // Atrezo (shared/props.ts)
   'prop-mesa': 'delapouite/table',
   'prop-mesa-redonda': 'delapouite/round-table',

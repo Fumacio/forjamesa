@@ -316,7 +316,7 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       const scene = SCENE_BY_ID.get(action.scene);
       if (!scene) throw new ActionError('Esa escena no existe');
       const terrain = TERRAINS.find((x) => x.id === scene.terrain)!;
-      Object.assign(c.map, { cols: scene.cols, rows: scene.rows, background: terrainUrl(terrain.id), bgTile: terrain.tile, revealed: [] });
+      Object.assign(c.map, { cols: scene.cols, rows: scene.rows, background: terrainUrl(terrain.id), bgTile: terrain.tile, revealed: [], tiles: {} });
       // Sustituye el atrezo; las demás fichas se quedan dentro del nuevo mapa
       c.tokens = c.tokens.filter((t) => !t.prop);
       for (const t of c.tokens) {
@@ -461,6 +461,25 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
         t.x = Math.min(t.x, c.map.cols - 1);
         t.y = Math.min(t.y, c.map.rows - 1);
       }
+      pruneOutside(c);
+      break;
+    }
+    case 'terrain/paint': {
+      requireGm(actor);
+      if (action.terrain !== null && !TERRAINS.some((x) => x.id === action.terrain)) throw new ActionError('Ese terreno no existe');
+      const tiles = { ...(c.map.tiles ?? {}) };
+      for (const cell of action.cells.slice(0, 5000)) {
+        const m = /^(\d+),(\d+)$/.exec(cell);
+        if (!m || Number(m[1]) >= c.map.cols || Number(m[2]) >= c.map.rows) continue;
+        if (action.terrain === null) delete tiles[cell];
+        else tiles[cell] = action.terrain;
+      }
+      c.map.tiles = tiles;
+      break;
+    }
+    case 'terrain/clear': {
+      requireGm(actor);
+      c.map.tiles = {};
       break;
     }
     case 'fog/paint': {
@@ -529,6 +548,16 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
   }
   c.updatedAt = Date.now();
   return true;
+}
+
+/** Quita terreno pintado y niebla revelada fuera de los límites del mapa. */
+function pruneOutside(c: Campaign) {
+  const inside = (k: string) => {
+    const [x, y] = k.split(',').map(Number);
+    return x < c.map.cols && y < c.map.rows;
+  };
+  if (c.map.tiles) c.map.tiles = Object.fromEntries(Object.entries(c.map.tiles).filter(([k]) => inside(k)));
+  c.map.revealed = c.map.revealed.filter(inside);
 }
 
 function advanceTurn(c: Campaign, dir: 1 | -1) {

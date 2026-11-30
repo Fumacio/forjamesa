@@ -109,6 +109,8 @@ export interface MapState {
   feetPerCell: number;
   /** Casillas que ocupa cada repetición de la textura de fondo (0 = imagen estirada a todo el mapa). */
   bgTile?: number;
+  /** Terreno pintado por casilla ("x,y" -> id de terreno) encima del fondo. */
+  tiles?: Record<string, string>;
 }
 
 export interface Note {
@@ -188,6 +190,8 @@ export type Action =
   | { type: 'token/addCustom'; name: string; kind: TokenKind; hp: number; ac: number; initMod: number; color: string; inCombat: boolean }
   | { type: 'token/addProp'; prop: string; x?: number; y?: number }
   | { type: 'scene/apply'; scene: string }
+  | { type: 'terrain/paint'; cells: string[]; terrain: string | null } // null = borrar
+  | { type: 'terrain/clear' }
   | { type: 'props/clear' }
   | { type: 'token/update'; id: string; patch: Partial<Token> }
   | { type: 'token/move'; id: string; x: number; y: number }

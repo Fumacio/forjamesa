@@ -6,10 +6,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CampaignView, Character, Ping, Token } from '../../shared/types.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 import { propModel } from '../three/gltfProps.ts';
+import { brushArea } from '../lib/terrainPaint.ts';
 import { characterFigure, customMonsterFigure, figureModel, monsterFigure, NPC_FIGURE, updateFigures } from '../three/gltfCharacters.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
 
-export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
+export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase';
 
 export interface Board3DProps {
   state: CampaignView;
@@ -21,6 +22,10 @@ export interface Board3DProps {
   pings: (Ping & { id: number })[];
   panRequest: { x: number; y: number; n: number } | null;
   resetRequest: number;
+  paint: { canvas: HTMLCanvasElement | null; v: number };
+  onPaintStart: (x: number, y: number, erase: boolean) => void;
+  onPaintMove: (x: number, y: number) => void;
+  onPaintEnd: () => void;
   camCommand: { op: 'orbit' | 'tilt' | 'zoom'; v: number; n: number } | null;
   canControl: (t: Token) => boolean;
   onSelect: (id: string | null) => void;
@@ -212,6 +217,7 @@ export default function Board3D(props: Board3DProps) {
       | { kind: 'token'; id: string; offX: number; offY: number; cellX: number; cellY: number; startX: number; startY: number; moved: boolean }
       | { kind: 'ruler'; from: [number, number]; to: [number, number] }
       | { kind: 'fog'; cells: Set<string>; reveal: boolean }
+      | { kind: 'paint'; last: [number, number] }
       | null;
     ruler: { from: [number, number]; to: [number, number] } | null;
     labels: { text: string; pos: THREE.Vector3; cls: string }[];
@@ -313,15 +319,7 @@ export default function Board3D(props: Board3DProps) {
     };
     const brushCells = (cx: number, cy: number) => {
       const { cols, rows } = propsRef.current.state.map;
-      const out: string[] = [];
-      const rr = Math.floor(propsRef.current.brush / 2);
-      for (let dy = -rr; dy <= rr; dy++)
-        for (let dx = -rr; dx <= rr; dx++) {
-          const x = cx + dx;
-          const y = cy + dy;
-          if (x >= 0 && y >= 0 && x < cols && y < rows) out.push(`${x},${y}`);
-        }
-      return out;
+      return brushArea(cx, cy, propsRef.current.brush, cols, rows);
     };
 
     const onDown = (e: PointerEvent) => {
@@ -345,6 +343,12 @@ export default function Board3D(props: Board3DProps) {
       if ((p.tool === 'reveal' || p.tool === 'hide') && p.state.me.isGm && cell) {
         controls.enabled = false;
         w.drag = { kind: 'fog', cells: new Set(brushCells(cell[0], cell[1])), reveal: p.tool === 'reveal' };
+        return;
+      }
+      if ((p.tool === 'paint' || p.tool === 'erase') && p.state.me.isGm && cell) {
+        controls.enabled = false;
+        w.drag = { kind: 'paint', last: cell };
+        p.onPaintStart(cell[0], cell[1], p.tool === 'erase');
         return;
       }
       // ¿Ficha bajo el cursor?
@@ -371,9 +375,9 @@ export default function Board3D(props: Board3DProps) {
       setRay(e);
       const cell = cellAt(groundPoint());
       // Cursor del pincel de niebla
-      if ((p.tool === 'reveal' || p.tool === 'hide') && p.state.me.isGm && cell) {
+      if ((p.tool === 'reveal' || p.tool === 'hide' || p.tool === 'paint' || p.tool === 'erase') && p.state.me.isGm && cell) {
         const s = p.brush;
-        const rr = Math.floor(s / 2);
+        const rr = Math.floor((s - 1) / 2);
         brushMesh.visible = true;
         brushMesh.scale.set(s, s, 1);
         brushMesh.position.set(cell[0] - rr + s / 2, 0.62, cell[1] - rr + s / 2);
@@ -394,6 +398,11 @@ export default function Board3D(props: Board3DProps) {
         }
       } else if (w.drag.kind === 'ruler') {
         w.drag.to = cell;
+      } else if (w.drag.kind === 'paint') {
+        if (cell[0] !== w.drag.last[0] || cell[1] !== w.drag.last[1]) {
+          w.drag.last = cell;
+          p.onPaintMove(cell[0], cell[1]);
+        }
       } else if (w.drag.kind === 'fog') {
         for (const c of brushCells(cell[0], cell[1])) w.drag.cells.add(c);
         rebuildFog(w.drag);
@@ -410,6 +419,7 @@ export default function Board3D(props: Board3DProps) {
       if (d.kind === 'token' && d.moved) p.onMove(d.id, d.cellX, d.cellY);
       if (d.kind === 'ruler') w.ruler = { from: d.from, to: d.to };
       if (d.kind === 'fog') p.onFog([...d.cells], d.reveal);
+      if (d.kind === 'paint') p.onPaintEnd();
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -630,6 +640,36 @@ export default function Board3D(props: Board3DProps) {
     w.controls.maxDistance = span * 2.2;
     w.scene.fog = new THREE.Fog('#120c08', span * 1.4, span * 3.2);
   }, [map.background, map.bgTile, map.cols, map.rows, map.showGrid]);
+
+  // ---------- Terreno pintado (capa sobre el suelo) ----------
+  useEffect(() => {
+    const w = world.current!;
+    let mesh = w.scene.getObjectByName('paint') as THREE.Mesh | undefined;
+    if (!props.paint.canvas) {
+      if (mesh) mesh.visible = false;
+      return;
+    }
+    if (!mesh) {
+      mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+      );
+      mesh.name = 'paint';
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.receiveShadow = true;
+      w.scene.add(mesh);
+    }
+    const tex = new THREE.CanvasTexture(props.paint.canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = w.renderer.capabilities.getMaxAnisotropy();
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.map?.dispose();
+    mat.map = tex;
+    mat.needsUpdate = true;
+    mesh.scale.set(map.cols, map.rows, 1);
+    mesh.position.set(map.cols / 2, 0.002, map.rows / 2);
+    mesh.visible = true;
+  }, [props.paint.v, map.cols, map.rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- Encuadre inicial / "ver el mapa entero" ----------
   useEffect(() => {
