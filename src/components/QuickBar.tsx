@@ -7,6 +7,7 @@ import { critDamage, formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Avatar, classIcon, Icon, monsterIcon } from './ui.tsx';
 import { canControl } from './TokenCard.tsx';
+import { usePrivateRoll } from '../lib/rollPrefs.ts';
 
 type Mode = 'normal' | 'ventaja' | 'desventaja';
 const MODE_KEY = 'forjamesa.modoTirada';
@@ -22,6 +23,7 @@ const readMode = (): Mode => {
 /** Barra de acciones rápidas: tiradas del personaje o criatura activa sin salir del tablero. */
 export default function QuickBar({ state, dispatch, selected }: { state: CampaignView; dispatch: Dispatch; selected: string | null }) {
   const [mode, setModeState] = useState<Mode>(readMode);
+  const priv = usePrivateRoll();
   const [checks, setChecks] = useState<'prueba' | 'salvacion'>('prueba');
   const [collapsed, setCollapsed] = useState(false);
   const [pickedChar, setPickedChar] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export default function QuickBar({ state, dispatch, selected }: { state: Campaig
   }
 
   const name = character?.name ?? token?.name ?? monster!.name;
-  const whisper = isGm && !!token?.hidden;
+  const whisper = priv || (isGm && !!token?.hidden);
   const d20 = (mod: number) => (mode === 'ventaja' ? '2d20kh1' : mode === 'desventaja' ? '2d20kl1' : '1d20') + formatMod(mod);
   const modeLabel = mode === 'normal' ? '' : ` (${mode})`;
   const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${name}: ${label}`, whisper });

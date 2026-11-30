@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
 import { useCampaign } from '../lib/useCampaign.ts';
@@ -11,8 +11,27 @@ import BestiaryTab from '../components/BestiaryTab.tsx';
 import JournalPanel from '../components/JournalPanel.tsx';
 import QuickBar from '../components/QuickBar.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
+import { playDice } from '../lib/sfx.ts';
 
 type Panel = 'personajes' | 'bestiario' | 'diario';
+type Side = 'left' | 'right';
+interface DockPrefs {
+  panelSide: Side; // Personajes / Bestiario / Diario
+  sideSide: Side; // Iniciativa y chat
+  panelMin: boolean;
+  sideMin: boolean;
+}
+const DOCK_KEY = 'forjamesa.paneles';
+const readDock = (): DockPrefs => {
+  const def: DockPrefs = { panelSide: 'left', sideSide: 'right', panelMin: false, sideMin: false };
+  try {
+    return { ...def, ...JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}') };
+  } catch {
+    return def;
+  }
+};
+const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
+const DiceOverlay = lazy(() => import('../components/DiceOverlay.tsx'));
 
 export default function CampaignPage() {
   const { id = '' } = useParams();
@@ -36,11 +55,36 @@ export default function CampaignPage() {
   const { state, dispatch } = conn;
   // Panel lateral abierto junto al tablero (el mapa siempre queda visible)
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [dock, setDockState] = useState<DockPrefs>(readDock);
+  const setDock = (patch: Partial<DockPrefs>) =>
+    setDockState((d) => {
+      const n = { ...d, ...patch };
+      try {
+        localStorage.setItem(DOCK_KEY, JSON.stringify(n));
+      } catch {
+        /* sin almacenamiento */
+      }
+      return n;
+    });
+  const openPanel = (id: Panel) => {
+    setPanel((cur) => (cur === id && !dock.panelMin ? null : id));
+    setDock({ panelMin: false });
+  };
   const [showInvite, setShowInvite] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const alert = useTurnAlert(state);
+  const heard = useRef(new Set<string>());
+  const [diceReady, setDiceReady] = useState(false);
+  useEffect(() => {
+    for (const d of conn.dice) {
+      if (heard.current.has(d.id)) continue;
+      heard.current.add(d.id);
+      if (alert.sound) playDice(Math.max(1, d.dice.length || 2));
+      if (d.public && d.dice.length) setDiceReady(true);
+    }
+  }, [conn.dice]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusToken = (tokenId: string) => {
     setSelected(tokenId);
     setFocus({ id: tokenId, n: Date.now() });
@@ -127,7 +171,7 @@ export default function CampaignPage() {
               className={`tab ${panel === t.id ? 'active' : ''}`}
               aria-pressed={panel === t.id}
               title={panel === t.id ? `Cerrar ${t.label.toLowerCase()}` : `Abrir ${t.label.toLowerCase()} al costado`}
-              onClick={() => setPanel((cur) => (cur === t.id ? null : t.id))}
+              onClick={() => openPanel(t.id)}
             >
               <Icon name={t.icon} size={17} />
               {t.label}
@@ -149,7 +193,7 @@ export default function CampaignPage() {
             className="btn ghost small icon-btn"
             onClick={() => alert.setSound(!alert.sound)}
             aria-pressed={alert.sound}
-            title={alert.sound ? 'Sonido de aviso de turno activado' : 'Sonido de aviso de turno desactivado'}
+            title={alert.sound ? 'Sonidos activados (dados y aviso de turno)' : 'Sonidos desactivados'}
           >
             {alert.sound ? '🔔' : '🔕'}
           </button>
@@ -165,42 +209,95 @@ export default function CampaignPage() {
       </header>
 
       <main className="content">
-          <div className={`table-layout ${panel ? 'with-panel' : ''}`}>
-            {panel && (
-              <aside className={`side-panel sheet-paper panel-${panel}`} aria-label={tabs.find((t) => t.id === panel)?.label}>
-                <div className="side-panel-head">
-                  <h3>
-                    <Icon name={tabs.find((t) => t.id === panel)?.icon ?? 'diario'} size={20} /> {tabs.find((t) => t.id === panel)?.label}
-                  </h3>
-                  <button className="btn ghost small" onClick={() => setPanel(null)} aria-label="Cerrar el panel">
+        {(() => {
+          const info = tabs.find((t) => t.id === panel);
+          const panelEl = !panel ? null : dock.panelMin ? (
+            <div key="panel" className={`rail rail-panel at-${dock.panelSide}`}>
+              <button onClick={() => setDock({ panelMin: false })} title={`Mostrar ${info?.label.toLowerCase()}`}>
+                <Icon name={info?.icon ?? 'diario'} size={20} />
+                <span>{info?.label}</span>
+              </button>
+            </div>
+          ) : (
+            <aside key="panel" className={`side-panel sheet-paper panel-${panel} at-${dock.panelSide}`} aria-label={info?.label}>
+              <div className="side-panel-head">
+                <h3>
+                  <Icon name={info?.icon ?? 'diario'} size={20} /> {info?.label}
+                </h3>
+                <div className="row">
+                  <button className="btn ghost small" onClick={() => setDock({ panelSide: other(dock.panelSide) })} title="Mover al otro lado" aria-label="Mover al otro lado">
+                    ⇄
+                  </button>
+                  <button className="btn ghost small" onClick={() => setDock({ panelMin: true })} title="Guardar en el costado" aria-label="Guardar en el costado">
+                    {dock.panelSide === 'left' ? '«' : '»'}
+                  </button>
+                  <button className="btn ghost small" onClick={() => setPanel(null)} title="Cerrar" aria-label="Cerrar el panel">
                     ✕
                   </button>
                 </div>
-                <div className="side-panel-body">
-                  {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
-                  {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
-                  {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
-                </div>
-              </aside>
-            )}
-            <div className="map-area">
-              <MapBoard
-                state={state}
-                dispatch={dispatch}
-                pings={conn.pings}
-                sendPing={conn.sendPing}
-                campaignId={id}
-                selected={selected}
-                onSelect={setSelected}
-                focus={focus}
-              />
-              <QuickBar state={state} dispatch={dispatch} selected={selected} />
+              </div>
+              <div className="side-panel-body">
+                {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
+                {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
+                {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
+              </div>
+            </aside>
+          );
+          const sideEl = dock.sideMin ? (
+            <div key="side" className={`rail rail-side at-${dock.sideSide}`}>
+              <button onClick={() => setDock({ sideMin: false })} title="Mostrar iniciativa y chat">
+                <Icon name="espadas" size={20} />
+                <span>{state.combat.active ? `Ronda ${state.combat.round}` : 'Iniciativa'}</span>
+              </button>
+              <button onClick={() => setDock({ sideMin: false })} title="Mostrar iniciativa y chat">
+                <Icon name="d20" size={20} />
+                <span>Chat y dados</span>
+              </button>
             </div>
-            <aside className="sidebar">
+          ) : (
+            <aside key="side" className={`sidebar at-${dock.sideSide}`}>
+              <div className="dock-bar">
+                <span>Iniciativa y chat</span>
+                <span className="spacer" />
+                <button className="btn ghost tiny" onClick={() => setDock({ sideSide: other(dock.sideSide) })} title="Mover al otro lado" aria-label="Mover iniciativa y chat al otro lado">
+                  ⇄
+                </button>
+                <button className="btn ghost tiny" onClick={() => setDock({ sideMin: true })} title="Guardar en el costado" aria-label="Guardar iniciativa y chat en el costado">
+                  {dock.sideSide === 'left' ? '«' : '»'}
+                </button>
+              </div>
               <CombatPanel state={state} dispatch={dispatch} onFocus={focusToken} selected={selected} />
               <ChatPanel state={state} dispatch={dispatch} target={state.tokens.find((t) => t.id === selected) ?? null} />
             </aside>
-          </div>
+          );
+          // El panel queda pegado al mapa; iniciativa y chat, hacia el borde
+          const left = [dock.sideSide === 'left' && sideEl, dock.panelSide === 'left' && panelEl];
+          const right = [dock.panelSide === 'right' && panelEl, dock.sideSide === 'right' && sideEl];
+          return (
+            <div className="table-layout docked">
+              <div className="dock dock-left">{left}</div>
+              <div className="map-area">
+                <MapBoard
+                  state={state}
+                  dispatch={dispatch}
+                  pings={conn.pings}
+                  sendPing={conn.sendPing}
+                  campaignId={id}
+                  selected={selected}
+                  onSelect={setSelected}
+                  focus={focus}
+                />
+                <QuickBar state={state} dispatch={dispatch} selected={selected} />
+                {diceReady && (
+                  <Suspense fallback={null}>
+                    <DiceOverlay events={conn.dice} />
+                  </Suspense>
+                )}
+              </div>
+              <div className="dock dock-right">{right}</div>
+            </div>
+          );
+        })()}
       </main>
 
       {conn.toast && <div className="toast">{conn.toast}</div>}

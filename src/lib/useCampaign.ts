@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Action, CampaignView, Ping } from '../../shared/types.ts';
+import type { Action, CampaignView, DiceEvent, Ping } from '../../shared/types.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
 
@@ -13,6 +13,8 @@ export interface CampaignConnection {
   pings: (Ping & { id: number })[];
   sendPing: (p: Omit<Ping, 'by'>) => void;
   toast: string | null;
+  /** Tiradas recientes (para el sonido y los dados 3D). */
+  dice: DiceEvent[];
 }
 
 export function useCampaign(campaignId: string, name: string, gmKey?: string): CampaignConnection {
@@ -22,6 +24,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
   const [kicked, setKicked] = useState<string | null>(null);
   const [pings, setPings] = useState<(Ping & { id: number })[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [dice, setDice] = useState<DiceEvent[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const toastTimer = useRef<number>();
 
@@ -43,6 +46,10 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
     socket.on('connect_error', (e) => setError(e.message));
     socket.on('state', (s: CampaignView) => setState(s));
     socket.on('kicked', (msg: string) => setKicked(msg));
+    socket.on('dice', (d: DiceEvent) => {
+      setDice((list) => [...list.slice(-9), d]);
+      window.setTimeout(() => setDice((list) => list.filter((x) => x.id !== d.id)), 8000);
+    });
     socket.on('ping-map', (p: Ping) => {
       const id = Date.now() + Math.random();
       setPings((list) => [...list, { ...p, id }]);
@@ -76,7 +83,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
 
   const sendPing = useCallback((p: Omit<Ping, 'by'>) => socketRef.current?.emit('ping-map', p), []);
 
-  return { state, connected, error, kicked, dispatch, pings, sendPing, toast };
+  return { state, connected, error, kicked, dispatch, pings, sendPing, toast, dice };
 }
 
 export async function uploadImage(campaignId: string, file: File): Promise<string> {

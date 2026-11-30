@@ -9,7 +9,7 @@ import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
-import type { Action, CampaignSummary, Ping } from '../shared/types.ts';
+import type { Action, CampaignSummary, ChatMessage, DiceEvent, Ping } from '../shared/types.ts';
 import type { Rng } from '../shared/dice.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,6 +113,31 @@ function broadcast(campaignId: string) {
   }
 }
 
+function emitDice(campaignId: string, m: ChatMessage) {
+  const r = m.roll!;
+  const dice: DiceEvent['dice'] = [];
+  for (const t of r.terms) {
+    const sides = /d(\d+|%)/.exec(t.expr)?.[1];
+    const n = sides === '%' ? 100 : Number(sides);
+    const kept = [...t.kept];
+    for (const v of t.rolls) {
+      const k = kept.indexOf(v);
+      if (k >= 0) kept.splice(k, 1);
+      if (dice.length < 12) dice.push({ sides: n, value: v, dropped: k < 0 });
+    }
+  }
+  const full: DiceEvent = { id: m.id, by: m.author, isGm: m.isGm, public: !m.whisper, dice, total: r.total, label: m.label ?? '', crit: r.crit ?? null };
+  for (const [, s] of io.of('/').sockets) {
+    const d = s.data as SocketData;
+    if (d.campaignId !== campaignId) continue;
+    const mine = d.actor.name.toLowerCase() === m.author.toLowerCase();
+    // Las privadas solo se ven (sin dados en el mapa) por quien tira y el DM; el resto solo oye el ruido
+    if (!m.whisper) s.emit('dice', full);
+    else if (mine || d.actor.isGm) s.emit('dice', { ...full, public: false });
+    else s.emit('dice', { id: m.id, by: m.author, isGm: m.isGm, public: false, dice: [], total: null, label: '', crit: null } satisfies DiceEvent);
+  }
+}
+
 io.use((socket, next) => {
   const { campaignId, name, gmKey } = socket.handshake.auth ?? {};
   const c = typeof campaignId === 'string' ? store.get(campaignId) : undefined;
@@ -134,9 +159,13 @@ io.on('connection', (socket: Socket) => {
     if (!c) return ack?.({ ok: false, error: 'Campaña no encontrada' });
     try {
       if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw new ActionError('Acción inválida');
+      const lastId = c.chat[c.chat.length - 1]?.id;
       if (applyAction(c, action, actor, cryptoRng)) {
         store.touch(campaignId);
         broadcast(campaignId);
+        // Avisa de las tiradas nuevas: todos oyen los dados; solo las públicas muestran el resultado
+        const from = lastId ? c.chat.findIndex((m) => m.id === lastId) + 1 : 0;
+        for (const m of c.chat.slice(from)) if (m.roll) emitDice(campaignId, m);
       }
       ack?.({ ok: true });
     } catch (e) {

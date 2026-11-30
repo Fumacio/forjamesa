@@ -4,12 +4,13 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon } from './ui.tsx';
 import { canControl } from './TokenCard.tsx';
 import { ask } from '../lib/dialogs.tsx';
+import { setPrivateRoll, usePrivateRoll } from '../lib/rollPrefs.ts';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
 export default function ChatPanel({ state, dispatch, target }: { state: CampaignView; dispatch: Dispatch; target: Token | null }) {
   const [text, setText] = useState('');
-  const [whisper, setWhisper] = useState(false);
+  const whisper = usePrivateRoll();
   const [pool, setPool] = useState<Record<number, number>>({});
   const [mod, setMod] = useState(0);
   const [adv, setAdv] = useState<'' | 'kh1' | 'kl1'>('');
@@ -81,6 +82,21 @@ export default function ChatPanel({ state, dispatch, target }: { state: Campaign
         ))}
       </div>
 
+      <div className="roll-privacy" role="radiogroup" aria-label="Visibilidad de las tiradas">
+        <button role="radio" aria-checked={!whisper} className={!whisper ? 'on' : ''} onClick={() => setPrivateRoll(false)} title="Todos ven el resultado y los dados caen sobre el mapa">
+          Pública
+        </button>
+        <button
+          role="radio"
+          aria-checked={whisper}
+          className={whisper ? 'on' : ''}
+          onClick={() => setPrivateRoll(true)}
+          title={isGm ? 'Solo tú ves el resultado; los jugadores solo oyen los dados' : 'Solo el DM ve el resultado'}
+        >
+          {isGm ? 'Privada' : 'Solo al DM'}
+        </button>
+        <span className="muted small">{whisper ? (isGm ? 'Los jugadores solo oirán los dados.' : 'Solo la verá el DM.') : 'Los dados caerán sobre el mapa.'}</span>
+      </div>
       <div className="dice-tray">
         {DICE.map((d) => (
           <button
@@ -130,10 +146,6 @@ export default function ChatPanel({ state, dispatch, target }: { state: Campaign
 
       <form className="chat-input" onSubmit={send}>
         <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Mensaje, /r 2d6+3 # daño, /w secreto" maxLength={1000} />
-        <label className="check small" title={isGm ? 'Solo tú verás el mensaje o tirada' : 'Solo el DM lo verá'}>
-          <input type="checkbox" checked={whisper} onChange={(e) => setWhisper(e.target.checked)} />
-          {isGm ? '🔒' : '🤫'}
-        </label>
         <button className="btn small primary">Enviar</button>
       </form>
     </section>

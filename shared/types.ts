@@ -228,3 +228,15 @@ export interface Ping {
   by: string;
   color: string;
 }
+
+/** Aviso de tirada (servidor -> clientes) para el sonido y los dados 3D sobre el mapa. */
+export interface DiceEvent {
+  id: string;
+  by: string;
+  isGm: boolean;
+  public: boolean; // false = solo suena (y, para quien tira y el DM, sin dados en el mapa)
+  dice: { sides: number; value: number; dropped: boolean }[];
+  total: number | null;
+  label: string;
+  crit: 'hit' | 'miss' | null;
+}

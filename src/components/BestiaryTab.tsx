@@ -7,6 +7,7 @@ import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, Modal, monsterIcon, NumberField } from './ui.tsx';
 import { ask } from '../lib/dialogs.tsx';
+import { isPrivateRoll } from '../lib/rollPrefs.ts';
 
 const SIZES: Monster['size'][] = ['Diminuto', 'Pequeño', 'Mediano', 'Grande', 'Enorme', 'Gargantuesco'];
 
@@ -134,12 +135,12 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                 {a.text}
                 <span className="sb-roll">
                   {a.toHit !== undefined && (
-                    <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: `1d20${formatMod(a.toHit!)}`, label: `${sel.name}: ${a.name}`, whisper: true })}>
+                    <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: `1d20${formatMod(a.toHit!)}`, label: `${sel.name}: ${a.name}`, whisper: isPrivateRoll() })}>
                       <Icon name="d20" size={14} /> Ataque
                     </button>
                   )}
                   {a.damage && (
-                    <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: a.damage!, label: `${sel.name}: ${a.name} (daño)`, whisper: true })}>
+                    <button className="btn tiny" onClick={() => dispatch({ type: 'chat/roll', expression: a.damage!, label: `${sel.name}: ${a.name} (daño)`, whisper: isPrivateRoll() })}>
                       Daño
                     </button>
                   )}

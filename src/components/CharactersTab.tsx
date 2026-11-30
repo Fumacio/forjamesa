@@ -8,6 +8,7 @@ import { uploadImage } from '../lib/useCampaign.ts';
 import { uid } from '../lib/session.ts';
 import { Avatar, classIcon, Icon, NumberField } from './ui.tsx';
 import { ask, notify } from '../lib/dialogs.tsx';
+import { isPrivateRoll } from '../lib/rollPrefs.ts';
 
 const CLASSES = ['Bárbaro', 'Bardo', 'Brujo', 'Clérigo', 'Druida', 'Explorador', 'Guerrero', 'Hechicero', 'Mago', 'Monje', 'Paladín', 'Pícaro'];
 
@@ -120,7 +121,7 @@ function CharacterSheet({
 
   const prof = proficiencyBonus(c.level);
   const mod = (a: Ability) => abilityMod(c.abilities[a]);
-  const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${c.name}: ${label}` });
+  const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${c.name}: ${label}`, whisper: isPrivateRoll() });
   const onTable = state.tokens.some((t) => t.kind === 'pc' && t.refId === c.id);
 
   const onPortrait = async (f?: File) => {

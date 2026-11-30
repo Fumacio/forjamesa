@@ -6,6 +6,7 @@ import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { HpBar, NumberField } from './ui.tsx';
 import { ask } from '../lib/dialogs.tsx';
+import { isPrivateRoll } from '../lib/rollPrefs.ts';
 
 export function canControl(state: CampaignView, t: Token) {
   return state.me.isGm || (t.owner !== '' && t.owner.toLowerCase() === state.me.name.toLowerCase());
@@ -40,7 +41,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
     setAmount("");
   };
 
-  const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${token.name}: ${label}`, whisper: isGm && token.kind !== 'pc' && token.hidden });
+  const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${token.name}: ${label}`, whisper: isPrivateRoll() || (isGm && token.kind !== 'pc' && token.hidden) });
 
   const rotate = (dir: 1 | -1) => update({ rotation: ((token.rotation ?? 0) + dir + 4) % 4 });
 
