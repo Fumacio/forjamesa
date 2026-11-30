@@ -41,6 +41,44 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
 
   const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${token.name}: ${label}`, whisper: isGm && token.kind !== 'pc' && token.hidden });
 
+  const rotate = (dir: 1 | -1) => update({ rotation: ((token.rotation ?? 0) + dir + 4) % 4 });
+
+  // Atrezo: solo girar, tamaño, ocultar y quitar
+  if (token.prop) {
+    if (!isGm) return null;
+    return (
+      <div className="token-card">
+        <div className="row gap wrap small-fields">
+          <button className="btn small" onClick={() => rotate(-1)} title="Girar 90° a la izquierda">
+            ⟲ Girar
+          </button>
+          <button className="btn small" onClick={() => rotate(1)} title="Girar 90° a la derecha">
+            Girar ⟳
+          </button>
+          <label>
+            Tamaño
+            <select value={token.size} onChange={(e) => update({ size: Number(e.target.value) })}>
+              {[1, 2, 3, 4].map((s) => (
+                <option key={s} value={s}>
+                  {s}×{s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="row gap">
+          <label className="check">
+            <input type="checkbox" checked={token.hidden} onChange={(e) => update({ hidden: e.target.checked })} /> Oculto
+          </label>
+          <span className="spacer" />
+          <button className="btn tiny danger ghost" onClick={() => dispatch({ type: 'token/remove', id: token.id })}>
+            Quitar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`token-card ${compact ? 'compact' : ''}`}>
       <HpBar token={token} />
@@ -80,6 +118,9 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
             </button>
             <button className="btn small ghost" onClick={() => setShowConds((v) => !v)}>
               Estados
+            </button>
+            <button className="btn small ghost" onClick={() => rotate(1)} title="Girar la miniatura 90° (se ve en 3D)" aria-label="Girar la miniatura">
+              ⟳
             </button>
           </div>
 

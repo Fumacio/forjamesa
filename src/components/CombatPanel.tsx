@@ -26,7 +26,7 @@ export default function CombatPanel({
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const list = order(state.tokens);
-  const offCombat = state.tokens.filter((t) => !t.inCombat);
+  const offCombat = state.tokens.filter((t) => !t.inCombat && !t.prop);
   const current = state.tokens.find((t) => t.id === combat.turnTokenId);
   const myTurn = current && !isGm && canControl(state, current);
 

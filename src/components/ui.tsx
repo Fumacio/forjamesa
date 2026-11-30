@@ -38,7 +38,8 @@ export function monsterIcon(id: string | null | undefined): string {
   return MONSTER_ICONS.has(k) ? k : 'monstruo';
 }
 
-export function tokenIcon(t: Pick<Token, 'kind' | 'refId'>, characters: Character[]): string {
+export function tokenIcon(t: Pick<Token, 'kind' | 'refId' | 'prop'>, characters: Character[]): string {
+  if (t.prop) return `prop-${t.prop}`;
   if (t.kind === 'pc') return classIcon(characters.find((c) => c.id === t.refId)?.className ?? '');
   if (t.kind === 'monster') return monsterIcon(t.refId);
   if (t.kind === 'object') return 'objeto';

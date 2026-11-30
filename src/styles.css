@@ -280,6 +280,21 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .map-toolbar .tool.active { color: var(--walnut); background: var(--gilt-2); }
 .map-toolbar select { width: 38px; padding: 2px; font-size: 12px; background: var(--walnut-3); color: #f1e4c6; border-color: #5a4633; }
 .map-toolbar .sep { height: 1px; background: #4a3828; margin: 3px 2px; }
+/* Atrezo */
+.token.prop { padding: 0; display: grid; place-items: center; color: #2a1d14; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 1px rgba(255, 245, 220, 0.9)); }
+.token.prop .icon { transition: transform 0.15s; }
+.token.prop.selected { outline: 2px dashed #fff6dc; outline-offset: -2px; border-radius: 4px; }
+.prop-palette { position: absolute; top: 14px; left: 74px; width: min(330px, calc(100% - 88px)); max-height: calc(100% - 28px); overflow: auto; z-index: 7; border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.prop-palette strong { font: 21px var(--display); font-weight: 400; }
+.prop-cats { display: flex; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+.prop-cats button { flex: 1; border: 0; background: var(--vellum-3); padding: 5px; font: 15px var(--display); color: var(--ink-soft); cursor: pointer; }
+.prop-cats button + button { border-left: 1px solid var(--rule); }
+.prop-cats button.on { background: var(--verdigris); color: #f3ead2; }
+.prop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.prop-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px 5px; background: var(--vellum-3); border: 1px solid var(--rule-soft); border-radius: 5px; color: #3a2a1d; font: 14px var(--display); cursor: pointer; }
+.prop-item span { color: var(--ink); }
+.prop-item:hover { border-color: var(--verdigris); background: #fff8e8; }
+
 /* Tablero 3D */
 .board3d { position: absolute; inset: 0; cursor: grab; }
 .board3d.tool-ruler, .board3d.tool-ping { cursor: crosshair; }

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CampaignView, Ping, Token } from '../../shared/types.ts';
+import type { CampaignView, Character, Ping, Token } from '../../shared/types.ts';
+import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 
 export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping';
 
@@ -165,7 +166,12 @@ function shade(hex: string, amt: number) {
 interface TokenObj {
   group: THREE.Group;
   base: THREE.Mesh;
+  post: THREE.Mesh;
   sprite: THREE.Sprite;
+  model: THREE.Group | null;
+  modelKey: string;
+  num: THREE.Sprite | null;
+  numText: string;
   hp: THREE.Mesh;
   canvas: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
@@ -214,7 +220,7 @@ export default function Board3D(props: Board3DProps) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     host.appendChild(renderer.domElement);
@@ -225,8 +231,8 @@ export default function Board3D(props: Board3DProps) {
 
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
 
-    scene.add(new THREE.HemisphereLight('#ffeed8', '#2a1e16', 0.85));
-    const sun = new THREE.DirectionalLight('#ffe0b0', 2.1);
+    scene.add(new THREE.HemisphereLight('#ffeed8', '#3a2a1e', 1.25));
+    const sun = new THREE.DirectionalLight('#ffe0b0', 2.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
@@ -338,8 +344,10 @@ export default function Board3D(props: Board3DProps) {
         return;
       }
       // ¿Ficha bajo el cursor?
-      const hits = raycaster.intersectObjects([...w.tokens.values()].flatMap((o) => [o.sprite, o.base]), false);
-      const id = hits[0]?.object.userData.tokenId as string | undefined;
+      const hits = raycaster.intersectObjects(w.tokenGroup.children, true).filter((h) => h.object.visible);
+      let hitObj: THREE.Object3D | null = hits[0]?.object ?? null;
+      while (hitObj && !hitObj.userData.tokenId) hitObj = hitObj.parent;
+      const id = hitObj?.userData.tokenId as string | undefined;
       if (id) {
         const t = p.tokens.find((x) => x.id === id);
         p.onSelect(id);
@@ -482,12 +490,12 @@ export default function Board3D(props: Board3DProps) {
       if (w.drag?.kind === 'token' && w.drag.moved) {
         const obj = w.tokens.get(w.drag.id);
         const ft = Math.max(Math.abs(w.drag.cellX - w.drag.startX), Math.abs(w.drag.cellY - w.drag.startY)) * p.state.map.feetPerCell;
-        if (obj) labels.push({ text: `${ft} pies · ${(ft * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`, pos: obj.group.position.clone().setY(obj.size * 1.35), cls: 'l3d-move' });
+        if (obj) labels.push({ text: `${ft} pies · ${(ft * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`, pos: obj.group.position.clone().setY(obj.size * 1.75), cls: 'l3d-move' });
       }
       for (const id of new Set([p.selected, turnId])) {
         const obj = id ? w.tokens.get(id) : undefined;
         const t = id ? p.tokens.find((x) => x.id === id) : undefined;
-        if (obj && t) labels.push({ text: t.name, pos: obj.group.position.clone().setY(obj.size * 1.12 + 0.1), cls: 'l3d-name' });
+        if (obj && t) labels.push({ text: t.name, pos: obj.group.position.clone().setY(obj.size * 1.5 + 0.1), cls: 'l3d-name' });
       }
       renderLabels(labels);
 
@@ -528,13 +536,7 @@ export default function Board3D(props: Board3DProps) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
       controls.dispose();
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-        else mat?.dispose();
-      });
+      disposeObject(scene);
       renderer.dispose();
       host.removeChild(renderer.domElement);
       world.current = null;
@@ -661,13 +663,57 @@ export default function Board3D(props: Board3DProps) {
         w.tokenGroup.add(obj.group);
         w.tokens.set(t.id, obj);
       }
+      // Miniatura 3D (o medallión si la ficha tiene retrato propio)
+      const mk = modelFor(t, props.state.characters);
+      const modelKey = mk?.key ?? '';
+      if (modelKey !== obj.modelKey) {
+        if (obj.model) {
+          obj.group.remove(obj.model);
+          disposeObject(obj.model);
+        }
+        obj.model = mk ? mk.build() : null;
+        if (obj.model) {
+          obj.model.scale.setScalar(t.size * (t.prop ? 1 : 1.35));
+          obj.model.traverse((o) => (o.userData.tokenId = t.id));
+          obj.group.add(obj.model);
+        }
+        obj.modelKey = modelKey;
+        obj.key = '';
+      }
+      const isProp = !!t.prop;
+      obj.sprite.visible = obj.post.visible = !obj.model;
+      obj.base.visible = !isProp;
+      if (obj.model) {
+        const down = !isProp && t.hp === 0;
+        obj.model.rotation.set(down ? -Math.PI / 2 : 0, -(t.rotation ?? 0) * (Math.PI / 2), 0, 'YXZ');
+        obj.model.position.y = isProp ? 0 : down ? 0.12 + 0.17 * t.size : 0.12;
+      }
+      // Número para distinguir criaturas repetidas
+      if (spec.number !== obj.numText) {
+        if (obj.num) {
+          obj.group.remove(obj.num);
+          obj.num.material.map?.dispose();
+          obj.num.material.dispose();
+          obj.num = null;
+        }
+        if (spec.number) {
+          obj.num = numberSprite(spec.number);
+          obj.num.position.set(0.36 * t.size, 0.12 + 1.45 * t.size, 0);
+          obj.group.add(obj.num);
+        }
+        obj.numText = spec.number;
+      }
+      if (obj.num) obj.num.visible = !!obj.model;
       const key = specKey(spec);
       if (key !== obj.key) {
         obj.key = key;
         const o = obj;
-        drawMedallion(o.canvas, spec, () => (o.texture.needsUpdate = true));
+        if (!o.model) drawMedallion(o.canvas, spec, () => (o.texture.needsUpdate = true));
         (o.base.material as THREE.MeshStandardMaterial).color.set(spec.down ? '#3a3530' : t.color);
       }
+      const baseMat = obj.base.material as THREE.MeshStandardMaterial;
+      baseMat.transparent = t.hidden;
+      baseMat.opacity = t.hidden ? 0.35 : 1;
       // Posición (salvo la que se está arrastrando)
       if (!(w.drag?.kind === 'token' && w.drag.id === t.id)) obj.target.set(t.x + t.size / 2, 0, t.y + t.size / 2);
       (obj.sprite.material as THREE.SpriteMaterial).opacity = t.hidden ? 0.45 : 1;
@@ -676,10 +722,10 @@ export default function Board3D(props: Board3DProps) {
       obj.hp.scale.x = Math.max(0.001, ratio);
       obj.hp.position.x = (-(1 - ratio) * 0.7 * t.size) / 2;
       (obj.hp.material as THREE.MeshBasicMaterial).color.set(ratio > 0.5 ? '#4f8d64' : ratio > 0.25 ? '#c08a2c' : '#a8372b');
-      obj.hp.visible = t.hp !== 0;
+      obj.hp.visible = t.hp !== 0 && !isProp;
     }
     for (const [id, obj] of w.tokens) if (!seen.has(id)) disposeToken(w, obj, id);
-  }, [props.tokens, props.icons]);
+  }, [props.tokens, props.icons, props.state.characters]);
 
   // ---------- Niebla ----------
   const rebuildFog = (pending?: { cells: Set<string>; reveal: boolean }) => {
@@ -771,6 +817,7 @@ function createToken(t: Token, spec: MedallionSpec): TokenObj {
   base.position.y = 0.06;
   base.castShadow = true;
   base.receiveShadow = true;
+  group.userData.tokenId = t.id;
   base.userData.tokenId = t.id;
   group.add(base);
 
@@ -799,16 +846,64 @@ function createToken(t: Token, spec: MedallionSpec): TokenObj {
   hp.renderOrder = 5;
   group.add(hp);
 
-  return { group, base, sprite, hp, canvas, texture, key: '', size: s, target: group.position.clone() };
+  return { group, base, post, sprite, hp, canvas, texture, key: '', size: s, target: group.position.clone(), model: null, modelKey: '', num: null, numText: '' };
+}
+
+/** Qué miniatura le corresponde a una ficha (null = medallión con retrato). */
+function modelFor(t: Token, characters: Character[]): { key: string; build: () => THREE.Group } | null {
+  if (t.imageUrl) return null;
+  if (t.prop) return { key: `prop:${t.prop}`, build: () => buildProp(t.prop!) };
+  if (t.kind === 'pc') {
+    const ch = characters.find((c) => c.id === t.refId);
+    const race = ch?.race ?? 'humano';
+    const cls = ch?.className ?? '';
+    return { key: `pc:${race}:${cls}:${t.color}`, build: () => buildCharacter(race, cls, t.color) };
+  }
+  if (t.kind === 'monster') {
+    const k = (t.refId ?? '').replace(/^srd-/, '');
+    return { key: `mon:${k}:${t.color}`, build: () => buildMonster(k, t.color) };
+  }
+  if (t.kind === 'object') return { key: 'prop:caja', build: () => buildProp('caja') };
+  return { key: `npc:${t.color}`, build: () => buildNpc(t.color) };
+}
+
+function numberSprite(n: string) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.beginPath();
+  ctx.arc(32, 32, 28, 0, Math.PI * 2);
+  ctx.fillStyle = '#ebdfc4';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#2a1d14';
+  ctx.stroke();
+  ctx.fillStyle = '#2a2017';
+  ctx.font = '36px "IM Fell English", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(n, 32, 35);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  sp.scale.set(0.26, 0.26, 1);
+  sp.renderOrder = 6;
+  return sp;
+}
+
+/** Libera geometrías y materiales propios (no los compartidos de los modelos). */
+function disposeObject(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as THREE.Material[];
+    for (const x of mats) if (!x.userData.shared) x.dispose();
+  });
 }
 
 function disposeToken(w: { tokenGroup: THREE.Group; tokens: Map<string, TokenObj> }, obj: TokenObj, id: string) {
   w.tokenGroup.remove(obj.group);
-  obj.group.traverse((o) => {
-    const m = o as THREE.Mesh;
-    m.geometry?.dispose();
-    (m.material as THREE.Material | undefined)?.dispose();
-  });
+  disposeObject(obj.group);
   obj.texture.dispose();
   w.tokens.delete(id);
 }

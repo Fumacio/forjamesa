@@ -3,6 +3,7 @@ import type { Action, Campaign, ChatMessage, Token, CampaignView } from '../shar
 import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice.ts';
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
 import { SRD_MONSTERS } from '../shared/srd.ts';
+import { PROP_BY_ID } from '../shared/props.ts';
 
 export interface Actor {
   name: string;
@@ -294,11 +295,26 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       );
       break;
     }
+    case 'token/addProp': {
+      requireGm(actor);
+      const def = PROP_BY_ID.get(action.prop);
+      if (!def) throw new ActionError('Ese objeto no existe');
+      const t = baseToken(c, {
+        name: def.name, kind: 'object', prop: def.id, size: def.size, color: '#8a6a48', inCombat: false,
+        hp: 1, maxHp: 1, rotation: 0,
+      });
+      if (action.x !== undefined && action.y !== undefined) {
+        t.x = clampInt(action.x, 0, c.map.cols - def.size);
+        t.y = clampInt(action.y, 0, c.map.rows - def.size);
+      }
+      c.tokens.push(t);
+      break;
+    }
     case 'token/update': {
       const t = findToken(c, action.id);
       if (!canControlToken(t, actor)) throw new ActionError('No controlas esa ficha');
       const p = action.patch;
-      const allowedForPlayer: (keyof Token)[] = ['conditions', 'condRounds', 'deathSaves', 'initiative', 'tempHp', 'hp'];
+      const allowedForPlayer: (keyof Token)[] = ['conditions', 'condRounds', 'rotation', 'deathSaves', 'initiative', 'tempHp', 'hp'];
       for (const key of Object.keys(p) as (keyof Token)[]) {
         if (key === 'id' || key === 'refId') continue;
         if (!actor.isGm && !allowedForPlayer.includes(key)) continue;
@@ -308,6 +324,8 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       if (p.maxHp !== undefined) t.maxHp = clampInt(p.maxHp, 1, 9999, t.maxHp);
       if (p.hp !== undefined) t.hp = clampInt(p.hp, 0, t.maxHp, t.hp);
       if (p.size !== undefined) t.size = clampInt(p.size, 1, 6, 1);
+      if (p.rotation !== undefined) t.rotation = ((clampInt(p.rotation, -100, 100, 0) % 4) + 4) % 4;
+      if (p.prop !== undefined && !PROP_BY_ID.has(String(p.prop))) delete t.prop;
       if (p.condRounds !== undefined || p.conditions !== undefined) {
         // Solo duraciones válidas y de estados que la ficha tiene
         const clean: Record<string, number> = {};

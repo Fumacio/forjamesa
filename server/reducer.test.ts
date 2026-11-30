@@ -103,3 +103,17 @@ test('los estados con duración caducan al empezar el turno', () => {
   assert.deepEqual(a.conditions, ['Derribado']);
   assert.ok(c.chat.some((m) => m.text.includes('ya no está: Aturdido')));
 });
+
+test('atrezo: el DM coloca y gira objetos; los jugadores no', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'token/addProp', prop: 'mesa', x: 3, y: 4 }, gm, rng);
+  const t = c.tokens[0];
+  assert.equal(t.prop, 'mesa');
+  assert.equal(t.size, 2);
+  assert.equal(t.inCombat, false);
+  assert.deepEqual([t.x, t.y], [3, 4]);
+  applyAction(c, { type: 'token/update', id: t.id, patch: { rotation: 5 } }, gm, rng);
+  assert.equal(t.rotation, 1);
+  assert.throws(() => applyAction(c, { type: 'token/addProp', prop: 'mesa' }, ana, rng), ActionError);
+  assert.throws(() => applyAction(c, { type: 'token/addProp', prop: 'nave-espacial' }, gm, rng), ActionError);
+});

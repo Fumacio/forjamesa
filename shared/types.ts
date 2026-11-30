@@ -70,6 +70,10 @@ export interface Token {
   x: number; // celda
   y: number;
   size: number; // en casillas (1 = mediano, 2 = grande...)
+  /** Id de atrezo (shared/props.ts) si la ficha es un mueble u objeto de escenario. */
+  prop?: string;
+  /** Giro en cuartos de vuelta (0–3). */
+  rotation?: number;
   onMap: boolean;
   hidden: boolean;
   // combate
@@ -182,6 +186,7 @@ export type Action =
   | { type: 'token/addCharacter'; characterId: string; inCombat?: boolean }
   | { type: 'token/addMonster'; monsterId: string; count?: number; inCombat?: boolean; hidden?: boolean }
   | { type: 'token/addCustom'; name: string; kind: TokenKind; hp: number; ac: number; initMod: number; color: string; inCombat: boolean }
+  | { type: 'token/addProp'; prop: string; x?: number; y?: number }
   | { type: 'token/update'; id: string; patch: Partial<Token> }
   | { type: 'token/move'; id: string; x: number; y: number }
   | { type: 'token/remove'; id: string }

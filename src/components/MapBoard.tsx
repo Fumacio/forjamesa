@@ -5,6 +5,7 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { Icon, MAP_PRESETS, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
+import { PROPS } from '../../shared/props.ts';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
@@ -67,6 +68,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProps, setShowProps] = useState(false);
   const [follow, setFollow] = useState(readFollow);
   const [panning, setPanning] = useState(false);
   const [mode3d, setMode3d] = useState(readMode3d);
@@ -470,16 +472,41 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             <button className="tool" title="Elegir mapa y medidas" aria-label="Elegir mapa y medidas" onClick={() => setShowSettings(true)}>
               <Icon name="mapa" size={20} />
             </button>
+            <button
+              className={`tool ${showProps ? 'active' : ''}`}
+              title="Atrezo: mesas, sillas, cofres, árboles…"
+              aria-label="Atrezo"
+              aria-pressed={showProps}
+              onClick={() => setShowProps((v) => !v)}
+            >
+              <Icon name="atrezo" size={20} />
+            </button>
           </>
         )}
       </div>
+
+      {showProps && isGm && (
+        <PropPalette
+          onPick={(id) => {
+            // En 2D se coloca en el centro de la vista; en 3D, en el centro del mapa
+            const el = viewportRef.current;
+            if (!mode3d && el) {
+              const r = el.getBoundingClientRect();
+              const cx = Math.floor((r.width / 2 - view.x) / view.scale / cell);
+              const cy = Math.floor((r.height / 2 - view.y) / view.scale / cell);
+              dispatch({ type: 'token/addProp', prop: id, x: cx, y: cy });
+            } else dispatch({ type: 'token/addProp', prop: id });
+          }}
+          onClose={() => setShowProps(false)}
+        />
+      )}
 
             {selectedToken && (
         <div className="map-ui token-float">
           <div className="row">
             <strong>{selectedToken.name}</strong>
             <span className="spacer" />
-            {selectedToken.ac >= 0 && <span className="pill">CA {selectedToken.ac}</span>}
+            {selectedToken.ac >= 0 && !selectedToken.prop && <span className="pill">CA {selectedToken.ac}</span>}
             <button className="btn ghost tiny" onClick={() => setSelected(null)}>
               ✕
             </button>
@@ -517,6 +544,19 @@ function TokenView({
   const px = cell * t.size;
   const down = t.hp === 0;
   const number = /\s(\d+)$/.exec(t.name)?.[1];
+  if (t.prop) {
+    return (
+      <div
+        data-token={t.id}
+        className={`token prop ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${t.hidden ? 'hidden-token' : ''}`}
+        style={{ left: x * cell, top: y * cell, width: px, height: px }}
+        title={t.name}
+      >
+        <Icon name={icon} size={px * 0.86} style={{ transform: `rotate(${(t.rotation ?? 0) * 90}deg)` }} />
+        <div className="token-name">{t.name}</div>
+      </div>
+    );
+  }
   return (
     <div
       data-token={t.id}
@@ -546,6 +586,38 @@ function TokenView({
         </div>
       )}
       <div className="token-name">{t.name}</div>
+    </div>
+  );
+}
+
+function PropPalette({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+  const cats = ['Taberna', 'Mazmorra', 'Exterior'] as const;
+  const [cat, setCat] = useState<(typeof cats)[number]>('Taberna');
+  return (
+    <div className="map-ui prop-palette sheet-paper" role="dialog" aria-label="Atrezo">
+      <div className="row">
+        <strong>Atrezo</strong>
+        <span className="spacer" />
+        <button className="btn ghost tiny" onClick={onClose} aria-label="Cerrar">
+          ✕
+        </button>
+      </div>
+      <div className="prop-cats" role="tablist">
+        {cats.map((c) => (
+          <button key={c} role="tab" aria-selected={cat === c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="prop-grid">
+        {PROPS.filter((p) => p.category === cat).map((p) => (
+          <button key={p.id} className="prop-item" onClick={() => onPick(p.id)} title={`Colocar ${p.name.toLowerCase()} (${p.size}×${p.size})`}>
+            <Icon name={`prop-${p.id}`} size={30} />
+            <span>{p.name}</span>
+          </button>
+        ))}
+      </div>
+      <p className="muted small">Aparece en el centro de la vista; luego arrástralo. Selecciónalo para girarlo o quitarlo.</p>
     </div>
   );
 }
