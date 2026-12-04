@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CampaignView, Ping, Token } from '../../shared/types.ts';
+import type { CampaignView, DiceEvent, Ping, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, tokenIcon } from './ui.tsx';
@@ -11,6 +11,7 @@ import { ask } from '../lib/dialogs.tsx';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
+const DiceOverlay = lazy(() => import('./DiceOverlay.tsx'));
 
 type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase';
 
@@ -24,6 +25,8 @@ interface Props {
   onSelect: (id: string | null) => void;
   /** Petición de centrar la vista en una ficha (cambia `n` para repetirla). */
   focus: { id: string; n: number } | null;
+  /** Tiradas que llegan del servidor (públicas y privadas). */
+  dice: DiceEvent[];
 }
 
 const FOLLOW_KEY = 'forjamesa.seguirTurno';
@@ -56,8 +59,29 @@ type Drag =
   | { kind: 'fog'; cells: Set<string>; reveal: boolean }
   | { kind: 'paint' };
 
-export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus }: Props) {
+export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus, dice }: Props) {
   const { map } = state;
+  // Tiradas públicas recientes: se lanzan sobre la mesa (3D) o sobre el mapa (2D)
+  const diceSeen = useRef<Set<string> | null>(null);
+  const [throws, setThrows] = useState<DiceEvent[]>([]);
+  const [banner, setBanner] = useState<DiceEvent | null>(null);
+  useEffect(() => {
+    // Lo que ya había al entrar no se vuelve a tirar
+    if (!diceSeen.current) {
+      diceSeen.current = new Set(dice.map((d) => d.id));
+      return;
+    }
+    const fresh = dice.filter((d) => !diceSeen.current!.has(d.id));
+    fresh.forEach((d) => diceSeen.current!.add(d.id));
+    const shown = fresh.filter((d) => d.public && d.dice.length);
+    if (shown.length) setThrows((cur) => [...cur, ...shown].slice(-6));
+  }, [dice]);
+  useEffect(() => {
+    if (!banner) return;
+    const t = window.setTimeout(() => setBanner(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [banner]);
+  const onDiceSettled = useCallback((ev: DiceEvent) => setBanner(ev), []);
   const isGm = state.me.isGm;
   const cell = map.cellPx;
   const W = map.cols * cell;
@@ -482,6 +506,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             onMove={(id, x, y) => dispatch({ type: 'token/move', id, x, y })}
             onPing={(x, y) => sendPing({ x, y, color: isGm ? '#e0a84f' : '#5fa8ff' })}
             onFog={(cells, reveal) => dispatch({ type: 'fog/paint', cells, reveal })}
+            dice={throws}
+            onDiceSettled={onDiceSettled}
           />
         </Suspense>
       ) : (
@@ -667,6 +693,22 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         </div>
       )}
 
+      {!mode3d && throws.length > 0 && (
+        <Suspense fallback={null}>
+          <DiceOverlay events={throws} onSettled={onDiceSettled} />
+        </Suspense>
+      )}
+      {banner && (
+        <div key={banner.id} className={`dice-banner ${banner.crit ?? ''}`} role="status">
+          <span className="db-who">
+            {banner.by}
+            {banner.label ? ` · ${banner.label}` : ''}
+          </span>
+          <span className="db-total">{banner.total}</span>
+          {banner.crit === 'hit' && <span className="db-crit">¡Crítico!</span>}
+          {banner.crit === 'miss' && <span className="db-crit">Pifia</span>}
+        </div>
+      )}
     </div>
   );
 }

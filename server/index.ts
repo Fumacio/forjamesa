@@ -126,7 +126,7 @@ function emitDice(campaignId: string, m: ChatMessage) {
       if (dice.length < 12) dice.push({ sides: n, value: v, dropped: k < 0 });
     }
   }
-  const full: DiceEvent = { id: m.id, by: m.author, isGm: m.isGm, public: !m.whisper, dice, total: r.total, label: m.label ?? '', crit: r.crit ?? null };
+  const full: DiceEvent = { id: m.id, by: m.author, isGm: m.isGm, public: !m.whisper, dice, total: r.total, label: m.label ?? '', crit: r.crit ?? null, skin: m.skin ?? 'marfil' };
   for (const [, s] of io.of('/').sockets) {
     const d = s.data as SocketData;
     if (d.campaignId !== campaignId) continue;
@@ -134,7 +134,7 @@ function emitDice(campaignId: string, m: ChatMessage) {
     // Las privadas solo se ven (sin dados en el mapa) por quien tira y el DM; el resto solo oye el ruido
     if (!m.whisper) s.emit('dice', full);
     else if (mine || d.actor.isGm) s.emit('dice', { ...full, public: false });
-    else s.emit('dice', { id: m.id, by: m.author, isGm: m.isGm, public: false, dice: [], total: null, label: '', crit: null } satisfies DiceEvent);
+    else s.emit('dice', { id: m.id, by: m.author, isGm: m.isGm, public: false, dice: [], total: null, label: '', crit: null, skin: 'marfil' } satisfies DiceEvent);
   }
 }
 

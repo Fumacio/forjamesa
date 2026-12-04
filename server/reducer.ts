@@ -4,6 +4,7 @@ import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
 import { SRD_MONSTERS } from '../shared/srd.ts';
 import { PROP_BY_ID } from '../shared/props.ts';
+import { skinById } from '../shared/diceSkins.ts';
 import { SCENE_BY_ID, TERRAINS, terrainUrl } from '../shared/terrains.ts';
 
 export interface Actor {
@@ -158,10 +159,10 @@ function applyDamage(c: Campaign, t: Token, amount: number) {
   syncCharacterFromToken(c, t);
 }
 
-function doRoll(c: Campaign, actor: Actor, expression: string, rng: Rng, label?: string, whisper?: boolean) {
+function doRoll(c: Campaign, actor: Actor, expression: string, rng: Rng, label?: string, whisper?: boolean, skin?: string) {
   try {
     const r = rollDice(expression, rng);
-    pushChat(c, { author: actor.name, isGm: actor.isGm, text: '', roll: r, label: label?.slice(0, 80), whisper: !!whisper });
+    pushChat(c, { author: actor.name, isGm: actor.isGm, text: '', roll: r, label: label?.slice(0, 80), whisper: !!whisper, skin: skinById(skin).id });
     return r;
   } catch (e) {
     if (e instanceof DiceError) throw new ActionError(e.message);
@@ -545,7 +546,7 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
         if (op === 'w') pushChat(c, { author: actor.name, isGm: actor.isGm, text: cmd[2], whisper: true });
         else {
           const [expr, ...rest] = cmd[2].split('#');
-          doRoll(c, actor, expr, rng, rest.join('#').trim() || undefined, op === 'gr' || action.whisper);
+          doRoll(c, actor, expr, rng, rest.join('#').trim() || undefined, op === 'gr' || action.whisper, action.skin);
         }
       } else {
         pushChat(c, { author: actor.name, isGm: actor.isGm, text, whisper: !!action.whisper });
@@ -553,7 +554,7 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       break;
     }
     case 'chat/roll': {
-      doRoll(c, actor, action.expression, rng, action.label, action.whisper);
+      doRoll(c, actor, action.expression, rng, action.label, action.whisper, action.skin);
       break;
     }
     case 'chat/clear': {

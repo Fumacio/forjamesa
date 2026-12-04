@@ -33,3 +33,37 @@ export function usePrivateRoll(): boolean {
     () => privateRoll,
   );
 }
+
+// ---------- Skin de los dados ----------
+
+const SKIN_KEY = 'forjamesa.skinDados';
+let diceSkin = (() => {
+  try {
+    return localStorage.getItem(SKIN_KEY) ?? 'marfil';
+  } catch {
+    return 'marfil';
+  }
+})();
+const skinSubs = new Set<() => void>();
+
+export const getDiceSkin = () => diceSkin;
+
+export function setDiceSkin(id: string) {
+  diceSkin = id;
+  try {
+    localStorage.setItem(SKIN_KEY, id);
+  } catch {
+    /* sin almacenamiento */
+  }
+  skinSubs.forEach((f) => f());
+}
+
+export function useDiceSkin(): string {
+  return useSyncExternalStore(
+    (cb) => {
+      skinSubs.add(cb);
+      return () => skinSubs.delete(cb);
+    },
+    () => diceSkin,
+  );
+}

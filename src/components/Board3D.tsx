@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CampaignView, Character, Ping, Token } from '../../shared/types.ts';
+import type { CampaignView, Character, DiceEvent, Ping, Token } from '../../shared/types.ts';
+import { DiceTable, prefersReducedMotion } from '../three/dice.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 import { propModel } from '../three/gltfProps.ts';
 import { brushArea } from '../lib/terrainPaint.ts';
@@ -32,6 +33,9 @@ export interface Board3DProps {
   onMove: (id: string, x: number, y: number) => void;
   onPing: (x: number, y: number) => void;
   onFog: (cells: string[], reveal: boolean) => void;
+  /** Tiradas públicas recientes: sus dados ruedan sobre la mesa. */
+  dice: DiceEvent[];
+  onDiceSettled: (ev: DiceEvent) => void;
 }
 
 // ---------- Medallones (texturas de las fichas) ----------
@@ -194,6 +198,7 @@ export default function Board3D(props: Board3DProps) {
   const labelRef = useRef<HTMLDivElement>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
+  const diceRef = useRef<DiceTable | null>(null);
 
   // Objetos de three.js que viven mientras el componente esté montado
   const world = useRef<{
@@ -434,6 +439,9 @@ export default function Board3D(props: Board3DProps) {
     window.addEventListener('keydown', onKey);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // Dados de las tiradas públicas, sobre la mesa
+    diceRef.current = new DiceTable(scene, (ev) => propsRef.current.onDiceSettled(ev));
+
     // ---------- Bucle de render ----------
     let raf = 0;
     const clock = new THREE.Clock();
@@ -453,7 +461,9 @@ export default function Board3D(props: Board3DProps) {
         if (k >= 1) w.panAnim = null;
       }
       controls.update();
-      updateFigures(clock.getDelta());
+      const dt = clock.getDelta();
+      updateFigures(dt);
+      diceRef.current?.update(dt, now);
 
       // Las fichas se deslizan hacia su casilla
       for (const obj of w.tokens.values()) obj.group.position.lerp(obj.target, 0.25);
@@ -552,12 +562,35 @@ export default function Board3D(props: Board3DProps) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
       controls.dispose();
+      diceRef.current?.dispose();
+      diceRef.current = null;
       disposeObject(scene);
       renderer.dispose();
       host.removeChild(renderer.domElement);
       world.current = null;
     };
   }, []);
+
+  // Lanza los dados de cada tirada pública nueva donde está mirando la cámara
+  useEffect(() => {
+    const w = world.current;
+    const table = diceRef.current;
+    if (!w || !table) return;
+    table.sync(props.dice, () => {
+      const target = w.controls.target.clone().setY(0);
+      const toCam = w.camera.position.clone().sub(target);
+      const dist = toCam.length();
+      const size = THREE.MathUtils.clamp(dist * 0.05, 0.4, 1.8);
+      return {
+        center: target,
+        size,
+        spread: size * 2.6,
+        fromAzimuth: Math.atan2(toCam.z, toCam.x) + (Math.random() - 0.5) * 1.2, // desde el lado del jugador
+        viewDir: toCam.clone().negate().normalize(),
+        reduced: prefersReducedMotion(),
+      };
+    });
+  }, [props.dice]);
 
   // ---------- Tablero: suelo, grilla, mesa y marco ----------
   const { map } = props.state;

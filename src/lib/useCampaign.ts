@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Action, CampaignView, DiceEvent, Ping } from '../../shared/types.ts';
+import { getDiceSkin } from './rollPrefs.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
 
@@ -69,6 +70,8 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
           showToast('Sin conexión con el servidor');
           return resolve(false);
         }
+        // Las tiradas viajan con la skin de dados de quien tira, para que todos la vean igual
+        if ((action.type === 'chat/roll' || action.type === 'chat/send') && !action.skin) action = { ...action, skin: getDiceSkin() };
         s.timeout(8000).emit('action', action, (err: Error | null, res?: { ok: boolean; error?: string }) => {
           if (err) {
             showToast('El servidor no respondió');

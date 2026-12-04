@@ -150,6 +150,7 @@ export interface ChatMessage {
   label?: string; // p. ej. "Ataque: Espada larga"
   roll?: RollResult;
   whisper?: boolean; // solo DM
+  skin?: string; // skin de los dados de la tirada
   system?: boolean;
 }
 
@@ -218,8 +219,8 @@ export type Action =
   | { type: 'note/delete'; id: string }
   | { type: 'journal/update'; text?: string; shared?: boolean }
   | { type: 'map/clear' }
-  | { type: 'chat/send'; text: string; whisper?: boolean }
-  | { type: 'chat/roll'; expression: string; label?: string; whisper?: boolean }
+  | { type: 'chat/send'; text: string; whisper?: boolean; skin?: string }
+  | { type: 'chat/roll'; expression: string; label?: string; whisper?: boolean; skin?: string }
   | { type: 'chat/clear' };
 
 export interface Ping {
@@ -239,4 +240,5 @@ export interface DiceEvent {
   total: number | null;
   label: string;
   crit: 'hit' | 'miss' | null;
+  skin: string;
 }

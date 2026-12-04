@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
 import { useCampaign } from '../lib/useCampaign.ts';
@@ -31,7 +31,6 @@ const readDock = (): DockPrefs => {
   }
 };
 const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
-const DiceOverlay = lazy(() => import('../components/DiceOverlay.tsx'));
 
 export default function CampaignPage() {
   const { id = '' } = useParams();
@@ -50,6 +49,20 @@ export default function CampaignPage() {
     const k = getKnown(id);
     return { gmKey: k?.gmKey, name: k?.gmKey ? k.playerName || 'Dungeon Master' : k?.playerName ?? '' };
   });
+
+  // Si se pega el enlace #gm=CLAVE con la página ya abierta, solo cambia el hash: se aplica igual
+  useEffect(() => {
+    const onHash = () => {
+      const m = /gm=([w-]+)/.exec(location.hash);
+      if (!m) return;
+      remember({ id, gmKey: m[1] });
+      history.replaceState(null, '', location.pathname + location.search);
+      const k = getKnown(id);
+      setIdentity({ gmKey: m[1], name: k?.playerName || 'Dungeon Master' });
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [id]);
 
   const conn = useCampaign(id, identity.name, identity.gmKey);
   const { state, dispatch } = conn;
@@ -76,13 +89,11 @@ export default function CampaignPage() {
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const alert = useTurnAlert(state);
   const heard = useRef(new Set<string>());
-  const [diceReady, setDiceReady] = useState(false);
   useEffect(() => {
     for (const d of conn.dice) {
       if (heard.current.has(d.id)) continue;
       heard.current.add(d.id);
       if (alert.sound) playDice(Math.max(1, d.dice.length || 2));
-      if (d.public && d.dice.length) setDiceReady(true);
     }
   }, [conn.dice]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusToken = (tokenId: string) => {
@@ -286,13 +297,9 @@ export default function CampaignPage() {
                   selected={selected}
                   onSelect={setSelected}
                   focus={focus}
+                  dice={conn.dice}
                 />
                 <QuickBar state={state} dispatch={dispatch} selected={selected} />
-                {diceReady && (
-                  <Suspense fallback={null}>
-                    <DiceOverlay events={conn.dice} />
-                  </Suspense>
-                )}
               </div>
               <div className="dock dock-right">{right}</div>
             </div>

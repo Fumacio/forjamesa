@@ -285,8 +285,9 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .map-toolbar select { width: 38px; padding: 2px; font-size: 12px; background: var(--walnut-3); color: #f1e4c6; border-color: #5a4633; }
 .map-toolbar .sep { height: 1px; background: #4a3828; margin: 3px 2px; }
 /* Barra superior del tablero (horizontal; se ajusta en varias filas si no cabe) */
-.map-topbar { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 8; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: none; }
-.map-topbar > * { pointer-events: auto; }
+.map-topbar { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 8; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; pointer-events: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 2px 2px 22px; }
+.map-topbar::-webkit-scrollbar { display: none; }
+.map-topbar > * { pointer-events: auto; flex-shrink: 0; flex-wrap: nowrap; }
 .tb-group { display: flex; align-items: center; gap: 2px; padding: 3px; background: rgba(28, 20, 15, 0.94); border: 1px solid #000; border-radius: 9px; box-shadow: 0 0 0 1px rgba(227, 180, 90, 0.18), 0 6px 18px rgba(0, 0, 0, 0.45); }
 .tb-group .tool { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; border: 0; background: transparent; color: #cdbb95; cursor: pointer; }
 .tb-group .tool:hover { color: #f1e4c6; background: var(--walnut-3); }
@@ -428,19 +429,28 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .roll-privacy button:nth-child(2) { border-radius: 0 5px 5px 0; border-left: 0; margin-right: 8px; }
 .roll-privacy button.on { background: var(--ink); color: #f1e4c6; border-color: var(--ink); }
 .roll-privacy .muted { font-size: 13px; }
+.dice-skins { display: flex; align-items: center; gap: 5px; padding: 8px 12px 0; flex-wrap: wrap; }
+.dice-skins .muted { margin-right: 4px; font-size: 13px; }
+.skin-swatch { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 7px; cursor: pointer; font: 700 10px/1 var(--ui); background: linear-gradient(145deg, color-mix(in srgb, var(--face) 70%, #fff) 0%, var(--face) 45%, var(--edge) 100%); color: var(--ink); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), filter 120ms ease; }
+.skin-swatch.on { transform: scale(1.14); box-shadow: inset 0 0 0 2px var(--gilt-2, #e3b45a); }
+.skin-swatch:active { transform: scale(0.94); }
+.skin-swatch:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #fff; }
+@media (hover: hover) and (pointer: fine) { .skin-swatch:hover { filter: brightness(1.12); } }
+@media (prefers-reduced-motion: reduce) { .skin-swatch { transition: none; } }
 
 /* Dados 3D sobre el mapa */
 .dice-overlay { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .dice-overlay canvas { display: block; width: 100%; height: 100%; }
-.dice-banner { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 22px 12px; background: rgba(28, 20, 15, 0.9); border: 1px solid var(--gilt); border-radius: 12px; color: #f1e4c6; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: banner-in 0.25s ease-out; }
+.dice-banner { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 22px 12px; background: rgba(28, 20, 15, 0.9); border: 1px solid var(--gilt); border-radius: 12px; color: #f1e4c6; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: banner-in 0.28s cubic-bezier(0.23, 1, 0.32, 1); z-index: 7; pointer-events: none; }
 .dice-banner .db-who { font: italic 16px var(--display); color: #d8c8a4; }
 .dice-banner .db-total { font: 54px/1 var(--display); color: var(--gilt-2); }
 .dice-banner.hit .db-total { color: #ffd36a; text-shadow: 0 0 18px rgba(255, 200, 80, 0.8); }
 .dice-banner.miss .db-total { color: #e0705f; }
 .dice-banner .db-crit { font: 18px var(--display-sc); color: #ffd36a; }
 .dice-banner.miss .db-crit { color: #e0705f; }
-@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -10px); } }
-@media (prefers-reduced-motion: reduce) { .dice-banner { animation: none; } }
+@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -10px) scale(0.96); } }
+@keyframes banner-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dice-banner { animation-name: banner-fade; } }
 
 /* Tablero 3D */
 .board3d { position: absolute; inset: 0; cursor: grab; }

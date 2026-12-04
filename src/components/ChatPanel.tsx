@@ -4,13 +4,15 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon } from './ui.tsx';
 import { canControl } from './TokenCard.tsx';
 import { ask } from '../lib/dialogs.tsx';
-import { setPrivateRoll, usePrivateRoll } from '../lib/rollPrefs.ts';
+import { setDiceSkin, setPrivateRoll, useDiceSkin, usePrivateRoll } from '../lib/rollPrefs.ts';
+import { DICE_SKINS } from '../../shared/diceSkins.ts';
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
 export default function ChatPanel({ state, dispatch, target }: { state: CampaignView; dispatch: Dispatch; target: Token | null }) {
   const [text, setText] = useState('');
   const whisper = usePrivateRoll();
+  const skin = useDiceSkin();
   const [pool, setPool] = useState<Record<number, number>>({});
   const [mod, setMod] = useState(0);
   const [adv, setAdv] = useState<'' | 'kh1' | 'kl1'>('');
@@ -96,6 +98,23 @@ export default function ChatPanel({ state, dispatch, target }: { state: Campaign
           {isGm ? 'Privada' : 'Solo al DM'}
         </button>
         <span className="muted small">{whisper ? (isGm ? 'Los jugadores solo oirán los dados.' : 'Solo la verá el DM.') : 'Los dados caerán sobre el mapa.'}</span>
+      </div>
+      <div className="dice-skins" role="radiogroup" aria-label="Skin de tus dados">
+        <span className="muted small">Tus dados</span>
+        {DICE_SKINS.map((k) => (
+          <button
+            key={k.id}
+            role="radio"
+            aria-checked={skin === k.id}
+            className={`skin-swatch ${skin === k.id ? 'on' : ''}`}
+            style={{ ['--face' as string]: k.face, ['--ink' as string]: k.ink, ['--edge' as string]: k.edge }}
+            onClick={() => setDiceSkin(k.id)}
+            title={k.name}
+            aria-label={k.name}
+          >
+            20
+          </button>
+        ))}
       </div>
       <div className="dice-tray">
         {DICE.map((d) => (
