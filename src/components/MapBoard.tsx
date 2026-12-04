@@ -56,7 +56,7 @@ type Drag =
   | { kind: 'pan'; startX: number; startY: number; view: View }
   | { kind: 'token'; id: string; cellX: number; cellY: number; offX: number; offY: number; moved: boolean }
   | { kind: 'ruler'; from: [number, number]; to: [number, number] }
-  | { kind: 'fog'; cells: Set<string>; reveal: boolean }
+  | { kind: 'fog'; cells: Set<string>; reveal: boolean; last: [number, number] }
   | { kind: 'paint' };
 
 export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus, dice }: Props) {
@@ -282,6 +282,12 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       fitted.current = true;
     }
   }, [fit]);
+  // Al volver de 3D a 2D, el mapa se encuadra entero
+  const was3d = useRef(mode3d);
+  useLayoutEffect(() => {
+    if (was3d.current && !mode3d) fit();
+    was3d.current = mode3d;
+  }, [mode3d, fit]);
 
   const revealed = useMemo(() => new Set(map.revealed), [map.revealed]);
   const pendingFog = drag?.kind === 'fog' ? drag : null;
@@ -360,7 +366,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       return;
     }
     if ((tool === 'reveal' || tool === 'hide') && isGm) {
-      setDrag({ kind: 'fog', cells: new Set(brushCells(cx, cy)), reveal: tool === 'reveal' });
+      setDrag({ kind: 'fog', cells: new Set(brushCells(cx, cy)), reveal: tool === 'reveal', last: [cx, cy] });
       return;
     }
     if ((tool === 'paint' || tool === 'erase') && isGm) {
@@ -402,8 +408,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     } else if (drag.kind === 'paint') {
       strokeTo(cx, cy);
     } else if (drag.kind === 'fog') {
-      const cells = brushCells(cx, cy);
-      if (cells.some((c) => !drag.cells.has(c))) setDrag({ ...drag, cells: new Set([...drag.cells, ...cells]) });
+      // Se recorren las casillas intermedias para no dejar huecos al mover rápido el ratón
+      if (cx === drag.last[0] && cy === drag.last[1]) return;
+      const cells = new Set(drag.cells);
+      for (const [x, y] of lineCells(drag.last[0], drag.last[1], cx, cy)) for (const k of brushCells(x, y)) cells.add(k);
+      setDrag({ ...drag, cells, last: [cx, cy] });
     }
   };
 
@@ -701,8 +710,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       {banner && (
         <div key={banner.id} className={`dice-banner ${banner.crit ?? ''}`} role="status">
           <span className="db-who">
-            {banner.by}
-            {banner.label ? ` · ${banner.label}` : ''}
+            {banner.label.includes(':') ? banner.label : banner.label ? `${banner.by} · ${banner.label}` : banner.by}
           </span>
           <span className="db-total">{banner.total}</span>
           {banner.crit === 'hit' && <span className="db-crit">¡Crítico!</span>}

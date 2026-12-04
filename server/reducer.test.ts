@@ -171,3 +171,32 @@ test('diario único y vaciar el mapa', () => {
   assert.equal(c.tokens.length, 0);
   assert.deepEqual(c.map.tiles, {});
 });
+
+test('los monstruos caídos no tienen turno', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'character/upsert', character: pc() }, ana, rng);
+  applyAction(c, { type: 'token/addCharacter', characterId: c.characters[0].id }, ana, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin', count: 2 }, gm, rng);
+  applyAction(c, { type: 'combat/start' }, gm, rng);
+  const [lyra, g1, g2] = initiativeOrder(c);
+  assert.equal(c.combat.turnTokenId, lyra.id);
+  applyAction(c, { type: 'token/damage', id: g1.id, amount: 99 }, gm, rng);
+  applyAction(c, { type: 'combat/next' }, ana, rng);
+  assert.equal(c.combat.turnTokenId, g2.id, 'salta al goblin caído');
+  // Un personaje a 0 PG sí conserva su turno
+  applyAction(c, { type: 'token/damage', id: lyra.id, amount: 99 }, gm, rng);
+  applyAction(c, { type: 'combat/next' }, gm, rng);
+  assert.equal(c.combat.turnTokenId, lyra.id);
+  assert.equal(c.combat.round, 2);
+});
+
+test('el DM puede escribir en privado a un jugador', () => {
+  const c = newCampaign('Prueba', '');
+  applyAction(c, { type: 'chat/send', text: '/w Ana: hay una trampa' }, gm, rng);
+  applyAction(c, { type: 'chat/send', text: '/w nota solo para mí' }, gm, rng);
+  const anaView = viewFor(c, ana, []);
+  assert.deepEqual(anaView.chat.map((m) => m.text), ['hay una trampa']);
+  assert.equal(c.chat[0].to, 'Ana');
+  const bob = viewFor(c, { name: 'Bob', isGm: false }, []);
+  assert.equal(bob.chat.length, 0);
+});

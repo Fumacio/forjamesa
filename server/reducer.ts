@@ -543,7 +543,11 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
       const cmd = /^\/(r|roll|gr|w)\s+(.+)$/i.exec(text);
       if (cmd) {
         const op = cmd[1].toLowerCase();
-        if (op === 'w') pushChat(c, { author: actor.name, isGm: actor.isGm, text: cmd[2], whisper: true });
+        if (op === 'w') {
+          // El DM puede escribir a un jugador concreto con /w Nombre: mensaje
+          const dm = actor.isGm ? /^([^:]{1,32}):\s*([\s\S]+)$/.exec(cmd[2]) : null;
+          pushChat(c, { author: actor.name, isGm: actor.isGm, text: dm ? dm[2] : cmd[2], whisper: true, to: dm ? dm[1].trim() : undefined });
+        }
         else {
           const [expr, ...rest] = cmd[2].split('#');
           doRoll(c, actor, expr, rng, rest.join('#').trim() || undefined, op === 'gr' || action.whisper, action.skin);
@@ -586,15 +590,23 @@ function advanceTurn(c: Campaign, dir: 1 | -1) {
     return;
   }
   let idx = order.findIndex((t) => t.id === c.combat.turnTokenId);
-  if (idx < 0) idx = 0;
-  else idx += dir;
-  if (idx >= order.length) {
-    idx = 0;
-    c.combat.round += 1;
-    log(c, `— Ronda ${c.combat.round} —`);
-  } else if (idx < 0) {
-    idx = order.length - 1;
-    c.combat.round = Math.max(1, c.combat.round - 1);
+  const fresh = idx < 0;
+  if (fresh) idx = 0;
+  // Los monstruos y PNJ caídos no tienen turno (los personajes sí: tiran salvaciones de muerte)
+  const defeated = (t: Token) => t.kind !== 'pc' && t.maxHp > 0 && t.hp <= 0;
+  for (let n = 0; n < order.length; n++) {
+    if (!(fresh && n === 0)) {
+      idx += dir;
+      if (idx >= order.length) {
+        idx = 0;
+        c.combat.round += 1;
+        log(c, `— Ronda ${c.combat.round} —`);
+      } else if (idx < 0) {
+        idx = order.length - 1;
+        c.combat.round = Math.max(1, c.combat.round - 1);
+      }
+    }
+    if (!defeated(order[idx])) break;
   }
   const t = order[idx];
   c.combat.turnTokenId = t.id;
@@ -666,7 +678,7 @@ export function viewFor(c: Campaign, actor: Actor, online: Actor[]): CampaignVie
     },
     notes: [],
     journal: c.journal?.shared ? c.journal : { text: '', shared: false, updatedAt: c.journal?.updatedAt ?? 0 },
-    chat: c.chat.filter((m) => !m.whisper || m.author.toLowerCase() === me),
+    chat: c.chat.filter((m) => !m.whisper || m.author.toLowerCase() === me || m.to?.toLowerCase() === me),
     monsters: [],
   };
 }

@@ -31,7 +31,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
   const monster = token.kind === 'monster' && isGm ? [...SRD_MONSTERS, ...state.monsters].find((m) => m.id === token.refId) : undefined;
 
   // Entrada rápida: "7" o "-7" = daño, "+7" = curación
-  const parsed = /^s*([+-]?)s*(d+)s*$/.exec(amount);
+  const parsed = /^\s*([+-]?)\s*(\d+)\s*$/.exec(amount);
   const applyAmount = (sign?: 1 | -1) => {
     if (!parsed) return;
     const n = Number(parsed[2]);

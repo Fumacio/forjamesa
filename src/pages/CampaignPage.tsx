@@ -53,7 +53,7 @@ export default function CampaignPage() {
   // Si se pega el enlace #gm=CLAVE con la página ya abierta, solo cambia el hash: se aplica igual
   useEffect(() => {
     const onHash = () => {
-      const m = /gm=([w-]+)/.exec(location.hash);
+      const m = /gm=([\w-]+)/.exec(location.hash);
       if (!m) return;
       remember({ id, gmKey: m[1] });
       history.replaceState(null, '', location.pathname + location.search);
@@ -173,7 +173,11 @@ export default function CampaignPage() {
         </Link>
         <div className="campaign-title">
           <strong>{state.name}</strong>
-          {state.combat.active && <span className="live">En combate · ronda {state.combat.round}</span>}
+          {state.combat.active && (
+            <span className="live" title={`En combate · ronda ${state.combat.round}`}>
+              ⚔ Ronda {state.combat.round}
+            </span>
+          )}
         </div>
         <nav className="tabs">
           {tabs.map((t) => (
@@ -185,7 +189,7 @@ export default function CampaignPage() {
               onClick={() => openPanel(t.id)}
             >
               <Icon name={t.icon} size={17} />
-              {t.label}
+              <span className="tab-label">{t.label}</span>
             </button>
           ))}
         </nav>

@@ -183,6 +183,15 @@ io.on('connection', (socket: Socket) => {
   socket.on('disconnect', () => broadcast(campaignId));
 });
 
+// En desarrollo, al recargarse, el proceso anterior puede tardar un instante en soltar el puerto
+let retries = 0;
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE' && !PROD && retries++ < 20) {
+    setTimeout(() => server.listen(PORT), 250);
+    return;
+  }
+  throw err;
+});
 server.listen(PORT, () => {
   console.log(`ForjaMesa escuchando en http://localhost:${PORT}${PROD ? '' : ' (API; la web corre en http://localhost:5173)'}`);
 });

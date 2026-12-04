@@ -178,7 +178,7 @@ function Message({ m, me, target, onApply }: { m: ChatMessage; me: string; targe
     <div className={`msg ${m.author === me ? 'mine' : ''} ${m.whisper ? 'whisper' : ''}`}>
       <div className="msg-head">
         <strong className={m.isGm ? 'gm-name' : ''}>{m.author}</strong>
-        {m.whisper && <span className="muted small"> (privado)</span>}
+        {m.whisper && <span className="muted small"> {m.to ? (m.to.toLowerCase() === me.toLowerCase() ? '(privado para ti)' : `(privado para ${m.to})`) : '(privado)'}</span>}
         <span className="muted small">{time}</span>
       </div>
       {m.roll ? (

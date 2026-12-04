@@ -149,7 +149,8 @@ export interface ChatMessage {
   text: string;
   label?: string; // p. ej. "Ataque: Espada larga"
   roll?: RollResult;
-  whisper?: boolean; // solo DM
+  whisper?: boolean; // privado: lo ven quien lo escribe y el DM
+  to?: string; // privado del DM para un jugador concreto
   skin?: string; // skin de los dados de la tirada
   system?: boolean;
 }

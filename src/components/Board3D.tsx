@@ -7,7 +7,7 @@ import type { CampaignView, Character, DiceEvent, Ping, Token } from '../../shar
 import { DiceTable, prefersReducedMotion } from '../three/dice.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 import { propModel } from '../three/gltfProps.ts';
-import { brushArea } from '../lib/terrainPaint.ts';
+import { brushArea, lineCells } from '../lib/terrainPaint.ts';
 import { characterFigure, customMonsterFigure, figureModel, monsterFigure, NPC_FIGURE, updateFigures } from '../three/gltfCharacters.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
 
@@ -221,7 +221,7 @@ export default function Board3D(props: Board3DProps) {
     drag:
       | { kind: 'token'; id: string; offX: number; offY: number; cellX: number; cellY: number; startX: number; startY: number; moved: boolean }
       | { kind: 'ruler'; from: [number, number]; to: [number, number] }
-      | { kind: 'fog'; cells: Set<string>; reveal: boolean }
+      | { kind: 'fog'; cells: Set<string>; reveal: boolean; last: [number, number] }
       | { kind: 'paint'; last: [number, number] }
       | null;
     ruler: { from: [number, number]; to: [number, number] } | null;
@@ -347,7 +347,7 @@ export default function Board3D(props: Board3DProps) {
       }
       if ((p.tool === 'reveal' || p.tool === 'hide') && p.state.me.isGm && cell) {
         controls.enabled = false;
-        w.drag = { kind: 'fog', cells: new Set(brushCells(cell[0], cell[1])), reveal: p.tool === 'reveal' };
+        w.drag = { kind: 'fog', cells: new Set(brushCells(cell[0], cell[1])), reveal: p.tool === 'reveal', last: [cell[0], cell[1]] };
         return;
       }
       if ((p.tool === 'paint' || p.tool === 'erase') && p.state.me.isGm && cell) {
@@ -409,8 +409,11 @@ export default function Board3D(props: Board3DProps) {
           p.onPaintMove(cell[0], cell[1]);
         }
       } else if (w.drag.kind === 'fog') {
-        for (const c of brushCells(cell[0], cell[1])) w.drag.cells.add(c);
-        rebuildFog(w.drag);
+        if (cell[0] !== w.drag.last[0] || cell[1] !== w.drag.last[1]) {
+          for (const [x, y] of lineCells(w.drag.last[0], w.drag.last[1], cell[0], cell[1])) for (const c of brushCells(x, y)) w.drag.cells.add(c);
+          w.drag.last = [cell[0], cell[1]];
+          rebuildFog(w.drag);
+        }
       }
     };
 

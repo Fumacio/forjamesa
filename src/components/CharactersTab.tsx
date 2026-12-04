@@ -255,7 +255,7 @@ function CharacterSheet({
             <button
               className="btn tiny"
               onClick={() =>
-                set({ attacks: [...c.attacks, { id: uid(), name: 'Espada larga', toHit: mod('str') + prof, damage: `1d8${formatMod(mod('str'))}`, damageType: 'cortante' }] })
+                set({ attacks: [...c.attacks, { id: uid(), name: 'Espada larga', toHit: mod('str') + prof, damage: `1d8${mod('str') ? formatMod(mod('str')) : ''}`, damageType: 'cortante' }] })
               }
             >
               Añadir ataque
