@@ -59,6 +59,13 @@ app.get('/api/campaigns', (req, res) => {
   res.json(ids.map(summary).filter(Boolean));
 });
 
+// Personajes de una campaña del DM, para traerlos a otra
+app.get('/api/campaigns/:id/characters', (req, res) => {
+  if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
+  const c = store.get(req.params.id)!;
+  res.json({ name: c.name, characters: c.characters });
+});
+
 app.post('/api/join', (req, res) => {
   const c = store.byJoinCode(String(req.body?.code ?? ''));
   if (!c) return res.status(404).json({ error: 'No existe ninguna campaña con ese código' });

@@ -1062,3 +1062,9 @@ details.sheet-section > summary h4 { display: inline; }
 .topbar .ambience .muted { color: var(--ink-soft); }
 .topbar .amb-list li.on .amb-toggle { color: #f3ead2; }
 .panel-botin .loot { padding: 10px 14px; }
+.char-group { margin: 10px 12px 4px; font: 600 12px var(--ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+.other-camps { margin-top: 6px; border-top: 1px solid var(--rule); }
+.other-camps details { margin: 0 6px; }
+.other-camps summary { cursor: pointer; padding: 6px 6px; font: 14px var(--ui); color: var(--ink); }
+.other-char { cursor: default; display: flex; align-items: center; gap: 8px; }
+.other-char .oc-text { flex: 1; min-width: 0; }

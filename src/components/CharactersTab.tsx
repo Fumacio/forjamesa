@@ -19,6 +19,7 @@ import SpellBook from './SpellBook.tsx';
 import { Resources } from './TurnTrack.tsx';
 import { startTokenDrag } from '../lib/tokenDrag.ts';
 import ImportWizard from './ImportWizard.tsx';
+import OtherCampaigns from './OtherCampaigns.tsx';
 import { Inventory, LevelUp } from './Inventory.tsx';
 import { charDarkvision } from '../../shared/vision.ts';
 
@@ -75,6 +76,7 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
         {state.characters.some((c) => canPlace(c) && !state.tokens.some((t) => t.kind === 'pc' && t.refId === c.id)) && (
           <p className="muted small drag-tip">Arrastra un personaje al mapa para ponerlo en la mesa.</p>
         )}
+        {state.characters.length > 0 && <h4 className="char-group">{state.name}</h4>}
         {state.characters.map((c) => (
           <button
             key={c.id}
@@ -96,6 +98,7 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
             </span>
           </button>
         ))}
+        {isGm && <OtherCampaigns state={state} dispatch={dispatch} campaignId={campaignId} />}
       </aside>
       <section className="detail-pane">
         {selected ? (
