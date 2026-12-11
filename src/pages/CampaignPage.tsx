@@ -10,10 +10,14 @@ import CharactersTab from '../components/CharactersTab.tsx';
 import BestiaryTab from '../components/BestiaryTab.tsx';
 import JournalPanel from '../components/JournalPanel.tsx';
 import QuickBar from '../components/QuickBar.tsx';
+import Mascota from '../components/Mascota.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
 import { playDice } from '../lib/sfx.ts';
+import BackupModal from '../components/BackupModal.tsx';
+import { LootPanel } from '../components/Inventory.tsx';
+import AmbiencePanel, { useAmbience } from '../components/AmbiencePanel.tsx';
 
-type Panel = 'personajes' | 'bestiario' | 'diario';
+type Panel = 'personajes' | 'bestiario' | 'diario' | 'botin';
 type Side = 'left' | 'right';
 interface DockPrefs {
   panelSide: Side; // Personajes / Bestiario / Diario
@@ -85,6 +89,9 @@ export default function CampaignPage() {
   };
   const [showInvite, setShowInvite] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showBackup, setShowBackup] = useState(false);
+  const [showSound, setShowSound] = useState(false);
+  const amb = useAmbience(state);
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const alert = useTurnAlert(state);
@@ -126,8 +133,9 @@ export default function CampaignPage() {
         { id: 'personajes', label: 'Personajes', icon: 'personajes' },
         ...(isGm ? [{ id: 'bestiario', label: 'Bestiario', icon: 'bestiario' }] : []),
         { id: 'diario', label: 'Diario', icon: 'diario' },
+        ...(isGm || state?.loot?.shown ? [{ id: 'botin', label: 'Botín', icon: 'prop-tesoro' }] : []),
       ] as { id: Panel; label: string; icon: string }[],
-    [isGm],
+    [isGm, state?.loot?.shown],
   );
 
   if (!identity.name && !identity.gmKey) {
@@ -194,6 +202,11 @@ export default function CampaignPage() {
           ))}
         </nav>
         <div className="topbar-right">
+          {isGm && identity.gmKey && (
+            <button className="btn small ghost" onClick={() => setShowBackup(true)} title="Descargar o cargar copias de la campaña">
+              Copias
+            </button>
+          )}
           <button className="btn small" onClick={() => setShowInvite(true)}>
             Invitar <b className="code">{state.joinCode}</b>
           </button>
@@ -212,6 +225,12 @@ export default function CampaignPage() {
           >
             {alert.sound ? '🔔' : '🔕'}
           </button>
+          <span className="amb-anchor">
+            <button className={`btn ghost small icon-btn ${amb.playing && !amb.prefs.muted ? 'playing' : ''}`} onClick={() => setShowSound((v) => !v)} aria-expanded={showSound} title="Música y sonido de ambiente" aria-label="Música y sonido de ambiente">
+              {amb.playing && !amb.prefs.muted ? '♫' : '♪'}
+            </button>
+            {showSound && <AmbiencePanel state={state} dispatch={dispatch} campaignId={id} gmKey={identity.gmKey} prefs={amb.prefs} update={amb.update} onClose={() => setShowSound(false)} />}
+          </span>
           <button className="btn ghost small icon-btn" onClick={() => setShowHelp(true)} title="Atajos de teclado (?)" aria-label="Atajos de teclado">
             ?
           </button>
@@ -255,6 +274,7 @@ export default function CampaignPage() {
                 {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
                 {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
                 {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
+                {panel === 'botin' && <LootPanel state={state} dispatch={dispatch} />}
               </div>
             </aside>
           );
@@ -302,8 +322,11 @@ export default function CampaignPage() {
                   onSelect={setSelected}
                   focus={focus}
                   dice={conn.dice}
+                  fx={conn.fx}
+                  pops={conn.pops}
                 />
-                <QuickBar state={state} dispatch={dispatch} selected={selected} />
+                <QuickBar state={state} dispatch={dispatch} selected={selected} onFocus={focusToken} />
+                <Mascota />
               </div>
               <div className="dock dock-right">{right}</div>
             </div>
@@ -323,12 +346,18 @@ export default function CampaignPage() {
                 ['P o Alt + clic', 'Señalar un punto para todos'],
                 ['C', 'Centrar la cámara en la ficha seleccionada o en la del turno'],
                 ['Intro', 'Escribir en el chat'],
-                ['Esc', 'Quitar selección y regla'],
+                ['Esc', 'Quitar selección y regla, o cancelar lo que estás apuntando'],
+                ['Clic derecho en una ficha', 'Menú: daño, estados, luz, ocultar, duplicar, quitar'],
+                ['Ctrl + clic / Ctrl + arrastrar', 'Elegir varias fichas a la vez y moverlas juntas'],
+                ['Clic en una puerta', 'Abrirla o cerrarla (los jugadores, con su ficha al lado)'],
                 ...(isGm
                   ? [
                       ['N / B', 'Turno siguiente / anterior'],
                       ['F / H', 'Revelar / cubrir niebla'],
-                      ['Supr', 'Quitar la ficha seleccionada'],
+                      ['Supr', 'Quitar la ficha seleccionada (o las elegidas)'],
+                      ['Ctrl + Z / Ctrl + Y', 'Deshacer / rehacer'],
+                      ['W / D', 'Dibujar paredes / poner puertas'],
+                      ['Mayús + arrastrar', 'Recolocar una ficha en combate sin gastar su movimiento'],
                     ]
                   : []),
                 ['Rueda del ratón', 'Acercar y alejar'],
@@ -344,11 +373,18 @@ export default function CampaignPage() {
               ))}
             </tbody>
           </table>
+          <p className="small">
+            Para atacar o lanzar un conjuro: elígelo en la barra de abajo y haz clic en el enemigo en el mapa. Las áreas se colocan con un clic y se confirman con «Lanzar».
+            En combate cada ficha tiene una acción, una acción adicional, una reacción y su velocidad en pies. Lo gastado vuelve al empezar su próximo turno.
+            {isGm && ' Puedes devolver algo con un clic en su marca, o desactivar «Limitar acciones y movimiento» en Iniciativa.'}
+          </p>
           <p className="muted small">
             Con una ficha seleccionada, las tiradas del chat muestran botones para aplicar el daño o la curación a esa ficha.
           </p>
         </Modal>
       )}
+
+      {showBackup && identity.gmKey && <BackupModal campaignId={id} name={state.name} gmKey={identity.gmKey} onClose={() => setShowBackup(false)} />}
 
       {showInvite && (
         <Modal title="Invitar a la mesa" onClose={() => setShowInvite(false)}>

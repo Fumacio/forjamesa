@@ -200,3 +200,63 @@ test('el DM puede escribir en privado a un jugador', () => {
   const bob = viewFor(c, { name: 'Bob', isGm: false }, []);
   assert.equal(bob.chat.length, 0);
 });
+
+test('lanzar un conjuro gasta el espacio, tira salvaciones y aplica el daño', () => {
+  const c = newCampaign('Conjuros', '');
+  const spells = [{ id: 'hacer-anicos' }, { id: 'proyectil-magico' }, { id: 'curar-heridas' }, { id: 'contorno-borroso' }, { id: 'calentar-metal' }];
+  applyAction(c, { type: 'character/upsert', character: pc({ level: 8, abilities: { ...defaultAbilities(), int: 20 }, spells, slots: [2, 3] }) }, gm, rng);
+  const ch = c.characters[0];
+  applyAction(c, { type: 'token/addCharacter', characterId: ch.id }, gm, rng);
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-ogro', count: 2 }, gm, rng);
+  const [me, a, b] = c.tokens;
+  Object.assign(a, { hp: 59, maxHp: 59 });
+  Object.assign(b, { hp: 59, maxHp: 59 });
+
+  // d20 = 10 (+3 de Con) falla contra CD 16; 3d8 con el rng fijo = 30
+  applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'hacer-anicos', slot: 2, targets: [a.id, b.id] }, gm, rng);
+  assert.equal(a.hp, 29);
+  assert.equal(b.hp, 29);
+  assert.equal(ch.slotsUsed![1], 1);
+  assert.ok(c.chat.some((m) => m.fx?.name === 'Hacer añicos' && m.fx.to.length === 2));
+
+  // 3 dardos entre 2 objetivos: 2 y 1
+  applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'proyectil-magico', slot: 1, targets: [a.id, b.id] }, gm, () => 1);
+  assert.equal(a.hp, 25);
+  assert.equal(b.hp, 27);
+
+  // Un jugador gasta su espacio y se aplica a sí mismo; con el daño manual no toca a los monstruos
+  applyAction(c, { type: 'combat/free', manual: true }, gm, rng);
+  me.hp = 5;
+  applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'curar-heridas', targets: [me.id] }, ana, () => 3);
+  assert.equal(me.hp, 13);
+  applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'contorno-borroso' }, ana, rng);
+  assert.ok(me.conditions.includes('Borroso') && me.conditions.includes('Concentración'));
+  applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'calentar-metal', targets: [a.id] }, ana, rng);
+  assert.equal(a.hp, 25);
+
+  // Sin espacios no se puede; la ficha no los devuelve al guardarse, el descanso sí
+  assert.throws(() => applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'hacer-anicos', targets: [a.id] }, gm, rng), ActionError);
+  applyAction(c, { type: 'character/upsert', character: { ...ch, slotsUsed: [] } }, gm, rng);
+  assert.equal(c.characters[0].slotsUsed![1], 3);
+  applyAction(c, { type: 'character/rest', characterId: ch.id }, ana, rng);
+  assert.deepEqual(c.characters[0].slotsUsed, []);
+  assert.throws(() => applyAction(c, { type: 'spell/cast', characterId: ch.id, spellId: 'curar-heridas' }, { name: 'Otro', isGm: false }, rng), ActionError);
+});
+
+test('arrastrar al mapa: cae donde se suelta y no sirve para saltarse el movimiento', () => {
+  const c = newCampaign('Arrastre', '');
+  applyAction(c, { type: 'character/upsert', character: pc() }, ana, rng);
+  const characterId = c.characters[0].id;
+  applyAction(c, { type: 'token/addCharacter', characterId, x: 3, y: 2 }, ana, rng);
+  const t = c.tokens[0];
+  assert.deepEqual([t.x, t.y], [3, 2]);
+  applyAction(c, { type: 'token/addCharacter', characterId, x: 5, y: 2 }, ana, rng);
+  assert.deepEqual([c.tokens.length, t.x], [1, 5]); // ya estaba: se recoloca
+  applyAction(c, { type: 'token/addMonster', monsterId: 'srd-ogro', x: 999, y: 4 }, gm, rng);
+  assert.deepEqual([c.tokens[1].x, c.tokens[1].y], [c.map.cols - 2, 4]);
+  applyAction(c, { type: 'combat/start' }, gm, rng);
+  assert.throws(() => applyAction(c, { type: 'token/addCharacter', characterId, x: 9, y: 9 }, ana, rng), /ya está en la mesa/);
+  applyAction(c, { type: 'token/addCharacter', characterId, x: 9, y: 9 }, gm, rng);
+  assert.deepEqual([t.x, t.y, t.turn!.moved], [9, 9, 0]);
+  assert.throws(() => applyAction(c, { type: 'token/addCharacter', characterId, x: 1, y: 1 }, { name: 'Beto', isGm: false }, rng), /No es tu personaje/);
+});

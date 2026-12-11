@@ -7,19 +7,24 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 - **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran solo con su nombre.
 - **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
 - **Vista 3D** (botón `3D` del tablero, con [three.js](https://threejs.org)): el mapa como losa sobre una mesa de madera, miniaturas con peana y medallón, sombras, niebla en bloques y cámara orbital (arrastrar para mover, clic derecho para girar, rueda para acercar, o los botones de giro). Funcionan mover fichas, regla, señales y pincel de niebla. Se descarga solo al activarla.
-- **Miniaturas 3D animadas** de los packs **KayKit Adventurers y Skeletons** (CC0): cada clase usa su figura y su equipo (caballero con espada y escudo, mago con báculo, pícaro con dagas, explorador con ballesta…), la raza ajusta las proporciones, y caen tumbadas al llegar a 0 PG. Los enemigos humanoides y no muertos usan las mismas figuras teñidas (goblin, orco, hobgoblin, esqueleto, zombi…); el mímico es un cofre. Lobos, osos, ratas, arañas, lechuzoso, dragón y cubo gelatinoso usan un modelo propio porque la librería no los incluye.
+- **Miniaturas 3D animadas**: cada una de las 33 razas tiene su propio cuerpo (en ropa interior mientras no hay clase) y cada clase le pone su ropa y su equipo, armados sobre los modelos y las animaciones de **KayKit Adventurers** (CC0). La ficha muestra la miniatura y permite usar el retrato en su lugar. Caen tumbadas al llegar a 0 PG. Los enemigos humanoides y no muertos usan las figuras de KayKit teñidas; lobos, osos, ratas, arañas, lechuzoso, dragón y cubo gelatinoso usan un modelo propio porque la librería no los incluye.
 - **Editor de mapas** (DM, como el de QuarkMat): panel lateral con *Terrenos* (16 texturas con buscador y categorías; en modo *Pintar zonas* se pinta otro suelo con un pincel por encima del terreno base, por ejemplo un camino de adoquín sobre tierra, con goma para borrar; o tu propia imagen, que ocupa todo el tablero y ajusta columnas y filas detectando su cuadrícula), *Escenas* preajustadas que colocan terreno y atrezo de una vez (taberna, cripta, sala del trono, campamento bandido, claro del bosque, cementerio, cueva del tesoro, camino de emboscada), *Atrezo* y *Ajustes* (agrandar o achicar el mapa manteniendo la proporción, ±1 fila o columna, ajustar a la imagen).
 - **Atrezo**: 57 objetos en tres categorías — taberna (mesas con comida, sillas, taburetes, bancos, barriles, toneles, camas, estanterías, velas, faroles…), mazmorra (cofres, baúles, oro, columnas, altar, ataúd, lápidas, muros, puertas, escaleras, antorchas, estandartes, escombros, cripta…) y exterior (árboles, rocas, troncos, tienda, carretilla, armero, diana, valla, calabaza…). En 3D usan los modelos detallados de los packs **KayKit** de Kay Lousberg (CC0); los pocos sin modelo usan uno procedural. Se ven como íconos en 2D y se pueden girar, cambiar de tamaño, ocultar o quitar.
 - **Niebla de guerra**: el DM revela o cubre casillas con pincel; los jugadores no ven lo que hay en zonas ocultas.
 - **Combate**: iniciativa automática (tirada del servidor), orden de turnos, rondas, daño/curación con PG temporales, estados (condiciones 5e), salvaciones de muerte, aviso de concentración, fichas ocultas y dificultad del encuentro según PX.
-- **Personajes**: hoja con características, salvaciones, CA, PG, ataques con tirada de impacto, daño y crítico. Cada jugador edita solo sus fichas.
+- **Turnos con límites**: cada ficha tiene acción, acción adicional, reacción y movimiento según su velocidad. El servidor rechaza lo que ya no se puede hacer: ataques de más, dos conjuros con espacio en el turno, objetivos fuera de alcance o pasos que no alcanzan. Al arrastrar se marca la zona a la que llega. El DM puede devolver lo gastado, recolocar fichas con Mayús o desactivar los límites.
+- **Personajes**: hoja con raza, clase, subclase, características, salvaciones, habilidades, CA, PG, velocidad, ataques, conjuros y rasgos. Los rasgos de clase, subclase, raza y nivel aparecen solos, y hay una biblioteca con buscador para agregar otros, dotes incluidas, o escribir propios. Recursos (ki, furia, inspiración, puntos de hechicería, canalizar divinidad…) con descanso corto y largo. Cada jugador edita solo sus fichas.
+- **Importar de Nivel20**: en la ficha se copia todo (Ctrl+A, Ctrl+C) y en el asistente se pega (Ctrl+V); sirve también con fichas privadas. Las pestañas Conjuros y Rasgos se pegan igual si hacen falta. También acepta el enlace de una ficha pública o la página guardada. Después muestra paso a paso datos, vida y combate, conjuros y rasgos para corregirlos antes de crear o actualizar el personaje.
 - **Bestiario**: 26 criaturas del SRD 5.1 y criaturas propias. Al añadirlas se tiran sus PG.
+- **Conjuros**: la barra del mapa los muestra por nivel, separados en preparados y sin preparar, con los espacios que quedan. Al lanzar uno se eligen los objetivos y el servidor gasta la acción y el espacio, tira ataque, salvaciones y daño, aplica el resultado (si lanza el DM) y se ve el efecto en el mapa. El libro de conjuros permite prepararlos, filtrarlos y buscarlos.
 - **Chat y dados**: `/r 2d20kh1+5 # sigilo`, `/gr` (tirada secreta del DM), `/w` (mensaje privado al DM; el DM usa `/w Nombre: texto` para escribirle solo a un jugador), bandeja de dados con ventaja/desventaja. Las tiradas se hacen en el servidor con un generador criptográfico. Pueden ser públicas o privadas: todos oyen los dados, y en las públicas caen dados 3D numerados sobre el mapa (o sobre la mesa en 3D) mostrando arriba el resultado real. Cada jugador elige la skin de sus dados (marfil, obsidiana, rubí, zafiro, esmeralda, amatista, hueso u oro) y los demás la ven igual.
 - **Diario**: un único documento por campaña; se abre al costado con el botón Diario, se escribe directamente y se guarda solo. El DM decide si los jugadores pueden leerlo. (Las notas sueltas de versiones anteriores se fusionan en él.)
 - **Paneles laterales**: Personajes, Bestiario y Diario se abren al costado del tablero, que siempre queda visible.
 - **Vaciar el mapa** (Editor de mapas → Ajustes): quita fichas, atrezo y terreno pintado, conservando hojas de personaje y bestiario.
 - **Comodidad en partida** (ideas tomadas de Foundry VTT, Roll20, Owlbear Rodeo y Fantasy Grounds):
-  - Barra de acciones rápidas sobre el tablero con iniciativa, ataques, daño, crítico, pruebas y salvaciones, y un interruptor de ventaja/desventaja.
+  - Los personajes y las criaturas se arrastran desde su lista al mapa, en 2D y en 3D, y caen en la casilla donde se sueltan.
+  - Barra de acciones sobre el tablero con lo que le queda del turno, sus recursos y pestañas de acciones, conjuros, rasgos y pruebas, más un interruptor de ventaja/desventaja.
+  - Charlotte, la mascota de la mesa, baila abajo a la izquierda. Se puede ocultar.
   - La cámara sigue el turno; un clic en la iniciativa centra la ficha. Atajo `C` para centrar.
   - Aviso de "¡Es tu turno!" con sonido opcional y título de pestaña parpadeante.
   - Con una ficha seleccionada, cada tirada de daño del chat ofrece *Daño*, *½*, *×2* y *Curar* para aplicarla.
@@ -28,6 +33,14 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
   - Distancia recorrida (pies y metros) mientras arrastras una ficha.
   - Atajos: `N`/`B` turno siguiente/anterior (DM), `Intro` para escribir en el chat, `?` para la ayuda.
   - *Ver como jugador*: el DM abre la mesa tal como la ve cada jugador (`/c/<id>?jugador=Nombre`).
+- Barra de combate: eliges un ataque, conjuro o rasgo y haces clic en el enemigo en el mapa. Muestra quién está al alcance y por qué no se llega a los demás. Las áreas de conjuro se ven sobre el mapa antes de lanzarlas.
+- Deshacer y rehacer del DM (`Ctrl+Z` / `Ctrl+Y`), menú con clic derecho en cada ficha y selección múltiple (`Ctrl+clic` o `Ctrl+arrastrar`) para mover o dañar varias a la vez.
+- Paredes (`W`), puertas (`D`) y visión: los jugadores solo ven lo que ven sus personajes, y lo ya explorado queda en penumbra. Las puertas pueden cerrarse con llave o ser secretas.
+- Varios mapas por campaña: el DM prepara uno mientras el grupo juega en otro y lo lleva cuando quiere.
+- Encuentros guardados en el bestiario, para ponerlos en la mesa con un clic.
+- Inventario con peso y monedas en cada ficha, botín del grupo para repartir y asistente para subir de nivel.
+- Sonido de ambiente (lluvia, hoguera, taberna, tambores…) y música que sube el DM; cada uno elige su volumen.
+- Copias de seguridad: descargar la campaña, cargarla en otra mesa o volver a una copia automática.
 - Los jugadores ven el estado de salud aproximado de los enemigos (ileso, herido, malherido…), no sus PG ni su CA.
 
 ## Uso
@@ -46,7 +59,7 @@ npm run build
 PORT=8080 npm start
 ```
 
-Otros comandos: `npm test` (pruebas de dados y reglas de combate) y `npm run typecheck`.
+Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e importación) y `npm run typecheck`.
 
 ### Variables de entorno
 

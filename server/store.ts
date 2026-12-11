@@ -16,7 +16,10 @@ export class Store {
   private timers = new Map<string, NodeJS.Timeout>();
   readonly dir: string;
 
-  constructor(dataDir: string) {
+  constructor(
+    dataDir: string,
+    private onSave?: (c: Campaign) => void,
+  ) {
     this.dir = path.join(dataDir, 'campaigns');
     fs.mkdirSync(this.dir, { recursive: true });
     for (const f of fs.readdirSync(this.dir)) {
@@ -77,6 +80,7 @@ export class Store {
     const tmp = `${file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(s));
     fs.renameSync(tmp, file);
+    this.onSave?.(s.campaign);
   }
 
   flushAll() {

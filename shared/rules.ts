@@ -21,6 +21,23 @@ export const ABILITY_NAME: Record<Ability, string> = {
 export const abilityMod = (score: number) => Math.floor((score - 10) / 2);
 export const proficiencyBonus = (level: number) => 2 + Math.floor((Math.max(1, level) - 1) / 4);
 
+export const SKILLS: { id: string; name: string; ability: Ability }[] = [
+  { id: 'acrobacias', name: 'Acrobacias', ability: 'dex' }, { id: 'arcanos', name: 'Arcanos', ability: 'int' },
+  { id: 'atletismo', name: 'Atletismo', ability: 'str' }, { id: 'enganar', name: 'Engañar', ability: 'cha' },
+  { id: 'historia', name: 'Historia', ability: 'int' }, { id: 'interpretacion', name: 'Interpretación', ability: 'cha' },
+  { id: 'intimidar', name: 'Intimidar', ability: 'cha' }, { id: 'investigacion', name: 'Investigación', ability: 'int' },
+  { id: 'juego_de_manos', name: 'Juego de manos', ability: 'dex' }, { id: 'medicina', name: 'Medicina', ability: 'wis' },
+  { id: 'naturaleza', name: 'Naturaleza', ability: 'int' }, { id: 'percepcion', name: 'Percepción', ability: 'wis' },
+  { id: 'perspicacia', name: 'Perspicacia', ability: 'wis' }, { id: 'persuasion', name: 'Persuasión', ability: 'cha' },
+  { id: 'religion', name: 'Religión', ability: 'int' }, { id: 'sigilo', name: 'Sigilo', ability: 'dex' },
+  { id: 'supervivencia', name: 'Supervivencia', ability: 'wis' }, { id: 'trato_con_animales', name: 'Trato con animales', ability: 'wis' },
+];
+
+export const skillBonus = (c: { abilities: Abilities; level: number; skills?: Record<string, number> }, id: string) => {
+  const s = SKILLS.find((x) => x.id === id);
+  return s ? abilityMod(c.abilities[s.ability]) + Math.floor((c.skills?.[id] ?? 0) * proficiencyBonus(c.level)) : 0;
+};
+
 export const defaultAbilities = (): Abilities => ({ str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 });
 
 export interface ConditionInfo {
@@ -47,7 +64,15 @@ export const CONDITIONS: ConditionInfo[] = [
   { name: 'Concentración', icon: '🎯', desc: 'Mantiene un conjuro; salvación de CON al recibir daño (CD 10 o la mitad del daño).' },
   { name: 'Agotamiento', icon: '🥵', desc: 'Penalizadores acumulativos por nivel de agotamiento.' },
   { name: 'Bendecido', icon: '✨', desc: '+1d4 a ataques y salvaciones.' },
+  { name: 'Borroso', icon: '🌫️', desc: 'Los ataques contra él tienen desventaja.' },
+  { name: 'Iluminado', icon: '🔆', desc: 'Los ataques contra él tienen ventaja; no puede ser invisible.' },
+  { name: 'Imagen múltiple', icon: '👥', desc: 'Sus duplicados pueden recibir los golpes en su lugar.' },
+  { name: 'Santuario', icon: '🕊️', desc: 'Quien lo ataque debe superar antes una salvación de SAB.' },
   { name: 'Esquivando', icon: '🌀', desc: 'Ataques contra él con desventaja; ventaja en salvaciones de DES.' },
+  { name: 'Furia', icon: '🔥', desc: 'Ventaja en pruebas y salvaciones de FUE, daño extra cuerpo a cuerpo y resistencia a daño contundente, cortante y perforante.' },
+  { name: 'Escondido', icon: '🥷', desc: 'Su próximo ataque tiene ventaja; deja de estarlo al atacar.' },
+  { name: 'Ayudado', icon: '🫱', desc: 'Ventaja en su próximo ataque o prueba.' },
+  { name: 'Inspirado', icon: '🎵', desc: 'Puede sumar el dado de inspiración a una tirada.' },
   { name: 'Marcado', icon: '🎯', desc: 'Marca del cazador / maldición: daño extra del lanzador.' },
 ];
 

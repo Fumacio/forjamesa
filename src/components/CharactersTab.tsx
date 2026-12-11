@@ -1,16 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Ability, CampaignView, Character } from '../../shared/types.ts';
 import { ABILITIES } from '../../shared/types.ts';
 import { ABILITY_LABEL, ABILITY_NAME, abilityMod, defaultAbilities, proficiencyBonus, TOKEN_COLORS } from '../../shared/rules.ts';
 import { critDamage, formatMod } from '../../shared/dice.ts';
+import { CLASS_BY_ID, CLASSES, classLevels, defaultSlots, raceInfo, RACES } from '../../shared/classes.ts';
+import { resourcesOf, SUBCLASSES } from '../../shared/features.ts';
+import { skillBonus, SKILLS } from '../../shared/rules.ts';
+import { attacksPerAction } from '../../shared/turns.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { uploadImage } from '../lib/useCampaign.ts';
 import { uid } from '../lib/session.ts';
+import { createPortal } from 'react-dom';
 import { Avatar, classIcon, Icon, NumberField } from './ui.tsx';
 import { ask, notify } from '../lib/dialogs.tsx';
 import { isPrivateRoll } from '../lib/rollPrefs.ts';
+import { FeatureEditor, SkillEditor, SlotEditor } from './SheetSections.tsx';
+import SpellBook from './SpellBook.tsx';
+import { Resources } from './TurnTrack.tsx';
+import { startTokenDrag } from '../lib/tokenDrag.ts';
+import ImportWizard from './ImportWizard.tsx';
+import { Inventory, LevelUp } from './Inventory.tsx';
+import { charDarkvision } from '../../shared/vision.ts';
 
-const CLASSES = ['Bárbaro', 'Bardo', 'Brujo', 'Clérigo', 'Druida', 'Explorador', 'Guerrero', 'Hechicero', 'Mago', 'Monje', 'Paladín', 'Pícaro'];
+const MiniPreview = lazy(() => import('./MiniPreview.tsx'));
 
 function blank(player: string, n: number): Character {
   return {
@@ -21,7 +33,8 @@ function blank(player: string, n: number): Character {
 }
 
 export default function CharactersTab({ state, dispatch, campaignId }: { state: CampaignView; dispatch: Dispatch; campaignId: string }) {
-  const [selectedId, setSelectedId] = useState<string | null>(state.characters[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => (state.characters.find((c) => c.player && c.player.toLowerCase() === state.me.name.toLowerCase()) ?? state.characters[0])?.id ?? null);
+  const [importing, setImporting] = useState(false);
   const isGm = state.me.isGm;
   const selected = state.characters.find((c) => c.id === selectedId) ?? null;
 
@@ -31,7 +44,10 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
     if (!(await dispatch({ type: 'character/upsert', character: blank(isGm ? '' : state.me.name, state.characters.length) })))
       pendingSelect.current = null;
   };
+  const canPlace = (c: Character) => isGm || c.player.toLowerCase() === state.me.name.toLowerCase();
   const pendingSelect = useRef<Set<string> | null>(null);
+  const latest = useRef(state.characters);
+  latest.current = state.characters;
   useEffect(() => {
     if (pendingSelect.current) {
       const nuevo = state.characters.find((c) => !pendingSelect.current!.has(c.id));
@@ -48,13 +64,25 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
         <div className="panel-head">
           <h3>Personajes</h3>
           <span className="spacer" />
+          <button className="btn small" onClick={() => setImporting(true)}>
+            Importar de Nivel20
+          </button>
           <button className="btn small primary" onClick={create}>
             Nuevo personaje
           </button>
         </div>
         {state.characters.length === 0 && <p className="muted small empty">Todavía no hay personajes. ¡Crea el primero!</p>}
+        {state.characters.some((c) => canPlace(c) && !state.tokens.some((t) => t.kind === 'pc' && t.refId === c.id)) && (
+          <p className="muted small drag-tip">Arrastra un personaje al mapa para ponerlo en la mesa.</p>
+        )}
         {state.characters.map((c) => (
-          <button key={c.id} className={`list-item ${c.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(c.id)}>
+          <button
+            key={c.id}
+            className={`list-item ${c.id === selectedId ? 'active' : ''} ${canPlace(c) ? 'grab' : ''}`}
+            title={canPlace(c) ? 'Arrástralo al mapa para ponerlo en la mesa' : undefined}
+            onClick={() => setSelectedId(c.id)}
+            onPointerDown={canPlace(c) ? (e) => startTokenDrag(e, { kind: 'character', id: c.id, name: c.name, size: 1 }) : undefined}
+          >
             <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} icon={classIcon(c.className)} size={40} />
             <div>
               <strong>{c.name}</strong>
@@ -76,6 +104,23 @@ export default function CharactersTab({ state, dispatch, campaignId }: { state: 
           <div className="empty-detail muted">Selecciona o crea un personaje.</div>
         )}
       </section>
+      {importing &&
+        createPortal(
+          <ImportWizard
+            {...{ state, dispatch, campaignId }}
+            onClose={(updated, created) => {
+              setImporting(false);
+              if (updated) setSelectedId(updated);
+              // El id del nuevo lo pone el servidor: se selecciona cuando llegue
+              if (created) {
+                const fresh = latest.current.find((x) => !created.has(x.id));
+                if (fresh) setSelectedId(fresh.id);
+                else pendingSelect.current = created;
+              }
+            }}
+          />,
+          document.body,
+        )}
     </div>
   );
 }
@@ -97,6 +142,7 @@ function CharacterSheet({
   const editable = isGm || character.player.toLowerCase() === state.me.name.toLowerCase();
   const [c, setC] = useState(character);
   const [saved, setSaved] = useState(true);
+  const [leveling, setLeveling] = useState(false);
   const timer = useRef<number>();
   const dirty = useRef(false);
 
@@ -124,6 +170,16 @@ function CharacterSheet({
   const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${c.name}: ${label}`, whisper: isPrivateRoll() });
   const onTable = state.tokens.some((t) => t.kind === 'pc' && t.refId === c.id);
 
+  /** Al elegir una clase de la lista se ponen sus salvaciones y sus espacios de conjuro. */
+  const pickClass = (className: string) => {
+    const cls = CLASSES.find((x) => x.name === className);
+    const slots = cls?.caster ? defaultSlots({ ...c, className }) : undefined;
+    set({ className, ...(cls && className !== c.className ? { saveProficiencies: cls.saves, ...(slots ? { slots, spellAbility: cls.spellAbility } : {}) } : {}) });
+  };
+  const dice = classLevels(c).map((x) => `${x.level}d${CLASS_BY_ID.get(x.name)!.hitDie}`);
+  const caster = !!c.spells?.length || (c.slots ?? []).some(Boolean) || classLevels(c).some((x) => CLASS_BY_ID.get(x.name)?.caster);
+  const diceLeft = c.level - (character.resUsed?.dados ?? 0);
+
   const onPortrait = async (f?: File) => {
     if (!f) return;
     try {
@@ -143,12 +199,36 @@ function CharacterSheet({
         <div className="sheet-title">
           <input className="name-input" value={c.name} onChange={(e) => set({ name: e.target.value })} readOnly={!editable} />
           <div className="row gap wrap">
-            <input value={c.race} onChange={(e) => set({ race: e.target.value })} placeholder="Raza / especie" readOnly={!editable} />
-            <input list="classes" value={c.className} onChange={(e) => set({ className: e.target.value })} placeholder="Clase" readOnly={!editable} />
+            <input
+              list="races"
+              value={c.race}
+              onChange={(e) => {
+                const r = RACES.find((x) => x.name === e.target.value);
+                set({ race: e.target.value, ...(r ? { speed: r.speed } : {}) });
+              }}
+              placeholder="Raza"
+              aria-label="Raza"
+              title={raceInfo(c.race) ? `${raceInfo(c.race)!.name}: ${raceInfo(c.race)!.bonus}` : undefined}
+              readOnly={!editable}
+            />
+            <datalist id="races">
+              {RACES.map((x) => (
+                <option key={x.id} value={x.name} />
+              ))}
+            </datalist>
+            <input list="classes" value={c.className} onChange={(e) => pickClass(e.target.value)} placeholder="Sin clase" aria-label="Clase" readOnly={!editable} />
             <datalist id="classes">
               {CLASSES.map((x) => (
-                <option key={x} value={x} />
+                <option key={x.id} value={x.name} />
               ))}
+            </datalist>
+            <input list="subclasses" value={c.subclass ?? ''} onChange={(e) => set({ subclass: e.target.value })} placeholder="Subclase" aria-label="Subclase" readOnly={!editable} />
+            <datalist id="subclasses">
+              {classLevels(c)
+                .flatMap((x) => SUBCLASSES[x.name] ?? [])
+                .map((x) => (
+                  <option key={x} value={x} />
+                ))}
             </datalist>
             <label className="inline">
               Nivel
@@ -172,6 +252,11 @@ function CharacterSheet({
           </div>
         </div>
         <div className="sheet-actions">
+          {editable && c.level < 20 && (
+            <button className="btn small primary" onClick={() => setLeveling(true)}>
+              Subir de nivel
+            </button>
+          )}
           {editable && (
             <button className="btn small" onClick={() => dispatch({ type: 'token/addCharacter', characterId: c.id })} disabled={onTable}>
               {onTable ? 'Ya está en la mesa' : 'Poner en la mesa'}
@@ -190,6 +275,48 @@ function CharacterSheet({
         </div>
       </div>
 
+      <div className="mini-box">
+        <Suspense fallback={<div className="mini-preview" />}>
+          <MiniPreview race={c.race} className={c.className} />
+        </Suspense>
+        <div>
+          <strong>
+            {raceInfo(c.race)?.name ?? 'Humano'} · {classLevels(c).map((x) => CLASS_BY_ID.get(x.name)!.name).join(' / ') || 'sin clase'}
+          </strong>
+          <p className="muted small">{classLevels(c).length ? 'Lleva la ropa de su clase. Arrástrala para girarla.' : 'En ropa interior hasta que elijas una clase.'}</p>
+          <label className="check">
+            <input type="checkbox" checked={c.mini !== false} disabled={!editable} onChange={(e) => set({ mini: e.target.checked })} /> Usarla en el mapa 3D{c.imageUrl ? ' en vez del retrato' : ''}
+          </label>
+        </div>
+      </div>
+
+      {(resourcesOf(character).length > 0 || editable) && (
+        <div className="sheet-section">
+          <div className="panel-head">
+            <h4>Recursos y descansos</h4>
+            <span className="spacer" />
+            {editable && (
+              <>
+                <button className="btn tiny" title={`Recupera los recursos de descanso corto y gasta 1 dado de golpe si está herido. Quedan ${diceLeft}`} onClick={() => dispatch({ type: 'character/rest', characterId: c.id, kind: 'corto', dice: character.hp < character.maxHp && diceLeft > 0 ? 1 : 0 })}>
+                  Descanso corto
+                </button>
+                <button
+                  className="btn tiny"
+                  onClick={async () => (await ask(`¿${c.name} termina un descanso largo? Recupera los PG, los espacios y los recursos.`, { confirm: 'Descansar' })) && dispatch({ type: 'character/rest', characterId: c.id, kind: 'largo' })}
+                >
+                  Descanso largo
+                </button>
+              </>
+            )}
+          </div>
+          <Resources character={character} dispatch={dispatch} editable={editable} />
+          <p className="muted small">
+            Dados de golpe: {diceLeft} de {c.level}
+            {dice.length ? ` (${dice.join(' + ')})` : ''}
+          </p>
+        </div>
+      )}
+
       <div className="stat-row">
         <Stat label="CA">
           <NumberField value={c.ac} onChange={(n) => set({ ac: n })} />
@@ -206,6 +333,9 @@ function CharacterSheet({
         </Stat>
         <Stat label="Velocidad (pies)">
           <NumberField value={c.speed} onChange={(n) => set({ speed: n })} />
+        </Stat>
+        <Stat label="Visión oscuridad">
+          <NumberField value={c.darkvision ?? charDarkvision(c)} min={0} max={300} onChange={(n) => set({ darkvision: Math.max(0, n) })} />
         </Stat>
         <Stat label="Iniciativa">
           <button className="stat-roll" onClick={() => roll(`1d20${formatMod(mod('dex'))}`, 'Iniciativa')}>
@@ -248,8 +378,18 @@ function CharacterSheet({
       </div>
 
       <div className="sheet-section">
+        <h4>Habilidades</h4>
+        <SkillEditor c={c} set={set} editable={editable} onRoll={(id) => roll(`1d20${formatMod(skillBonus(c, id))}`, SKILLS.find((x) => x.id === id)!.name)} />
+      </div>
+
+      <div className="sheet-section">
         <div className="panel-head">
           <h4>Ataques</h4>
+          <label className="inline small" title="Ataques con cada acción de Atacar. 0 = según su clase y nivel">
+            Por acción
+            <NumberField value={c.attacksPerAction ?? 0} min={0} max={8} onChange={(n) => set({ attacksPerAction: Math.max(0, Math.min(8, n)) || undefined })} />
+            {!c.attacksPerAction && <span className="muted">= {attacksPerAction(c, undefined)}</span>}
+          </label>
           <span className="spacer" />
           {editable && (
             <button
@@ -281,6 +421,9 @@ function CharacterSheet({
                   <td>
                     <input value={at.damageType} onChange={(e) => upd({ damageType: e.target.value })} readOnly={!editable} placeholder="tipo" />
                   </td>
+                  <td className="narrow">
+                    <NumberField value={at.range ?? 5} min={5} max={1200} onChange={(n) => upd({ range: n > 5 ? n : undefined })} title="Alcance en pies (5 = cuerpo a cuerpo)" />
+                  </td>
                   <td className="actions">
                     <button className="btn tiny" onClick={() => roll(`1d20${formatMod(at.toHit)}`, `${at.name} — ataque`)}>
                       <Icon name="d20" size={14} /> {formatMod(at.toHit)}
@@ -304,10 +447,31 @@ function CharacterSheet({
         </table>
       </div>
 
+      {(caster || editable) && (
+        <details className="sheet-section" open={caster}>
+          <summary>
+            <h4>Conjuros</h4>
+          </summary>
+          <SlotEditor c={c} set={set} editable={editable} />
+          <SpellBook character={c} editable={editable} onChange={(spells) => set({ spells, spellAbility: c.spellAbility ?? CLASS_BY_ID.get(classLevels(c)[0]?.name ?? '')?.spellAbility ?? 'int' })} />
+        </details>
+      )}
+
       <div className="sheet-section">
-        <h4>Notas, rasgos y equipo</h4>
-        <textarea rows={8} value={c.notes} onChange={(e) => set({ notes: e.target.value })} readOnly={!editable} placeholder="Rasgos de clase, conjuros, inventario, trasfondo…" />
+        <h4>Rasgos</h4>
+        <FeatureEditor c={c} set={set} editable={editable} />
       </div>
+
+      <div className="sheet-section">
+        <h4>Inventario</h4>
+        <Inventory c={c} state={state} set={set} editable={editable} dispatch={dispatch} />
+      </div>
+
+      <div className="sheet-section">
+        <h4>Notas</h4>
+        <textarea rows={6} value={c.notes} onChange={(e) => set({ notes: e.target.value })} readOnly={!editable} placeholder="Trasfondo, recordatorios…" />
+      </div>
+      {leveling && createPortal(<LevelUp c={c} onApply={set} onClose={() => setLeveling(false)} />, document.body)}
     </div>
   );
 }

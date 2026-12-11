@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { CampaignView, Monster } from '../../shared/types.ts';
 import { ABILITIES } from '../../shared/types.ts';
-import { ABILITY_LABEL, abilityMod, defaultAbilities } from '../../shared/rules.ts';
+import { ABILITY_LABEL, abilityMod, defaultAbilities, SIZE_CELLS } from '../../shared/rules.ts';
 import { crValue, SRD_MONSTERS } from '../../shared/srd.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, Modal, monsterIcon, NumberField } from './ui.tsx';
 import { ask } from '../lib/dialogs.tsx';
+import { startTokenDrag } from '../lib/tokenDrag.ts';
+import Encounters, { addTo, type Draft } from './Encounters.tsx';
 import { isPrivateRoll } from '../lib/rollPrefs.ts';
 
 const SIZES: Monster['size'][] = ['Diminuto', 'Pequeño', 'Mediano', 'Grande', 'Enorme', 'Gargantuesco'];
@@ -18,6 +20,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
   const [count, setCount] = useState(1);
   const [hidden, setHidden] = useState(false);
   const [editing, setEditing] = useState<Monster | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   const all = useMemo(() => [...state.monsters, ...SRD_MONSTERS], [state.monsters]);
   const filtered = all
@@ -49,6 +52,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
             Crear criatura
           </button>
         </div>
+        <Encounters {...{ state, dispatch, all, draft, setDraft }} />
         <div className="filters">
           <input placeholder="Buscar nombre o tipo…" value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={maxCr} onChange={(e) => setMaxCr(Number(e.target.value))} title="VD máximo">
@@ -60,9 +64,15 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
           </select>
         </div>
         {filtered.map((m) => (
-          <button key={m.id} className={`list-item ${m.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(m.id)}>
+          <button
+            key={m.id}
+            className={`list-item grab ${m.id === selectedId ? 'active' : ''}`}
+            title="Arrástralo al mapa para ponerlo en la mesa"
+            onClick={() => setSelectedId(m.id)}
+            onPointerDown={(e) => startTokenDrag(e, { kind: 'monster', id: m.id, name: m.name, size: SIZE_CELLS[m.size] ?? 1, hidden: m.id === selectedId && hidden })}
+          >
             <span className="cr-badge" title={`Valor de desafío ${m.cr}`}>
-              <Icon name={monsterIcon(m.id)} size={24} />
+              <Icon name={monsterIcon(m.id, m.name)} size={24} />
               <b>{m.cr}</b>
             </span>
             <div>
@@ -81,7 +91,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
         {sel ? (
           <div className="statblock">
             <div className="statblock-head">
-              <Icon name={monsterIcon(sel.id)} size={64} />
+              <Icon name={monsterIcon(sel.id, sel.name)} size={64} />
               <div>
                 <h2>{sel.name}</h2>
                 <p className="muted">
@@ -157,6 +167,9 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
               </label>
               <button className="btn primary" onClick={add}>
                 <Icon name="espadas" size={16} /> Añadir al combate
+              </button>
+              <button className="btn" onClick={() => setDraft(addTo(draft ?? { id: '', name: `Encuentro ${(state.encounters?.length ?? 0) + 1}`, items: [] }, sel.id, count, hidden))} title="Lo suma a un encuentro para guardarlo y usarlo después">
+                Añadir al encuentro
               </button>
             </div>
             <p className="muted small">Los PG de cada criatura se tiran al añadirla ({sel.hpFormula}).</p>

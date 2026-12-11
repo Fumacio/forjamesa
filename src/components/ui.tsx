@@ -1,5 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import type { Character, Token } from '../../shared/types.ts';
+import { monsterLook } from '../../shared/monsterLook.ts';
 
 // ---------- Íconos (game-icons.net, CC BY 3.0) usados como máscara de color ----------
 
@@ -24,6 +25,7 @@ const CLASS_ICONS = new Set(['barbaro', 'bardo', 'brujo', 'clerigo', 'druida', '
 
 export function classIcon(className: string): string {
   const k = strip(className);
+  if (k === 'artifice') return 'prop-yunque';
   return CLASS_ICONS.has(k) ? `clase-${k}` : 'pnj';
 }
 
@@ -33,15 +35,16 @@ const MONSTER_ICONS = new Set([
   'lechuzoso', 'minotauro', 'tumulario', 'trol', 'dragon-rojo-joven',
 ]);
 
-export function monsterIcon(id: string | null | undefined): string {
-  const k = (id ?? '').replace(/^srd-/, '');
+export function monsterIcon(id: string | null | undefined, name?: string): string {
+  const k = monsterLook(id, name);
+  if (k === 'drow') return 'capitan-bandido';
   return MONSTER_ICONS.has(k) ? k : 'monstruo';
 }
 
-export function tokenIcon(t: Pick<Token, 'kind' | 'refId' | 'prop'>, characters: Character[]): string {
+export function tokenIcon(t: Pick<Token, 'kind' | 'refId' | 'prop' | 'name'>, characters: Character[]): string {
   if (t.prop) return `prop-${t.prop}`;
   if (t.kind === 'pc') return classIcon(characters.find((c) => c.id === t.refId)?.className ?? '');
-  if (t.kind === 'monster') return monsterIcon(t.refId);
+  if (t.kind === 'monster') return monsterIcon(t.refId, t.name);
   if (t.kind === 'object') return 'objeto';
   return 'pnj';
 }

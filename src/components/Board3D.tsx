@@ -1,17 +1,24 @@
 // Tablero en 3D con three.js: el mapa es una superficie sobre una mesa de madera,
 // las fichas son miniaturas (peana + medallón) y la niebla son bloques oscuros.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CampaignView, Character, DiceEvent, Ping, Token } from '../../shared/types.ts';
+import type { CampaignView, Character, DiceEvent, Ping, SpellFx, Token } from '../../shared/types.ts';
+import { SpellEffects3D } from '../three/spellFx.ts';
 import { DiceTable, prefersReducedMotion } from '../three/dice.ts';
 import { buildCharacter, buildMonster, buildNpc, buildProp } from '../three/models.ts';
 import { propModel } from '../three/gltfProps.ts';
 import { brushArea, lineCells } from '../lib/terrainPaint.ts';
 import { characterFigure, customMonsterFigure, figureModel, monsterFigure, NPC_FIGURE, updateFigures } from '../three/gltfCharacters.ts';
+import { dragLimit, moveCost } from '../../shared/turns.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
+import { monsterLook } from '../../shared/monsterLook.ts';
+import { aimPick, aimPlace, getAim, useAim } from '../lib/aim.ts';
+import { areaCells } from '../../shared/areas.ts';
+import type { Dark, FogStroke } from '../lib/fogCells.ts';
+import type { LivePop } from '../lib/useCampaign.ts';
 
-export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase';
+export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door';
 
 export interface Board3DProps {
   state: CampaignView;
@@ -30,17 +37,33 @@ export interface Board3DProps {
   camCommand: { op: 'orbit' | 'tilt' | 'zoom'; v: number; n: number } | null;
   canControl: (t: Token) => boolean;
   onSelect: (id: string | null) => void;
-  onMove: (id: string, x: number, y: number) => void;
+  onMove: (id: string, x: number, y: number, force: boolean) => void;
   onPing: (x: number, y: number) => void;
   onFog: (cells: string[], reveal: boolean) => void;
   /** Tiradas públicas recientes: sus dados ruedan sobre la mesa. */
   dice: DiceEvent[];
   onDiceSettled: (ev: DiceEvent) => void;
+  fx: (SpellFx & { id: string })[];
+  /** Acceso directo para arrastrar fichas desde las listas. */
+  dropRef: MutableRefObject<DropApi | null>;
+  /** Qué tan oscura se ve cada casilla. */
+  dark: (key: string, stroke?: FogStroke | null) => Dark;
+  pops: LivePop[];
+  onDoor: (id: string) => void;
+  onWall: (from: [number, number], to: [number, number], door: boolean) => void;
+  onMenu: (kind: 'token' | 'wall', id: string, x: number, y: number) => void;
+}
+export interface DropApi {
+  cellAt: (clientX: number, clientY: number) => [number, number] | null;
+  /** Resalta las casillas donde caería, o nada. */
+  hint: (at: { x: number; y: number; size: number } | null) => void;
 }
 
 // ---------- Medallones (texturas de las fichas) ----------
 
 const imgCache = new Map<string, Promise<HTMLImageElement>>();
+/** Retratos que WebGL no puede usar (p. ej. enlaces a webs sin CORS): esas fichas llevan miniatura. */
+const brokenPortraits = new Set<string>();
 function loadImage(src: string) {
   let p = imgCache.get(src);
   if (!p) {
@@ -199,6 +222,9 @@ export default function Board3D(props: Board3DProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const diceRef = useRef<DiceTable | null>(null);
+  const fxRef = useRef<SpellEffects3D | null>(null);
+  const showAreaRef = useRef<() => void>(() => {});
+  const aim = useAim();
 
   // Objetos de three.js que viven mientras el componente esté montado
   const world = useRef<{
@@ -210,6 +236,11 @@ export default function Board3D(props: Board3DProps) {
     boardGroup: THREE.Group;
     tokenGroup: THREE.Group;
     fogMesh: THREE.InstancedMesh | null;
+    dimMesh: THREE.InstancedMesh | null;
+    wallGroup: THREE.Group;
+    areaMesh: THREE.Mesh;
+    hover: { x: number; y: number } | null;
+    rightDown: { x: number; y: number } | null;
     tokens: Map<string, TokenObj>;
     turnRing: THREE.Mesh;
     selRing: THREE.Mesh;
@@ -223,6 +254,7 @@ export default function Board3D(props: Board3DProps) {
       | { kind: 'ruler'; from: [number, number]; to: [number, number] }
       | { kind: 'fog'; cells: Set<string>; reveal: boolean; last: [number, number] }
       | { kind: 'paint'; last: [number, number] }
+      | { kind: 'wall'; from: [number, number]; to: [number, number]; door: boolean }
       | null;
     ruler: { from: [number, number]; to: [number, number] } | null;
     labels: { text: string; pos: THREE.Vector3; cls: string }[];
@@ -280,6 +312,13 @@ export default function Board3D(props: Board3DProps) {
     rulerLine.visible = false;
     rulerLine.renderOrder = 10;
     scene.add(turnRing, selRing, brushMesh, rulerLine);
+    const wallGroup = new THREE.Group();
+    scene.add(wallGroup);
+    // Área del conjuro que se está apuntando
+    const areaMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }));
+    areaMesh.renderOrder = 9;
+    areaMesh.visible = false;
+    scene.add(areaMesh);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -291,7 +330,7 @@ export default function Board3D(props: Board3DProps) {
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
     world.current = {
-      renderer, scene, camera, controls, ground, boardGroup, tokenGroup, fogMesh: null, tokens: new Map(),
+      renderer, scene, camera, controls, ground, boardGroup, tokenGroup, fogMesh: null, dimMesh: null, wallGroup, areaMesh, hover: null, rightDown: null, tokens: new Map(),
       turnRing, selRing, brushMesh, rulerLine, pingObjs: new Map(), sun, panAnim: null, drag: null, ruler: null, labels: [],
     };
 
@@ -308,10 +347,18 @@ export default function Board3D(props: Board3DProps) {
     resize();
 
     // ---------- Interacción ----------
+    const reachMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#7fe0c8', transparent: true, opacity: 0.24, depthWrite: false }));
+    reachMesh.rotation.x = -Math.PI / 2;
+    reachMesh.visible = false;
+    scene.add(reachMesh);
+    const dropMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffd879', transparent: true, opacity: 0.6, depthWrite: false }));
+    dropMesh.rotation.x = -Math.PI / 2;
+    dropMesh.visible = false;
+    scene.add(dropMesh);
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const setRay = (e: PointerEvent) => {
+    const setRay = (e: { clientX: number; clientY: number }) => {
       const r = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
@@ -322,18 +369,83 @@ export default function Board3D(props: Board3DProps) {
       if (!p) return null;
       return [Math.max(0, Math.min(cols - 1, Math.floor(p.x))), Math.max(0, Math.min(rows - 1, Math.floor(p.z)))];
     };
+    propsRef.current.dropRef.current = {
+      cellAt: (clientX, clientY) => {
+        setRay({ clientX, clientY });
+        return cellAt(groundPoint());
+      },
+      hint: (at) => {
+        dropMesh.visible = !!at;
+        if (!at) return;
+        dropMesh.scale.set(at.size, at.size, 1);
+        dropMesh.position.set(at.x + at.size / 2, 0.03, at.y + at.size / 2);
+      },
+    };
     const brushCells = (cx: number, cy: number) => {
       const { cols, rows } = propsRef.current.state.map;
       return brushArea(cx, cy, propsRef.current.brush, cols, rows);
     };
 
+    const tokenUnder = () => {
+      const hits = raycaster.intersectObjects(world.current!.tokenGroup.children, true).filter((h) => h.object.visible);
+      let hitObj: THREE.Object3D | null = hits[0]?.object ?? null;
+      while (hitObj && !hitObj.userData.tokenId) hitObj = hitObj.parent;
+      return hitObj?.userData.tokenId as string | undefined;
+    };
+    const showArea = () => {
+      const w = world.current!;
+      const aim = getAim();
+      const at = aim?.area ? (aim.at ?? w.hover) : null;
+      if (!aim?.area || !at) {
+        areaMesh.visible = false;
+        return;
+      }
+      const p = propsRef.current;
+      const from = aim.area.from === 'yo' && aim.from ? p.tokens.find((t) => t.id === aim.from) : undefined;
+      const v: number[] = [];
+      for (const [x, y] of areaCells(aim.area, from ?? null, at, p.state.map)) v.push(x, 0.05, y, x, 0.05, y + 1, x + 1, 0.05, y + 1, x, 0.05, y, x + 1, 0.05, y + 1, x + 1, 0.05, y);
+      areaMesh.geometry.dispose();
+      areaMesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      (areaMesh.material as THREE.MeshBasicMaterial).opacity = aim.at ? 0.5 : 0.3;
+      areaMesh.visible = true;
+    };
+    showAreaRef.current = showArea;
     const onDown = (e: PointerEvent) => {
       const w = world.current!;
       const p = propsRef.current;
+      if (e.button === 2) w.rightDown = { x: e.clientX, y: e.clientY };
       if (e.button !== 0) return; // derecho = girar, central = zoom (OrbitControls)
       setRay(e);
       const gp = groundPoint();
       const cell = cellAt(gp);
+      const aim = p.tool === 'select' && !e.altKey ? getAim() : null;
+      if (aim) {
+        if (aim.area) {
+          if (gp) aimPlace({ x: gp.x, y: gp.z });
+          return;
+        }
+        const id = tokenUnder();
+        if (id && aim.ok.has(id)) {
+          controls.enabled = false;
+          aimPick(id);
+          return;
+        }
+        if (!id) return;
+      }
+      if ((p.tool === 'wall' || p.tool === 'door') && p.state.me.isGm && gp) {
+        controls.enabled = false;
+        const c: [number, number] = [Math.max(0, Math.min(p.state.map.cols, Math.round(gp.x))), Math.max(0, Math.min(p.state.map.rows, Math.round(gp.z)))];
+        w.drag = { kind: 'wall', from: c, to: c, door: p.tool === 'door' };
+        return;
+      }
+      if (p.tool === 'select') {
+        const door = raycaster.intersectObjects(w.wallGroup.children, false).find((h) => h.object.userData.door)?.object.userData.wallId as string | undefined;
+        if (door && !tokenUnder()) {
+          controls.enabled = false;
+          p.onDoor(door);
+          return;
+        }
+      }
       if (p.tool === 'ping' || e.altKey) {
         if (gp) p.onPing(gp.x, gp.z);
         controls.enabled = false;
@@ -357,15 +469,23 @@ export default function Board3D(props: Board3DProps) {
         return;
       }
       // ¿Ficha bajo el cursor?
-      const hits = raycaster.intersectObjects(w.tokenGroup.children, true).filter((h) => h.object.visible);
-      let hitObj: THREE.Object3D | null = hits[0]?.object ?? null;
-      while (hitObj && !hitObj.userData.tokenId) hitObj = hitObj.parent;
-      const id = hitObj?.userData.tokenId as string | undefined;
+      const id = tokenUnder();
       if (id) {
         const t = p.tokens.find((x) => x.id === id);
         p.onSelect(id);
         if (t && p.canControl(t) && cell) {
           controls.enabled = false;
+          const lim = dragLimit(p.state, t);
+          reachMesh.visible = !!lim;
+          if (lim) {
+            const { cols, rows } = p.state.map;
+            const x0 = Math.max(0, t.x - lim.cells);
+            const y0 = Math.max(0, t.y - lim.cells);
+            const x1 = Math.min(cols, t.x + t.size + lim.cells);
+            const y1 = Math.min(rows, t.y + t.size + lim.cells);
+            reachMesh.scale.set(x1 - x0, y1 - y0, 1);
+            reachMesh.position.set((x0 + x1) / 2, 0.02, (y0 + y1) / 2);
+          }
           w.drag = { kind: 'token', id, offX: cell[0] - t.x, offY: cell[1] - t.y, cellX: t.x, cellY: t.y, startX: t.x, startY: t.y, moved: false };
           renderer.domElement.setPointerCapture(e.pointerId);
         }
@@ -378,7 +498,20 @@ export default function Board3D(props: Board3DProps) {
       const w = world.current!;
       const p = propsRef.current;
       setRay(e);
-      const cell = cellAt(groundPoint());
+      const gpm = groundPoint();
+      const cell = cellAt(gpm);
+      if (getAim()?.area && gpm) {
+        const h = { x: Math.round(gpm.x * 2) / 2, y: Math.round(gpm.z * 2) / 2 };
+        if (!w.hover || w.hover.x !== h.x || w.hover.y !== h.y) {
+          w.hover = h;
+          showArea();
+        }
+      }
+      if (w.drag?.kind === 'wall' && gpm) {
+        const { cols, rows } = p.state.map;
+        w.drag.to = [Math.max(0, Math.min(cols, Math.round(gpm.x))), Math.max(0, Math.min(rows, Math.round(gpm.z)))];
+        return;
+      }
       // Cursor del pincel de niebla
       if ((p.tool === 'reveal' || p.tool === 'hide' || p.tool === 'paint' || p.tool === 'erase') && p.state.me.isGm && cell) {
         const s = p.brush;
@@ -417,14 +550,33 @@ export default function Board3D(props: Board3DProps) {
       }
     };
 
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
       const w = world.current!;
       const p = propsRef.current;
       controls.enabled = true;
+      reachMesh.visible = false;
+      // Clic derecho sin arrastrar: menú de la ficha o la pared
+      const rd = w.rightDown;
+      w.rightDown = null;
+      if (e.button === 2 && rd && Math.hypot(e.clientX - rd.x, e.clientY - rd.y) < 6) {
+        setRay(e);
+        const id = tokenUnder();
+        if (id) p.onMenu('token', id, e.clientX, e.clientY);
+        else {
+          const wall = raycaster.intersectObjects(w.wallGroup.children, false)[0]?.object.userData.wallId as string | undefined;
+          if (wall) p.onMenu('wall', wall, e.clientX, e.clientY);
+        }
+      }
       const d = w.drag;
       w.drag = null;
       if (!d) return;
-      if (d.kind === 'token' && d.moved) p.onMove(d.id, d.cellX, d.cellY);
+      if (d.kind === 'wall' && (d.from[0] !== d.to[0] || d.from[1] !== d.to[1])) p.onWall(d.from, d.to, d.door);
+      if (d.kind === 'token' && d.moved) {
+        // Vuelve a su sitio hasta que la mesa acepte el movimiento (puede no alcanzarle)
+        const obj = w.tokens.get(d.id);
+        if (obj) obj.target.set(d.startX + obj.size / 2, 0, d.startY + obj.size / 2);
+        p.onMove(d.id, d.cellX, d.cellY, e.shiftKey);
+      }
       if (d.kind === 'ruler') w.ruler = { from: d.from, to: d.to };
       if (d.kind === 'fog') p.onFog([...d.cells], d.reveal);
       if (d.kind === 'paint') p.onPaintEnd();
@@ -443,6 +595,7 @@ export default function Board3D(props: Board3DProps) {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // Dados de las tiradas públicas, sobre la mesa
+    fxRef.current = new SpellEffects3D(scene);
     diceRef.current = new DiceTable(scene, (ev) => propsRef.current.onDiceSettled(ev));
 
     // ---------- Bucle de render ----------
@@ -467,6 +620,7 @@ export default function Board3D(props: Board3DProps) {
       const dt = clock.getDelta();
       updateFigures(dt);
       diceRef.current?.update(dt, now);
+      fxRef.current?.update(now);
 
       // Las fichas se deslizan hacia su casilla
       for (const obj of w.tokens.values()) obj.group.position.lerp(obj.target, 0.25);
@@ -503,6 +657,12 @@ export default function Board3D(props: Board3DProps) {
 
       // Regla
       const r = w.drag?.kind === 'ruler' ? w.drag : w.ruler;
+      if (w.drag?.kind === 'wall') {
+        const d = w.drag;
+        rulerLine.geometry.setFromPoints([new THREE.Vector3(d.from[0], 0.6, d.from[1]), new THREE.Vector3(d.to[0], 0.6, d.to[1])]);
+        rulerLine.computeLineDistances();
+        rulerLine.visible = true;
+      }
       const labels: { text: string; pos: THREE.Vector3; cls: string }[] = [];
       if (r) {
         const a = new THREE.Vector3(r.from[0] + 0.5, 0.08, r.from[1] + 0.5);
@@ -513,18 +673,29 @@ export default function Board3D(props: Board3DProps) {
         const sq = Math.max(Math.abs(r.to[0] - r.from[0]), Math.abs(r.to[1] - r.from[1]));
         const ft = sq * p.state.map.feetPerCell;
         labels.push({ text: `${ft} pies · ${(ft * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`, pos: b, cls: 'l3d-ruler' });
-      } else rulerLine.visible = false;
+      } else if (w.drag?.kind !== 'wall') rulerLine.visible = false;
 
       // Etiquetas: nombre de la ficha seleccionada / en turno, distancia al arrastrar
       if (w.drag?.kind === 'token' && w.drag.moved) {
         const obj = w.tokens.get(w.drag.id);
-        const ft = Math.max(Math.abs(w.drag.cellX - w.drag.startX), Math.abs(w.drag.cellY - w.drag.startY)) * p.state.map.feetPerCell;
-        if (obj) labels.push({ text: `${ft} pies · ${(ft * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`, pos: obj.group.position.clone().setY(obj.size * 1.75), cls: 'l3d-move' });
+        const dt = p.tokens.find((x) => x.id === (w.drag as { id: string }).id);
+        const ft = dt ? moveCost(p.state, dt, w.drag.cellX - w.drag.startX, w.drag.cellY - w.drag.startY) : 0;
+        const lim = dt && dragLimit(p.state, dt);
+        if (obj) labels.push({ text: lim ? `${ft} de ${lim.feet} pies${ft > lim.feet ? ' ✕' : ''}` : `${ft} pies · ${(ft * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`, pos: obj.group.position.clone().setY(obj.size * 1.75), cls: 'l3d-move' });
       }
       for (const id of new Set([p.selected, turnId])) {
+        if (w.drag?.kind === 'token' && w.drag.moved && w.drag.id === id) continue; // ya lleva la distancia
         const obj = id ? w.tokens.get(id) : undefined;
         const t = id ? p.tokens.find((x) => x.id === id) : undefined;
         if (obj && t) labels.push({ text: t.name, pos: obj.group.position.clone().setY(obj.size * 1.5 + 0.1), cls: 'l3d-name' });
+      }
+      // Daño, curación y fallos que suben sobre las fichas
+      const nowMs = Date.now();
+      for (const pp of p.pops) {
+        const obj = w.tokens.get(pp.id);
+        const age = (nowMs - pp.born) / 1800;
+        if (!obj || age < 0 || age > 1) continue;
+        labels.push({ text: pp.text, pos: obj.group.position.clone().setY(obj.size * 1.6 + 0.3 + age * 0.8), cls: `l3d-pop pop ${pp.kind}` });
       }
       renderLabels(labels);
 
@@ -565,6 +736,8 @@ export default function Board3D(props: Board3DProps) {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
       controls.dispose();
+      fxRef.current?.dispose();
+      fxRef.current = null;
       diceRef.current?.dispose();
       diceRef.current = null;
       disposeObject(scene);
@@ -652,14 +825,21 @@ export default function Board3D(props: Board3DProps) {
     w.boardGroup.add(slab);
 
     if (map.showGrid) {
-      const pts: THREE.Vector3[] = [];
-      for (let x = 0; x <= cols; x++) pts.push(new THREE.Vector3(x, 0.004, 0), new THREE.Vector3(x, 0.004, rows));
-      for (let y = 0; y <= rows; y++) pts.push(new THREE.Vector3(0, 0.004, y), new THREE.Vector3(cols, 0.004, y));
-      const grid = new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: '#140c06', transparent: true, opacity: 0.35 }),
-      );
-      w.boardGroup.add(grid);
+      // Tiras finas en vez de líneas de 1 px: se ven claras de cerca y de lejos. La sombra ancha da contraste en suelos claros
+      const strips = (half: number, y: number, color: string, opacity: number) => {
+        const v: number[] = [];
+        const quad = (x0: number, z0: number, x1: number, z1: number) => v.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
+        for (let x = 0; x <= cols; x++) quad(x - half, 0, x + half, rows);
+        for (let z = 0; z <= rows; z++) quad(0, z - half, cols, z + half);
+        const mesh = new THREE.Mesh(
+          new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+        );
+        mesh.renderOrder = 1;
+        w.boardGroup.add(mesh);
+      };
+      strips(0.04, 0.012, '#0a0604', 0.3);
+      strips(0.02, 0.014, '#ffffff', 0.78);
     }
 
     // Sol y sombras ajustados al tamaño del mapa
@@ -723,6 +903,22 @@ export default function Board3D(props: Board3DProps) {
     if (!w || !props.panRequest) return;
     w.panAnim = { from: w.controls.target.clone(), to: new THREE.Vector3(props.panRequest.x, 0, props.panRequest.y), start: performance.now() };
   }, [props.panRequest]);
+
+  // ---------- Retratos que no cargan: se cambia el medallón por la miniatura ----------
+  const [brokenCount, setBrokenCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    for (const { imageUrl } of props.tokens) {
+      if (!imageUrl || brokenPortraits.has(imageUrl)) continue;
+      loadImage(imageUrl).catch(() => {
+        brokenPortraits.add(imageUrl);
+        if (alive) setBrokenCount(brokenPortraits.size);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [props.tokens]);
 
   // ---------- Fichas ----------
   useEffect(() => {
@@ -813,7 +1009,7 @@ export default function Board3D(props: Board3DProps) {
       obj.hp.visible = t.hp !== 0 && !isProp;
     }
     for (const [id, obj] of w.tokens) if (!seen.has(id)) disposeToken(w, obj, id);
-  }, [props.tokens, props.icons, props.state.characters]);
+  }, [props.tokens, props.icons, props.state.characters, brokenCount]);
 
   // ---------- Niebla ----------
   const rebuildFog = (pending?: { cells: Set<string>; reveal: boolean }) => {
@@ -826,17 +1022,31 @@ export default function Board3D(props: Board3DProps) {
       (w.fogMesh.material as THREE.Material).dispose();
       w.fogMesh = null;
     }
+    if (w.dimMesh) {
+      w.scene.remove(w.dimMesh);
+      w.dimMesh.geometry.dispose();
+      (w.dimMesh.material as THREE.Material).dispose();
+      w.dimMesh = null;
+    }
     const m = p.state.map;
-    if (!m.fogEnabled) return;
-    const revealed = new Set(m.revealed);
+    if (!m.fogEnabled && !m.vision) return;
     const hidden: [number, number][] = [];
+    const dim: [number, number][] = [];
     for (let y = 0; y < m.rows; y++)
       for (let x = 0; x < m.cols; x++) {
-        const k = `${x},${y}`;
-        let vis = revealed.has(k);
-        if (pending?.cells.has(k)) vis = pending.reveal;
-        if (!vis) hidden.push([x, y]);
+        const d = p.dark(`${x},${y}`, pending);
+        if (d === 2) hidden.push([x, y]);
+        else if (d === 1) dim.push([x, y]);
       }
+    if (dim.length) {
+      // Penumbra: lo ya explorado que ahora no se ve
+      const dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#07060c', transparent: true, opacity: p.state.me.isGm ? 0.3 : 0.55, depthWrite: false }), dim.length);
+      const mt = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+      dim.forEach(([x, y], i) => dm.setMatrixAt(i, mt.clone().setPosition(x + 0.5, 0.04, y + 0.5)));
+      dm.renderOrder = 8;
+      w.scene.add(dm);
+      w.dimMesh = dm;
+    }
     if (!hidden.length) return;
     const gm = p.state.me.isGm;
     const mat = new THREE.MeshStandardMaterial({ color: '#0b0806', roughness: 1, transparent: gm, opacity: gm ? 0.55 : 1, depthWrite: !gm });
@@ -847,7 +1057,53 @@ export default function Board3D(props: Board3DProps) {
     w.scene.add(mesh);
     w.fogMesh = mesh;
   };
-  useEffect(() => rebuildFog(), [map.fogEnabled, map.revealed, map.cols, map.rows, props.state.me.isGm]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => rebuildFog(), [props.dark, map.cols, map.rows, props.state.me.isGm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- Paredes y puertas ----------
+  useEffect(() => {
+    const w = world.current!;
+    for (const child of [...w.wallGroup.children]) {
+      w.wallGroup.remove(child);
+      disposeObject(child);
+    }
+    const isGm = props.state.me.isGm;
+    for (const wall of map.walls ?? []) {
+      const dx = wall.x2 - wall.x1;
+      const dz = wall.y2 - wall.y1;
+      const len = Math.hypot(dx, dz);
+      if (!len) continue;
+      const door = !!wall.door;
+      const h = door ? 1.1 : 1.3;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(len, h, door ? 0.1 : 0.18),
+        new THREE.MeshStandardMaterial({ color: door ? (wall.secret && isGm ? '#7a5c9c' : wall.locked && isGm ? '#8c3b2a' : '#7b5a36') : '#6d655c', roughness: 0.9, transparent: isGm && !!wall.secret, opacity: 0.8 }),
+      );
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.wallId = wall.id;
+      mesh.userData.door = door;
+      // Abierta: la hoja gira 90° sobre la bisagra
+      const ang = -Math.atan2(dz, dx) + (door && wall.open ? -Math.PI / 2 : 0);
+      const ux = Math.cos(-ang);
+      const uz = Math.sin(-ang);
+      mesh.rotation.y = ang;
+      mesh.position.set(wall.x1 + (ux * len) / 2, h / 2, wall.y1 + (uz * len) / 2);
+      w.wallGroup.add(mesh);
+    }
+  }, [map.walls, props.state.me.isGm]);
+
+  // ---------- Puntería: área y objetivos resaltados ----------
+  useEffect(() => {
+    showAreaRef.current();
+    const w = world.current!;
+    for (const [id, obj] of w.tokens) {
+      const mat = obj.base.material as THREE.MeshStandardMaterial;
+      mat.emissive.set(!aim || aim.area ? '#000000' : aim.picked.includes(id) ? '#c98a1e' : aim.ok.has(id) ? '#2f8f5c' : '#000000');
+    }
+    if (!aim?.area) w.hover = null;
+  }, [aim, props.tokens]);
+
+  // ---------- Conjuros ----------
+  useEffect(() => fxRef.current?.sync(props.fx), [props.fx]);
 
   // ---------- Pings ----------
   useEffect(() => {
@@ -939,20 +1195,21 @@ function createToken(t: Token, spec: MedallionSpec): TokenObj {
 
 /** Qué miniatura le corresponde a una ficha (null = medallión con retrato). */
 function modelFor(t: Token, characters: Character[]): { key: string; build: () => THREE.Group } | null {
-  if (t.imageUrl) return null;
+  const ch = t.kind === 'pc' ? characters.find((c) => c.id === t.refId) : undefined;
+  // Los personajes usan su miniatura salvo que la ficha pida el retrato
+  if (t.imageUrl && !brokenPortraits.has(t.imageUrl) && (t.kind !== 'pc' || ch?.mini === false)) return null;
   if (t.prop) {
     const def = PROP_BY_ID.get(t.prop);
     return { key: `prop:${t.prop}`, build: () => (def ? propModel(def) : buildProp(t.prop!)) };
   }
   // Figuras de la librería KayKit; las criaturas sin modelo en la librería usan el procedural
   if (t.kind === 'pc') {
-    const ch = characters.find((c) => c.id === t.refId);
     const race = ch?.race ?? 'humano';
     const cls = ch?.className ?? '';
     return { key: `pc:${race}:${cls}`, build: () => figureModel(characterFigure(race, cls), () => buildCharacter(race, cls, t.color)) };
   }
   if (t.kind === 'monster') {
-    const k = (t.refId ?? '').replace(/^srd-/, '');
+    const k = monsterLook(t.refId, t.name);
     if (k === 'mimico') {
       const def = PROP_BY_ID.get('cofre')!;
       return { key: 'mon:mimico', build: () => propModel(def) };

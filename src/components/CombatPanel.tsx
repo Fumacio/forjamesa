@@ -4,6 +4,7 @@ import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
+import TurnTrack from './TurnTrack.tsx';
 import { ask } from '../lib/dialogs.tsx';
 
 const order = (tokens: Token[]) =>
@@ -84,6 +85,12 @@ export default function CombatPanel({
           )}
         </div>
       )}
+      {isGm && list.length > 0 && (
+        <label className="check rules-toggle" title="Activadas: cada ficha gasta acción, adicional, reacción y movimiento. Desactivadas: sin límites.">
+          <input type="checkbox" checked={!combat.free} onChange={(e) => dispatch({ type: 'combat/free', free: !e.target.checked })} /> Limitar acciones y movimiento
+        </label>
+      )}
+      {combat.active && combat.free && !isGm && <p className="muted small rules-toggle">Modo libre: sin límite de acciones ni de movimiento.</p>}
       {myTurn && (
         <div className="your-turn">
           <span>¡Es tu turno, {current!.name}!</span>
@@ -167,6 +174,11 @@ function InitRow({
             {t.conditions.length > 0 && <span className="muted small"> · {t.conditions.join(', ')}</span>}
           </div>
           <HpBar token={t} />
+          {isTurn && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <TurnTrack state={state} token={t} dispatch={dispatch} compact />
+            </div>
+          )}
         </div>
         {t.ac >= 0 && (
           <span className="ac" title="Clase de armadura">

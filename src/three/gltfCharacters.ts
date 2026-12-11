@@ -2,6 +2,7 @@
 // Cada figura muestra solo el equipo de su clase, se escala según la raza y los monstruos se tiñen.
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { buildHero, heroSpec, type HeroSpec } from './bodies.ts';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 type ModelName = 'Barbarian' | 'Knight' | 'Mage' | 'Rogue' | 'Rogue_Hooded' | 'Skeleton_Mage' | 'Skeleton_Minion' | 'Skeleton_Rogue' | 'Skeleton_Warrior';
@@ -13,39 +14,16 @@ export interface FigureSpec {
   width?: number; // anchura relativa
   tint?: string; // tinte multiplicativo (monstruos)
   hideHat?: boolean;
+  hero?: HeroSpec; // personaje: cuerpo de su raza con la ropa de su clase
 }
 
 const EQUIPMENT = /(Sword|Shield|Axe|Mug|Spellbook|Wand|Staff|Knife|Crossbow|Throwable)/;
 
-const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-// ---------- Personajes: clase -> figura y equipo; raza -> proporciones ----------
+// ---------- Personajes: cuerpo de la raza y ropa de la clase ----------
 
 export function characterFigure(race: string, className: string): FigureSpec {
-  const c = strip(className);
-  let f: FigureSpec;
-  if (c.includes('barbar')) f = { model: 'Barbarian', gear: ['2H_Axe'] };
-  else if (c.includes('bardo')) f = { model: 'Rogue', gear: ['Knife'] };
-  else if (c.includes('brujo')) f = { model: 'Mage', gear: ['1H_Wand', 'Spellbook'] };
-  else if (c.includes('clerig')) f = { model: 'Knight', gear: ['1H_Sword', 'Rectangle_Shield'], hideHat: true };
-  else if (c.includes('druid')) f = { model: 'Mage', gear: ['2H_Staff'], hideHat: true };
-  else if (c.includes('explorador') || c.includes('ranger')) f = { model: 'Rogue', gear: ['2H_Crossbow'] };
-  else if (c.includes('guerrer')) f = { model: 'Knight', gear: ['1H_Sword', 'Round_Shield'] };
-  else if (c.includes('hechicer')) f = { model: 'Mage', gear: ['1H_Wand'] };
-  else if (c.includes('mago')) f = { model: 'Mage', gear: ['2H_Staff'] };
-  else if (c.includes('monje')) f = { model: 'Barbarian', gear: [], hideHat: true };
-  else if (c.includes('paladin')) f = { model: 'Knight', gear: ['1H_Sword', 'Badge_Shield'] };
-  else if (c.includes('picaro') || c.includes('rogue')) f = { model: 'Rogue_Hooded', gear: ['Knife', 'Knife_Offhand'] };
-  else f = { model: 'Rogue', gear: [] };
-
-  const r = strip(race);
-  if (r.includes('enan')) Object.assign(f, { scale: 0.8, width: 1.15 });
-  else if (r.includes('mediano') || r.includes('halfling')) Object.assign(f, { scale: 0.68 });
-  else if (r.includes('gnom')) Object.assign(f, { scale: 0.64 });
-  else if (r.includes('semiorc') || r.includes('orc')) Object.assign(f, { scale: 1.06, width: 1.1 });
-  else if (r.includes('draco') || r.includes('dragon')) Object.assign(f, { scale: 1.08, width: 1.08 });
-  else if (r.includes('elf')) Object.assign(f, { scale: 1.03, width: 0.95 });
-  return f;
+  const hero = heroSpec(race, className);
+  return { model: hero.outfit?.model ?? 'Barbarian', hero, scale: hero.look.scale, width: hero.look.width };
 }
 
 /** PNJ genérico. */
@@ -59,6 +37,7 @@ const MONSTERS: Record<string, FigureSpec> = {
   necrofago: { model: 'Skeleton_Rogue', tint: '#b5b8a0' },
   zombi: { model: 'Skeleton_Minion', tint: '#9ab58a' },
   sectario: { model: 'Mage', gear: ['Spellbook'], tint: '#c0605a' },
+  drow: { model: 'Rogue_Hooded', gear: ['Knife', 'Knife_Offhand'], tint: '#6f5f9c', width: 0.95 },
   bandido: { model: 'Rogue_Hooded', gear: ['Knife'] },
   'capitan-bandido': { model: 'Rogue', gear: ['Knife', 'Knife_Offhand'], tint: '#d99a8a' },
   guardia: { model: 'Knight', gear: ['1H_Sword', 'Rectangle_Shield'] },
@@ -151,12 +130,14 @@ export function figureModel(spec: FigureSpec, onFail: () => THREE.Object3D): THR
         });
       }
       // Altura normalizada (sin contar armas)
+      if (spec.hero) buildHero(obj, spec.hero);
       const box = new THREE.Box3();
       obj.updateMatrixWorld(true);
       obj.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh && o.visible && !EQUIPMENT.test(o.name)) box.expandByObject(m);
       });
+      if (spec.hero) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 2.2, 0)); // sin contar sombreros ni cuernos
       const h = Math.max(0.01, box.max.y - box.min.y);
       const s = (1 / h) * (spec.scale ?? 1);
       obj.scale.set(s * (spec.width ?? 1), s, s * (spec.width ?? 1));

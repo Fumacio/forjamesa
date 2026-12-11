@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Action, CampaignView, DiceEvent, Ping } from '../../shared/types.ts';
+import type { Action, CampaignView, DiceEvent, Ping, Pop, SpellFx } from '../../shared/types.ts';
 import { getDiceSkin } from './rollPrefs.ts';
+import { setOutcome } from './aim.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
+
+const SKINNED = new Set<Action['type']>(['chat/roll', 'chat/send', 'spell/cast', 'turn/attack', 'turn/act', 'feature/use']);
+
+/** Acciones cuyo resultado se muestra en la barra. */
+const ACTS = new Set<Action['type']>(['turn/attack', 'turn/act', 'spell/cast', 'feature/use']);
 
 export interface CampaignConnection {
   state: CampaignView | null;
@@ -16,7 +22,12 @@ export interface CampaignConnection {
   toast: string | null;
   /** Tiradas recientes (para el sonido y los dados 3D). */
   dice: DiceEvent[];
+  /** Conjuros recién lanzados que se están dibujando en el mapa. */
+  fx: (SpellFx & { id: string })[];
+  /** Daño, curación y fallos que flotan sobre las fichas. */
+  pops: LivePop[];
 }
+export type LivePop = Pop & { key: number; born: number };
 
 export function useCampaign(campaignId: string, name: string, gmKey?: string): CampaignConnection {
   const [state, setState] = useState<CampaignView | null>(null);
@@ -26,6 +37,8 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
   const [pings, setPings] = useState<(Ping & { id: number })[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [dice, setDice] = useState<DiceEvent[]>([]);
+  const [fx, setFx] = useState<(SpellFx & { id: string })[]>([]);
+  const [pops, setPops] = useState<LivePop[]>([]);
   const socketRef = useRef<Socket | null>(null);
   const toastTimer = useRef<number>();
 
@@ -51,6 +64,17 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
       setDice((list) => [...list.slice(-9), d]);
       window.setTimeout(() => setDice((list) => list.filter((x) => x.id !== d.id)), 8000);
     });
+    socket.on('fx', (f: SpellFx & { id: string }) => {
+      setFx((list) => [...list.slice(-5), f]);
+      window.setTimeout(() => setFx((list) => list.filter((x) => x.id !== f.id)), 3200);
+    });
+    socket.on('pops', (list: Pop[]) => {
+      // Varios sobre la misma ficha salen uno detrás de otro
+      const born = Date.now();
+      const fresh = list.map((p, i) => ({ ...p, key: born + Math.random(), born: born + 260 * list.slice(0, i).filter((x) => x.id === p.id).length }));
+      setPops((cur) => [...cur, ...fresh].slice(-60));
+      window.setTimeout(() => setPops((cur) => cur.filter((x) => !fresh.includes(x))), 2600);
+    });
     socket.on('ping-map', (p: Ping) => {
       const id = Date.now() + Math.random();
       setPings((list) => [...list, { ...p, id }]);
@@ -71,13 +95,16 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
           return resolve(false);
         }
         // Las tiradas viajan con la skin de dados de quien tira, para que todos la vean igual
-        if ((action.type === 'chat/roll' || action.type === 'chat/send') && !action.skin) action = { ...action, skin: getDiceSkin() };
-        s.timeout(8000).emit('action', action, (err: Error | null, res?: { ok: boolean; error?: string }) => {
+        if (SKINNED.has(action.type)) action = { skin: getDiceSkin(), ...action } as Action;
+        s.timeout(8000).emit('action', action, (err: Error | null, res?: { ok: boolean; error?: string; said?: string[] }) => {
           if (err) {
             showToast('El servidor no respondió');
             return resolve(false);
           }
           if (!res?.ok) showToast(res?.error ?? 'Error');
+          else if (ACTS.has(action.type)) setOutcome({ who: 'tokenId' in action ? action.tokenId : 'characterId' in action ? action.characterId : '', lines: res.said ?? [] });
+          else if (action.type === 'combat/next' || action.type === 'combat/prev') setOutcome(null);
+          else if (action.type.startsWith('history/') && res.said?.[0]) showToast(res.said[0]);
           resolve(!!res?.ok);
         });
       }),
@@ -86,7 +113,14 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
 
   const sendPing = useCallback((p: Omit<Ping, 'by'>) => socketRef.current?.emit('ping-map', p), []);
 
-  return { state, connected, error, kicked, dispatch, pings, sendPing, toast, dice };
+  return { state, connected, error, kicked, dispatch, pings, sendPing, toast, dice, fx, pops };
+}
+
+/** Petición al servidor con la clave de DM. */
+export async function gmFetch(url: string, gmKey: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, { ...init, headers: { ...init.headers, 'x-gm-key': gmKey } });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'No se pudo completar');
+  return res;
 }
 
 export async function uploadImage(campaignId: string, file: File): Promise<string> {

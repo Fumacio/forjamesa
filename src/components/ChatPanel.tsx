@@ -214,7 +214,7 @@ function Message({ m, me, target, onApply }: { m: ChatMessage; me: string; targe
           </div>
           {m.roll.crit === 'hit' && <div className="crit-tag">¡CRÍTICO!</div>}
           {m.roll.crit === 'miss' && <div className="crit-tag">Pifia</div>}
-          {target && m.roll.total > 0 && !m.roll.terms.some((t) => /d20/.test(t.expr)) && (
+          {target && !m.applied && m.roll.total > 0 && !m.roll.terms.some((t) => /d20/.test(t.expr)) && (
             <div className="apply-row">
               <span className="muted small">A {target.name}:</span>
               <button className="btn tiny danger" onClick={() => onApply(m.roll!.total)} title={`Restar ${m.roll.total} PG`}>

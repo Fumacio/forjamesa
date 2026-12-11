@@ -9,6 +9,10 @@ import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
+import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
+import { forgetHistory, historyOf, remember, travel } from './history.ts';
+import { takePops } from './pops.ts';
+import { fetchPortrait, importFromHtml, importFromUrl, ImportError } from './nivel20.ts';
 import type { Action, CampaignSummary, ChatMessage, DiceEvent, Ping } from '../shared/types.ts';
 import type { Rng } from '../shared/dice.ts';
 
@@ -21,10 +25,19 @@ const PORT = Number((PROD ? process.env.PORT : process.env.API_PORT) ?? 3001);
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const store = new Store(DATA_DIR);
+// Cada vez que se guarda, se conserva una copia de vez en cuando
+const store = new Store(DATA_DIR, (c) => {
+  try {
+    saveCopy(DATA_DIR, c);
+  } catch (e) {
+    console.error('No se pudo guardar la copia automática:', e);
+  }
+});
 const cryptoRng: Rng = (sides) => crypto.randomInt(1, sides + 1);
 
 const app = express();
+app.use('/api/campaigns/:id/nivel20', express.json({ limit: '5mb' })); // admite la página guardada
+app.use('/api/restore', express.json({ limit: '150mb' })); // trae las imágenes dentro
 app.use(express.json({ limit: '200kb' }));
 
 const summary = (id: string): CampaignSummary | null => {
@@ -56,13 +69,50 @@ app.delete('/api/campaigns/:id', (req, res) => {
   if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
   io.to(req.params.id).emit('kicked', 'La campaña fue eliminada');
   store.delete(req.params.id);
+  deleteCopies(DATA_DIR, req.params.id);
+  forgetHistory(req.params.id);
   res.json({ ok: true });
+});
+
+// ---------- Copias de seguridad ----------
+app.get('/api/campaigns/:id/backup', (req, res) => {
+  if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
+  res.json(exportCampaign(store.get(req.params.id)!, UPLOAD_DIR));
+});
+app.post('/api/restore', (req, res) => {
+  try {
+    const c = importCampaign(req.body, UPLOAD_DIR);
+    const gmKey = store.create(c);
+    res.json({ id: c.id, gmKey, joinCode: c.joinCode, name: c.name });
+  } catch (e) {
+    if (!(e instanceof BackupError)) console.error('Restaurar copia:', e);
+    res.status(400).json({ error: e instanceof BackupError ? e.message : 'No se pudo leer esa copia' });
+  }
+});
+app.get('/api/campaigns/:id/copies', (req, res) => {
+  if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
+  res.json(listCopies(DATA_DIR, req.params.id));
+});
+app.post('/api/campaigns/:id/copies/:at', (req, res) => {
+  const id = req.params.id;
+  if (!store.checkGmKey(id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
+  try {
+    restoreCopy(DATA_DIR, store.get(id)!, Number(req.params.at));
+    forgetHistory(id);
+    store.touch(id);
+    broadcast(id);
+    res.json({ ok: true });
+  } catch (e) {
+    if (!(e instanceof BackupError)) console.error('Volver a una copia:', e);
+    res.status(400).json({ error: e instanceof BackupError ? e.message : 'No se pudo volver a esa copia' });
+  }
 });
 
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
-    filename: (_req, file, cb) => cb(null, `${nanoid(12)}${path.extname(file.originalname).toLowerCase()}`),
+    // La extensión sale del tipo, no del nombre que manda el navegador
+    filename: (_req, file, cb) => cb(null, `${nanoid(12)}.${/jpe?g$/.test(file.mimetype) ? 'jpg' : file.mimetype.split('/')[1]}`),
   }),
   limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => cb(null, /^image\/(png|jpe?g|webp|gif)$/.test(file.mimetype)),
@@ -76,6 +126,50 @@ app.post('/api/campaigns/:id/upload', (req, res, next) => {
 }, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Sube una imagen PNG, JPG, WEBP o GIF (máx. 15 MB)' });
   res.json({ url: `/uploads/${req.file.filename}` });
+});
+
+// Música del DM
+const AUDIO: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' };
+const uploadAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 }, fileFilter: (_req, file, cb) => cb(null, file.mimetype in AUDIO) });
+app.post('/api/campaigns/:id/audio', (req, res, next) => {
+  if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Solo el DM puede subir música' });
+  next();
+}, uploadAudio.single('file'), (req, res) => {
+  if (!req.file || !looksLikeMedia(req.file.buffer)) return res.status(400).json({ error: 'Sube un audio MP3, OGG, M4A o WAV (máx. 30 MB)' });
+  const file = `${nanoid(12)}.${AUDIO[req.file.mimetype]}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, file), req.file.buffer);
+  res.json({ url: `/uploads/${file}` });
+});
+
+// Importar una ficha de Nivel20: devuelve los datos para revisarlos; no guarda nada
+const importing = new Set<string>();
+app.post('/api/campaigns/:id/nivel20', async (req, res) => {
+  const id = req.params.id;
+  if (!store.get(id)) return res.status(404).json({ error: 'Campaña no encontrada' });
+  if (importing.has(id)) return res.status(429).json({ error: 'Ya hay una importación en marcha: espera unos segundos' });
+  importing.add(id);
+  try {
+    const { url, html, portrait } = req.body ?? {};
+    if (portrait) {
+      const img = await fetchPortrait(String(portrait));
+      const file = `${nanoid(12)}${img.ext}`;
+      await fs.promises.writeFile(path.join(UPLOAD_DIR, file), img.data);
+      return res.json({ url: `/uploads/${file}` });
+    }
+    res.json(html ? importFromHtml(String(html)) : await importFromUrl(String(url ?? '')));
+  } catch (e) {
+    if (!(e instanceof ImportError)) console.error('Importación de Nivel20:', e);
+    res.status(400).json({ error: e instanceof ImportError ? e.message : 'No se pudo leer esa ficha' });
+  } finally {
+    importing.delete(id);
+  }
+});
+
+// Archivos demasiado grandes o peticiones mal formadas: se explica en vez de devolver una página de error
+app.use((err: { code?: string; type?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) return next();
+  const big = err.code === 'LIMIT_FILE_SIZE' || err.type === 'entity.too.large';
+  res.status(big ? 413 : 400).json({ error: big ? 'El archivo es demasiado grande' : 'No se pudo leer la petición' });
 });
 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', immutable: true }));
@@ -109,7 +203,7 @@ function broadcast(campaignId: string) {
   const who = online(campaignId);
   for (const [, s] of io.of('/').sockets) {
     const d = s.data as SocketData;
-    if (d.campaignId === campaignId) s.emit('state', viewFor(c, d.actor, who));
+    if (d.campaignId === campaignId) s.emit('state', d.actor.isGm ? { ...viewFor(c, d.actor, who), ...historyOf(campaignId) } : viewFor(c, d.actor, who));
   }
 }
 
@@ -138,6 +232,27 @@ function emitDice(campaignId: string, m: ChatMessage) {
   }
 }
 
+/** Efecto de un conjuro en el mapa; si es privado, solo lo ven quien lo lanza y el DM. */
+function emitFx(campaignId: string, m: ChatMessage) {
+  for (const [, s] of io.of('/').sockets) {
+    const d = s.data as SocketData;
+    if (d.campaignId !== campaignId) continue;
+    if (!m.whisper || d.actor.isGm || d.actor.name.toLowerCase() === m.to?.toLowerCase()) s.emit('fx', { ...m.fx, id: m.id });
+  }
+}
+
+/** Números y estados que flotan sobre las fichas. Los secretos, solo para el DM y quien actuó. */
+function emitPops(campaignId: string, by: Actor) {
+  const pops = takePops().slice(0, 40);
+  if (!pops.length) return;
+  for (const [, s] of io.of('/').sockets) {
+    const d = s.data as SocketData;
+    if (d.campaignId !== campaignId) continue;
+    const mine = pops.filter((p) => !p.secret || d.actor.isGm || d.actor.name === by.name);
+    if (mine.length) s.emit('pops', mine.map(({ id, text, kind }) => ({ id, text, kind })));
+  }
+}
+
 io.use((socket, next) => {
   const { campaignId, name, gmKey } = socket.handshake.auth ?? {};
   const c = typeof campaignId === 'string' ? store.get(campaignId) : undefined;
@@ -154,20 +269,37 @@ io.on('connection', (socket: Socket) => {
   socket.join(campaignId);
   broadcast(campaignId);
 
-  socket.on('action', (action: Action, ack?: (r: { ok: boolean; error?: string }) => void) => {
+  socket.on('action', (action: Action, ack?: (r: { ok: boolean; error?: string; said?: string[] }) => void) => {
     const c = store.get(campaignId);
     if (!c) return ack?.({ ok: false, error: 'Campaña no encontrada' });
     try {
       if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw new ActionError('Acción inválida');
+      if (action.type === 'history/undo' || action.type === 'history/redo') {
+        if (!actor.isGm) throw new ActionError('Solo el Dungeon Master puede hacer eso');
+        const what = travel(c, action.type === 'history/undo' ? 'undo' : 'redo');
+        if (!what) throw new ActionError(action.type === 'history/undo' ? 'No hay nada que deshacer' : 'No hay nada que rehacer');
+        store.touch(campaignId);
+        broadcast(campaignId);
+        return ack?.({ ok: true, said: [`${action.type === 'history/undo' ? 'Deshecho' : 'Rehecho'}: ${what}`] });
+      }
       const lastId = c.chat[c.chat.length - 1]?.id;
+      const commit = remember(c, action, actor.name);
+      let said: string[] = [];
       if (applyAction(c, action, actor, cryptoRng)) {
+        commit();
         store.touch(campaignId);
         broadcast(campaignId);
         // Avisa de las tiradas nuevas: todos oyen los dados; solo las públicas muestran el resultado
         const from = lastId ? c.chat.findIndex((m) => m.id === lastId) + 1 : 0;
-        for (const m of c.chat.slice(from)) if (m.roll) emitDice(campaignId, m);
+        for (const m of c.chat.slice(from)) {
+          if (m.roll) emitDice(campaignId, m);
+          if (m.fx) emitFx(campaignId, m);
+        }
+        emitPops(campaignId, actor);
+        // Lo que pasó, para mostrarlo junto a la barra de acciones de quien actuó
+        said = c.chat.slice(from).filter((m) => m.system && m.text).map((m) => m.text);
       }
-      ack?.({ ok: true });
+      ack?.({ ok: true, said });
     } catch (e) {
       const msg = e instanceof ActionError ? e.message : 'Error interno';
       if (!(e instanceof ActionError)) console.error(e);

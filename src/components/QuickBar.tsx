@@ -1,57 +1,75 @@
-import { useState } from 'react';
-import type { Ability, CampaignView, Character, Monster, Token } from '../../shared/types.ts';
+import { useEffect, useState } from 'react';
+import type { Ability, CampaignView, Character, RollMode, Token } from '../../shared/types.ts';
 import { ABILITIES } from '../../shared/types.ts';
-import { ABILITY_LABEL, ABILITY_NAME, abilityMod, proficiencyBonus } from '../../shared/rules.ts';
-import { SRD_MONSTERS } from '../../shared/srd.ts';
-import { critDamage, formatMod } from '../../shared/dice.ts';
+import { ABILITY_LABEL, ABILITY_NAME, abilityMod, proficiencyBonus, skillBonus, SKILLS } from '../../shared/rules.ts';
+import { formatMod } from '../../shared/dice.ts';
+import { attacksOf, BASIC_ACTIONS, characterOf, limited, monsterOf, movementLeft, whyNot, whyNotAttack } from '../../shared/turns.ts';
+import { featuresOf } from '../../shared/features.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
-import { Avatar, classIcon, Icon, monsterIcon } from './ui.tsx';
+import { useOutcome } from '../lib/aim.ts';
+import { Avatar, classIcon, HpBar, Icon, monsterIcon } from './ui.tsx';
 import { canControl } from './TokenCard.tsx';
+import SpellBar from './SpellBar.tsx';
+import TurnTrack, { Resources } from './TurnTrack.tsx';
+import { ActPanel, AttackPanel, AttackTab, Card, FeatureTab, needsTarget, whyNotAct, type BasicAct } from './ActionPanels.tsx';
 import { usePrivateRoll } from '../lib/rollPrefs.ts';
 
-type Mode = 'normal' | 'ventaja' | 'desventaja';
-const MODE_KEY = 'forjamesa.modoTirada';
-const readMode = (): Mode => {
+const read = (key: string, ok: string[], fallback: string) => {
   try {
-    const v = localStorage.getItem(MODE_KEY);
-    return v === 'ventaja' || v === 'desventaja' ? v : 'normal';
+    const v = localStorage.getItem(key);
+    return v && ok.includes(v) ? v : fallback;
   } catch {
-    return 'normal';
+    return fallback;
   }
 };
+const save = (key: string, v: string) => {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    /* sin almacenamiento */
+  }
+};
+const MODE_KEY = 'forjamesa.modoTirada';
+const TAB_KEY = 'forjamesa.barra';
+type Tab = 'atacar' | 'conjuros' | 'rasgos' | 'mas' | 'pruebas';
 
-/** Barra de acciones rápidas: tiradas del personaje o criatura activa sin salir del tablero. */
-export default function QuickBar({ state, dispatch, selected }: { state: CampaignView; dispatch: Dispatch; selected: string | null }) {
-  const [mode, setModeState] = useState<Mode>(readMode);
+/** Barra de acciones: qué puede hacer la ficha activa y qué le queda del turno. */
+export default function QuickBar({ state, dispatch, selected, onFocus }: { state: CampaignView; dispatch: Dispatch; selected: string | null; onFocus: (id: string) => void }) {
+  const [mode, setModeState] = useState(() => read(MODE_KEY, ['ventaja', 'desventaja'], 'normal') as RollMode);
+  const [tab, setTabState] = useState(() => read(TAB_KEY, ['conjuros', 'rasgos', 'mas', 'pruebas'], 'atacar') as Tab);
   const priv = usePrivateRoll();
   const [checks, setChecks] = useState<'prueba' | 'salvacion'>('prueba');
   const [collapsed, setCollapsed] = useState(false);
   const [pickedChar, setPickedChar] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const outcome = useOutcome();
   const isGm = state.me.isGm;
   const me = state.me.name.toLowerCase();
 
-  const setMode = (m: Mode) => {
-    const next = mode === m ? 'normal' : m;
-    setModeState(next);
-    try {
-      localStorage.setItem(MODE_KEY, next);
-    } catch {
-      /* sin almacenamiento */
-    }
+  const setMode = (m: RollMode) => {
+    setModeState(m);
+    save(MODE_KEY, m);
+  };
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    setOpenId(null);
+    save(TAB_KEY, t);
   };
 
   // ¿De quién son las acciones? Ficha seleccionada que controlo, o mi personaje.
-  const selToken = state.tokens.find((t) => t.id === selected && canControl(state, t));
+  // Sin nada seleccionado, el DM ve las de quien tiene el turno.
+  const turnId = isGm && state.combat.active ? state.combat.turnTokenId : null;
+  const controlled = (id: string | null) => (id ? state.tokens.find((t) => t.id === id && !t.prop && canControl(state, t)) : undefined);
+  const selToken = controlled(selected) ?? controlled(turnId);
   const myChars = state.characters.filter((c) => c.player.toLowerCase() === me);
-  let character: Character | undefined;
-  let monster: Monster | undefined;
   let token: Token | undefined = selToken;
-  if (selToken?.kind === 'pc') character = state.characters.find((c) => c.id === selToken.refId);
-  else if (selToken?.kind === 'monster') monster = [...SRD_MONSTERS, ...state.monsters].find((m) => m.id === selToken.refId);
+  let character: Character | undefined = selToken && characterOf(state, selToken);
+  const monster = selToken && monsterOf(state, selToken);
   if (!selToken && !isGm) {
     character = myChars.find((c) => c.id === pickedChar) ?? myChars[0];
     token = state.tokens.find((t) => t.kind === 'pc' && t.refId === character?.id);
   }
+  useEffect(() => setOpenId(null), [token?.id, character?.id]);
 
   if (!character && !monster) {
     if (isGm) return null;
@@ -72,12 +90,11 @@ export default function QuickBar({ state, dispatch, selected }: { state: Campaig
     if (token?.inCombat && token.initiative === null) dispatch({ type: 'combat/rollInitiative', which: 'all' });
     else if (character) roll(d20(abilityMod(character.abilities.dex)), `Iniciativa${modeLabel}`);
   };
-
-  const abilityRoll = (a: Ability) => {
-    const scores = character?.abilities ?? monster!.abilities;
-    let mod = abilityMod(scores[a]);
-    if (checks === 'salvacion' && character?.saveProficiencies.includes(a)) mod += proficiencyBonus(character.level);
-    roll(d20(mod), `${checks === 'salvacion' ? 'Salvación' : 'Prueba'} de ${ABILITY_NAME[a]}${modeLabel}`);
+  const abilityBonus = (a: Ability) => {
+    const base = abilityMod((character?.abilities ?? monster!.abilities)[a]);
+    if (checks === 'prueba') return base;
+    if (character) return base + (character.saveProficiencies.includes(a) ? proficiencyBonus(character.level) : 0);
+    return monster!.saves?.[a] ?? base;
   };
 
   if (collapsed) {
@@ -88,86 +105,191 @@ export default function QuickBar({ state, dispatch, selected }: { state: Campaig
     );
   }
 
+  // Un personaje que no está en el mapa puede tirar, pero no gastar turno
+  const stand: Token = token ?? ({ id: '', kind: 'pc', refId: character!.id, name, x: 0, y: 0, size: 1, onMap: false, inCombat: false, conditions: [], hp: character!.hp, maxHp: character!.maxHp } as unknown as Token);
+  const attacks = attacksOf(state, stand);
+  const features = character ? featuresOf(character) : [];
+  const acts: BasicAct[] = [
+    ...(stand.conditions.includes('Derribado') ? [{ id: 'levantarse', name: 'Levantarse', text: 'Cuesta la mitad de tu velocidad.' }] : []),
+    ...(monster?.actions.filter((a) => a.toHit === undefined).map((a) => ({ id: `m:${a.name}`, name: a.name, text: a.text })) ?? []),
+    ...BASIC_ACTIONS,
+  ];
+  const tabs: [Tab, string][] = [
+    ['atacar', 'Atacar'],
+    ...(character?.spells?.length ? ([['conjuros', 'Conjuros']] as [Tab, string][]) : []),
+    ...(character ? ([['rasgos', 'Rasgos']] as [Tab, string][]) : []),
+    ...(token ? ([['mas', 'Más acciones']] as [Tab, string][]) : []),
+    ['pruebas', 'Tiradas'],
+  ];
+  const current = tabs.some(([t]) => t === tab) ? tab : 'atacar';
+  const openAttack = current === 'atacar' ? attacks.find((a) => `a:${a.id}` === openId) : undefined;
+  const openAct = current === 'mas' ? acts.find((a) => `b:${a.id}` === openId) : undefined;
+  const back = () => setOpenId(null);
+
+  const strict = !!token && limited(state, token);
+  const fighting = !!token && state.combat.active && token.inCombat;
+  const myTurn = fighting && state.combat.turnTokenId === token!.id;
+  const turnToken = state.tokens.find((t) => t.id === state.combat.turnTokenId);
+  const down = token?.kind === 'pc' && token.hp === 0;
+  // ¿Queda algo por hacer? Si no, el botón de terminar se destaca
+  const nothingLeft = myTurn && strict && !!whyNotAttack(state, token!, 'accion') && !!whyNot(state, token!, 'adicional') && !movementLeft(state, token!);
+  const runAct = (a: BasicAct) => (needsTarget(a.id) ? setOpenId(`b:${a.id}`) : token && dispatch({ type: 'turn/act', tokenId: token.id, act: a.id, whisper }));
+
+  // Resultado de lo último que hizo esta ficha (sin repetir la frase que lo anuncia si hay desenlace)
+  const mine = outcome && (outcome.who === token?.id || outcome.who === character?.id) ? outcome.lines : [];
+  const results = mine.length > 1 ? mine.filter((l) => !/^[⚔✨✦⚠]/.test(l)) : mine;
+  const good = (l: string) => /impacta|crítico|recupera|éxito|✗/.test(l);
+
   return (
-    <div className="quickbar sheet-paper" role="toolbar" aria-label={`Acciones rápidas de ${name}`}>
-      <div className="qb-who">
-        <Avatar
-          name={name}
-          color={character?.color ?? token?.color ?? '#9b2a20'}
-          imageUrl={character?.imageUrl}
-          icon={character ? classIcon(character.className) : monsterIcon(monster?.id)}
-          size={34}
-        />
-        {!selToken && myChars.length > 1 ? (
-          <select value={character?.id} onChange={(e) => setPickedChar(e.target.value)} aria-label="Personaje">
-            {myChars.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <strong>{name}</strong>
-        )}
-      </div>
-
-      <div className="qb-mode" role="group" aria-label="Modo de tirada de d20">
-        <button className={mode === 'ventaja' ? 'on' : ''} onClick={() => setMode('ventaja')} aria-pressed={mode === 'ventaja'} title="Ventaja: tira 2d20 y usa el mayor">
-          Ventaja
-        </button>
-        <button className={mode === 'desventaja' ? 'on' : ''} onClick={() => setMode('desventaja')} aria-pressed={mode === 'desventaja'} title="Desventaja: tira 2d20 y usa el menor">
-          Desventaja
-        </button>
-      </div>
-
-      <div className="qb-group">
-        {character && (
-          <button className="qb-btn" onClick={rollInitiative}>
-            Iniciativa <b>{formatMod(abilityMod(character.abilities.dex))}</b>
+    <div className={`quickbar sheet-paper ${myTurn ? 'my-turn' : ''}`} role="toolbar" aria-label={`Acciones de ${name}`}>
+      <div className="qb-top">
+        <div className="qb-who">
+          <Avatar
+            name={name}
+            color={character?.color ?? token?.color ?? '#9b2a20'}
+            imageUrl={character?.imageUrl}
+            icon={character ? classIcon(character.className) : monsterIcon(monster?.id, monster?.name)}
+            size={38}
+          />
+          <div>
+            {!selToken && myChars.length > 1 ? (
+              <select value={character?.id} onChange={(e) => setPickedChar(e.target.value)} aria-label="Personaje">
+                {myChars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>{name}</strong>
+            )}
+            <HpBar token={token ?? stand} />
+          </div>
+        </div>
+        {token && <TurnTrack {...{ state, token, dispatch }} />}
+        <span className="spacer" />
+        {myTurn && (
+          <button className={`btn ${nothingLeft ? 'primary' : ''} qb-end`} onClick={() => dispatch({ type: 'combat/next' })}>
+            Terminar turno
           </button>
         )}
-        {character?.attacks.map((a) => (
-          <span key={a.id} className="qb-attack">
-            <button className="qb-btn" onClick={() => roll(d20(a.toHit), `${a.name} — ataque${modeLabel}`)} title={`Tirar ataque con ${a.name}`}>
-              {a.name} <b>{formatMod(a.toHit)}</b>
-            </button>
-            <button className="qb-btn sub" onClick={() => roll(a.damage, `${a.name} — daño ${a.damageType}`)} title={`Daño: ${a.damage}`}>
-              {a.damage}
-            </button>
-            <button className="qb-btn sub" onClick={() => roll(critDamage(a.damage), `${a.name} — daño crítico`)} title="Daño crítico (dados dobles)">
-              Crít.
-            </button>
-          </span>
-        ))}
-        {monster?.actions.map((a) => (
-          <span key={a.name} className="qb-attack">
-            {a.toHit !== undefined && (
-              <button className="qb-btn" onClick={() => roll(d20(a.toHit!), `${a.name} — ataque${modeLabel}`)} title={a.text}>
-                {a.name} <b>{formatMod(a.toHit)}</b>
-              </button>
-            )}
-            {a.damage && (
-              <button className={`qb-btn ${a.toHit !== undefined ? 'sub' : ''}`} onClick={() => roll(a.damage!, `${a.name} — daño`)} title={a.text}>
-                {a.toHit === undefined && `${a.name} `}
-                {a.damage}
-              </button>
-            )}
-          </span>
-        ))}
       </div>
 
-      <div className="qb-group qb-abilities">
-        <button className="qb-switch" onClick={() => setChecks(checks === 'prueba' ? 'salvacion' : 'prueba')} title="Cambiar entre pruebas y salvaciones">
-          {checks === 'prueba' ? 'Pruebas' : 'Salvaciones'}
-        </button>
-        {ABILITIES.map((a) => (
-          <button key={a} className="qb-btn ab" onClick={() => abilityRoll(a)} title={`${checks === 'prueba' ? 'Prueba' : 'Salvación'} de ${ABILITY_NAME[a]}`}>
-            {ABILITY_LABEL[a]}
+      {fighting && strict && !myTurn && turnToken && (
+        <p className="qb-notice">
+          Es el turno de <b>{turnToken.name}</b>. {name} solo puede usar su reacción.
+          {canControl(state, turnToken) && (
+            <button className="btn tiny" onClick={() => onFocus(turnToken.id)}>
+              Ir a {turnToken.name}
+            </button>
+          )}
+        </p>
+      )}
+      {results.length > 0 && (
+        <div className="qb-result" role="status">
+          {results.map((l, i) => (
+            <span key={i} className={good(l) ? 'good' : ''}>
+              {l}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {down ? (
+        <div className="qb-body qb-down">
+          <p>
+            {name} está a 0 PG. Éxitos {token!.deathSaves.success}/3 · Fallos {token!.deathSaves.fail}/3
+          </p>
+          <button className="btn primary" disabled={(strict && !myTurn) || token!.deathSaves.success >= 3 || token!.deathSaves.fail >= 3} onClick={() => dispatch({ type: 'turn/act', tokenId: token!.id, act: 'muerte', whisper })}>
+            <Icon name="calavera" size={17} /> Tirar salvación de muerte
           </button>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <>
+          <div className="qb-tabs">
+            <div role="tablist" aria-label="Tipo de acción">
+              {tabs.map(([t, label]) => (
+                <button key={t} role="tab" aria-selected={current === t} className={current === t ? 'on' : ''} onClick={() => setTab(t)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="qb-mode" role="group" aria-label="Modo de tirada de d20">
+              {(
+                [
+                  ['desventaja', 'Desventaja', 'Tira 2d20 y usa el menor'],
+                  ['normal', 'Normal', 'Tira 1d20. Las ventajas por estados se aplican solas'],
+                  ['ventaja', 'Ventaja', 'Tira 2d20 y usa el mayor'],
+                ] as const
+              ).map(([m, label, tip]) => (
+                <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)} aria-pressed={mode === m} title={tip}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="qb-body">
+            {current === 'atacar' &&
+              (token && openAttack ? (
+                <AttackPanel key={openAttack.id} {...{ state, token, mode, whisper, dispatch }} attack={openAttack} onBack={back} />
+              ) : (
+                <AttackTab {...{ state, token, attacks }} onOpen={(id) => setOpenId(`a:${id}`)} onRoll={(a) => roll(d20(a.toHit), `${a.name} — ataque${modeLabel}`)} />
+              ))}
+            {current === 'conjuros' && character && <SpellBar {...{ state, dispatch, character, token, mode, whisper }} />}
+            {current === 'rasgos' && character && (
+              <>
+                <Resources character={character} dispatch={dispatch} editable />
+                <FeatureTab key={character.id} {...{ state, character, features, token, whisper, dispatch }} />
+              </>
+            )}
+            {current === 'mas' &&
+              token &&
+              (openAct ? (
+                <ActPanel key={openAct.id} {...{ state, token, whisper, dispatch }} act={openAct} onBack={back} />
+              ) : (
+                <div className="act-grid">
+                  {acts.map((a) => (
+                    <Card key={a.id} title={a.name} detail={a.text} off={whyNotAct(state, token, a.id)} onClick={() => runAct(a)} />
+                  ))}
+                </div>
+              ))}
+            {current === 'pruebas' && (
+              <>
+                <div className="qb-group qb-abilities">
+                  <span className="qb-mode" role="group" aria-label="Tipo de tirada">
+                    {(['prueba', 'salvacion'] as const).map((k) => (
+                      <button key={k} className={checks === k ? 'on' : ''} aria-pressed={checks === k} onClick={() => setChecks(k)}>
+                        {k === 'prueba' ? 'Prueba' : 'Salvación'}
+                      </button>
+                    ))}
+                  </span>
+                  {ABILITIES.map((a) => (
+                    <button key={a} className="qb-btn ab" onClick={() => roll(d20(abilityBonus(a)), `${checks === 'salvacion' ? 'Salvación' : 'Prueba'} de ${ABILITY_NAME[a]}${modeLabel}`)} title={`${checks === 'prueba' ? 'Prueba' : 'Salvación'} de ${ABILITY_NAME[a]}`}>
+                      {ABILITY_LABEL[a]} <b>{formatMod(abilityBonus(a))}</b>
+                    </button>
+                  ))}
+                  {character && (
+                    <button className="qb-btn" onClick={rollInitiative}>
+                      Iniciativa <b>{formatMod(abilityMod(character.abilities.dex))}</b>
+                    </button>
+                  )}
+                </div>
+                {character && (
+                  <div className="qb-group">
+                    {SKILLS.map((s) => (
+                      <button key={s.id} className={`qb-btn sub ${character!.skills?.[s.id] ? 'trained' : ''}`} title={`${s.name} (${ABILITY_LABEL[s.ability]})`} onClick={() => roll(d20(skillBonus(character!, s.id)), `${s.name}${modeLabel}`)}>
+                        {s.name} <b>{formatMod(skillBonus(character!, s.id))}</b>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
 
-      <button className="btn ghost tiny qb-close" onClick={() => setCollapsed(true)} aria-label="Minimizar barra de acciones">
+      <button className="btn ghost tiny qb-close" onClick={() => setCollapsed(true)} aria-label="Minimizar barra de acciones" title="Minimizar">
         ▾
       </button>
     </div>

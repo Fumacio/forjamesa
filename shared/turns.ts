@@ -1,0 +1,216 @@
+// Economía del turno: acción, acción adicional, reacción, movimiento y alcance. La usan el servidor
+// (para validar) y la barra de acciones (para mostrar qué queda y por qué algo no se puede hacer).
+import type { Campaign, Character, Monster, Token, TurnState } from './types.ts';
+import { classLevels, levelIn, norm } from './classes.ts';
+import { abilityMod, proficiencyBonus } from './rules.ts';
+import { SRD_MONSTERS } from './srd.ts';
+
+export type Cost = 'accion' | 'adicional' | 'reaccion' | 'libre';
+export const COST_LABEL: Record<Cost, string> = { accion: 'Acción', adicional: 'Adicional', reaccion: 'Reacción', libre: 'Gratis' };
+
+type Table = Pick<Campaign, 'characters' | 'monsters' | 'combat' | 'map' | 'tokens'>;
+
+export const freshTurn = (): TurnState => ({
+  action: false, bonus: false, reaction: false, moved: 0, extraMove: 0, extraActions: 0, attacks: 0, bonusAttacks: 0, attacked: false,
+});
+export const turnOf = (t: Token): TurnState => t.turn ?? freshTurn();
+
+/** ¿Se aplican los límites a esta ficha? Solo en combate y si el DM no activó el modo libre. */
+export const limited = (c: Pick<Campaign, 'combat'>, t: Token) => c.combat.active && t.inCombat && !c.combat.free;
+
+const INCAPACITATED = ['Incapacitado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente'];
+const IMMOBILE = ['Agarrado', 'Apresado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente'];
+const firstOf = (t: Token, names: string[]) => names.find((n) => t.conditions.includes(n));
+
+export const monsterOf = (c: Pick<Campaign, 'monsters'>, t: Token): Monster | undefined =>
+  t.kind === 'monster' ? [...SRD_MONSTERS, ...c.monsters].find((m) => m.id === t.refId) : undefined;
+export const characterOf = (c: Pick<Campaign, 'characters'>, t: Token): Character | undefined =>
+  t.kind === 'pc' ? c.characters.find((x) => x.id === t.refId) : undefined;
+
+/** «9 m», «40 pies» o «30» -> pies. */
+export function parseFeet(text: string | number | undefined, fallback = 30): number {
+  if (typeof text === 'number') return text;
+  const m = /(\d+(?:[.,]\d+)?)\s*(m\b|metros?|pies|ft|')?/i.exec(text ?? '');
+  if (!m) return fallback;
+  const n = Number(m[1].replace(',', '.'));
+  return /^m/i.test(m[2] ?? '') ? Math.round(n / 1.5) * 5 : n;
+}
+
+export function speedOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): number {
+  if (firstOf(t, IMMOBILE) || (t.maxHp > 0 && t.hp <= 0)) return 0;
+  const ch = characterOf(c, t);
+  if (ch) return ch.speed;
+  const m = monsterOf(c, t);
+  return m ? parseFeet(m.speed) : 30;
+}
+
+/** Pies que le quedan por moverse en este turno. */
+export function movementLeft(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): number {
+  const s = speedOf(c, t);
+  if (!s) return 0;
+  const turn = turnOf(t);
+  return Math.max(0, s + turn.extraMove - turn.moved);
+}
+
+/** Arrastrarse estando derribado cuesta el doble. */
+export const moveFactor = (t: Token) => (t.conditions.includes('Derribado') ? 2 : 1);
+
+/** Distancia en pies entre dos fichas, contando casillas de borde a borde. */
+export function distanceFeet(a: Pick<Token, 'x' | 'y' | 'size'>, b: Pick<Token, 'x' | 'y' | 'size'>, feet: number) {
+  const gap = (p: number, ps: number, q: number, qs: number) => Math.max(0, q - (p + ps) + 1, p - (q + qs) + 1);
+  return Math.max(gap(a.x, a.size, b.x, b.size), gap(a.y, a.size, b.y, b.size)) * feet;
+}
+
+export const sideOf = (t: Token) => (t.kind === 'monster' ? 'enemigo' : 'aliado');
+
+/** Motivo por el que la ficha no puede gastar ese recurso ahora (null = puede). */
+export function whyNot(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost): string | null {
+  if (!limited(c, t) || cost === 'libre') return null;
+  const bad = firstOf(t, INCAPACITATED);
+  if (bad) return `${t.name} no puede actuar: está ${bad.toLowerCase()}`;
+  if (t.maxHp > 0 && t.hp <= 0) return `${t.name} está a 0 PG`;
+  const turn = turnOf(t);
+  if (cost === 'reaccion') return turn.reaction ? `${t.name} ya gastó su reacción (la recupera al empezar su turno)` : null;
+  if (c.combat.turnTokenId !== t.id) return `No es el turno de ${t.name}`;
+  if (cost === 'adicional') return turn.bonus ? `${t.name} ya gastó su acción adicional este turno` : null;
+  return turn.action && turn.extraActions <= 0 ? `${t.name} ya gastó su acción este turno` : null;
+}
+
+/** Como `whyNot`, pero para un ataque: cuentan los golpes que quedan de la acción de atacar. */
+export function whyNotAttack(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost): string | null {
+  if (!limited(c, t)) return null;
+  const turn = turnOf(t);
+  if (c.combat.turnTokenId === t.id && !firstOf(t, INCAPACITATED) && t.hp !== 0) {
+    if (cost === 'accion' && turn.attacks > 0) return null;
+    if (cost === 'adicional' && turn.bonusAttacks > 0) return null;
+  }
+  const why = whyNot(c, t, cost);
+  if (why) return why;
+  return cost === 'adicional' && !turn.attacked ? 'El ataque adicional exige haber atacado antes con la acción' : null;
+}
+
+const NUM: Record<string, number> = { dos: 2, tres: 3, cuatro: 4, cinco: 5 };
+
+/** Golpes que da la acción de atacar. */
+export function attacksPerAction(ch: Character | undefined, m: Monster | undefined): number {
+  if (ch) {
+    if (ch.attacksPerAction) return ch.attacksPerAction;
+    let n = 1;
+    for (const { name, level } of classLevels(ch)) {
+      if (name === 'guerrero') n = Math.max(n, level >= 20 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1);
+      else if (['barbaro', 'explorador', 'monje', 'paladin'].includes(name) && level >= 5) n = Math.max(n, 2);
+    }
+    if (n === 1 && ch.features?.some((f) => /^ataque adicional/i.test(f.name))) n = 2;
+    return n;
+  }
+  if (!m) return 1;
+  const text = [m.traits, ...m.actions.map((a) => `${a.name}: ${a.text}`)].join(' ');
+  const multi = /(?:multiataque|ataque múltiple)[:.]?\s*([^.]*)/i.exec(text)?.[1].toLowerCase();
+  if (!multi) return 1;
+  // «mordisco y dos garras» = 3; «dos espadas o dos arcos» = 2
+  const option = multi.split(/ o |;/)[0];
+  const total = option.split(/,| y /).reduce((a, part) => {
+    const w = part.trim().split(/\s+/).find((x) => NUM[x] || /^\d$/.test(x));
+    return a + (w ? (NUM[w] ?? Number(w)) : part.trim() ? 1 : 0);
+  }, 0);
+  return Math.max(2, Math.min(6, total));
+}
+
+const WEAPON_RANGE: [RegExp, number, number][] = [
+  [/arco largo/, 150, 600], [/arco|ballesta ligera/, 80, 320], [/ballesta de mano/, 30, 120], [/ballesta/, 100, 400],
+  [/lanzarrayos|lanzador de rayos/, 90, 300], [/honda/, 30, 120], [/dardo|cerbatana/, 20, 60], [/jabalina/, 30, 120],
+  [/alabarda|guja|pica\b|latigo/, 10, 10],
+];
+
+/** Alcance normal y máximo (pies) de un ataque: del campo propio o del texto del monstruo. */
+export function attackRange(a: { name?: string; range?: number; longRange?: number; text?: string }): { reach: number; max: number } {
+  if (a.range) return { reach: a.range, max: Math.max(a.range, a.longRange ?? 0) };
+  const text = a.text ?? '';
+  if (!text) {
+    const w = WEAPON_RANGE.find(([re]) => re.test(norm(a.name ?? '')));
+    if (w) return { reach: w[1], max: w[2] };
+  }
+  const far = /(\d+(?:[.,]\d+)?)\s*\/\s*(\d+)\s*(m\b|pies)?/i.exec(text);
+  if (far) {
+    const u = far[3] ?? 'pies';
+    return { reach: parseFeet(`${far[1]} ${u}`), max: parseFeet(`${far[2]} ${u}`) };
+  }
+  const near = /alcance\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(m\b|pies)/i.exec(text);
+  const r = near ? Math.max(5, parseFeet(`${near[1]} ${near[2]}`)) : 5;
+  return { reach: r, max: r };
+}
+
+export interface AttackOption {
+  id: string;
+  name: string;
+  toHit: number;
+  damage: string;
+  damageType: string;
+  reach: number;
+  max: number;
+  text: string;
+}
+
+const damageTypeOf = (text: string) => /(contundente|cortante|perforante|fuego|frío|relámpago|trueno|ácido|veneno|necrótico|radiante|psíquico|fuerza)/i.exec(text)?.[1].toLowerCase() ?? '';
+
+/** Ataques que puede hacer una ficha: los de su hoja (más el golpe desarmado) o los del monstruo. */
+export function attacksOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): AttackOption[] {
+  const ch = characterOf(c, t);
+  if (ch) {
+    const out: AttackOption[] = ch.attacks.map((a) => ({ id: a.id, name: a.name, toHit: a.toHit, damage: a.damage, damageType: a.damageType, text: '', ...attackRange(a) }));
+    if (!ch.attacks.some((a) => /desarmad|puñ/i.test(a.name))) {
+      const monk = levelIn(ch, 'monje');
+      const str = abilityMod(ch.abilities.str);
+      const mod = monk ? Math.max(str, abilityMod(ch.abilities.dex)) : str;
+      const die = monk >= 17 ? '1d10' : monk >= 11 ? '1d8' : monk >= 5 ? '1d6' : '1d4';
+      const damage = monk ? die + (mod < 0 ? mod : `+${mod}`) : String(Math.max(0, 1 + mod));
+      out.push({ id: 'desarmado', name: 'Golpe desarmado', toHit: mod + proficiencyBonus(ch.level), damage, damageType: 'contundente', reach: 5, max: 5, text: '' });
+    }
+    return out;
+  }
+  return (monsterOf(c, t)?.actions ?? [])
+    .filter((a) => a.toHit !== undefined)
+    .map((a) => ({ id: a.name, name: a.name, toHit: a.toHit!, damage: a.damage ?? '', damageType: damageTypeOf(a.text), text: a.text, ...attackRange({ text: a.text || 'cuerpo a cuerpo' }) }));
+}
+
+/** Ventaja y desventaja que salen de los estados, la distancia y el alcance. */
+export function attackEdge(c: Table, a: Token, b: Token, reach: number): { adv: string[]; dis: string[]; autoCrit: boolean } {
+  const adv: string[] = [];
+  const dis: string[] = [];
+  const d = distanceFeet(a, b, c.map.feetPerCell);
+  const ranged = reach > 10;
+  const has = (t: Token, n: string) => t.conditions.includes(n);
+  for (const n of ['Cegado', 'Envenenado', 'Asustado', 'Apresado', 'Derribado']) if (has(a, n)) dis.push(`${a.name} ${n.toLowerCase()}`);
+  for (const n of ['Invisible', 'Escondido', 'Ayudado']) if (has(a, n)) adv.push(`${a.name} ${n.toLowerCase()}`);
+  for (const n of ['Cegado', 'Aturdido', 'Paralizado', 'Inconsciente', 'Petrificado', 'Apresado', 'Iluminado']) if (has(b, n)) adv.push(`${b.name} ${n.toLowerCase()}`);
+  for (const n of ['Invisible', 'Esquivando', 'Borroso']) if (has(b, n)) dis.push(`${b.name} ${n.toLowerCase()}`);
+  if (has(b, 'Derribado')) (d <= 5 ? adv : dis).push(`${b.name} derribado`);
+  if (ranged && d > reach) dis.push('alcance largo');
+  if (ranged && c.tokens.some((t) => t.id !== a.id && t.onMap && !t.prop && t.kind !== 'object' && t.hp > 0 && sideOf(t) !== sideOf(a) && !firstOf(t, INCAPACITATED) && distanceFeet(a, t, c.map.feetPerCell) <= 5)) dis.push('enemigo pegado');
+  return { adv, dis, autoCrit: d <= 5 && (has(b, 'Paralizado') || has(b, 'Inconsciente')) };
+}
+
+export const canReact = (c: Pick<Campaign, 'combat'>, t: Token) => t.hp > 0 && !firstOf(t, INCAPACITATED) && whyNot(c, t, 'reaccion') === null;
+
+/** Acciones básicas que tiene cualquier criatura. */
+export const BASIC_ACTIONS: { id: string; name: string; text: string }[] = [
+  { id: 'esprintar', name: 'Esprintar', text: 'Sumas tu velocidad al movimiento de este turno.' },
+  { id: 'retirada', name: 'Retirarse', text: 'Tu movimiento no provoca ataques de oportunidad este turno.' },
+  { id: 'esquivar', name: 'Esquivar', text: 'Hasta tu próximo turno te atacan con desventaja y tienes ventaja en salvaciones de Destreza.' },
+  { id: 'ayudar', name: 'Ayudar', text: 'Das ventaja a la próxima prueba o ataque de un aliado.' },
+  { id: 'esconderse', name: 'Esconderse', text: 'Tiras Sigilo; si nadie te ve, tu próximo ataque tiene ventaja.' },
+  { id: 'agarrar', name: 'Agarrar', text: 'Atletismo contra Atletismo o Acrobacias de una criatura a 5 pies.' },
+  { id: 'empujar', name: 'Empujar', text: 'Atletismo contra Atletismo o Acrobacias: la derribas o la alejas 5 pies.' },
+  { id: 'preparar', name: 'Preparar', text: 'Dejas lista una acción que harás como reacción cuando pase lo que digas.' },
+  { id: 'usar', name: 'Usar objeto', text: 'Bebes una poción, abres un mecanismo, usas un objeto.' },
+];
+
+/** Hasta dónde puede arrastrarse una ficha ahora: pies, y casillas a la redonda. null = sin límite. */
+export function dragLimit(c: Pick<Campaign, 'characters' | 'monsters' | 'combat' | 'map'>, t: Token): { feet: number; cells: number } | null {
+  if (!limited(c, t) || !t.onMap) return null;
+  const feet = c.combat.turnTokenId === t.id ? movementLeft(c, t) : 0;
+  return { feet, cells: Math.floor(feet / (c.map.feetPerCell * moveFactor(t))) };
+}
+
+/** Pies que cuesta llevar la ficha de una casilla a otra. */
+export const moveCost = (c: Pick<Campaign, 'map'>, t: Token, dx: number, dy: number) => Math.max(Math.abs(dx), Math.abs(dy)) * c.map.feetPerCell * moveFactor(t);

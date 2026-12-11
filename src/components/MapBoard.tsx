@@ -1,19 +1,30 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CampaignView, DiceEvent, Ping, Token } from '../../shared/types.ts';
+import type { CampaignView, DiceEvent, SpellFx, Ping, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
+import { dragLimit, moveCost } from '../../shared/turns.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, tokenIcon } from './ui.tsx';
+import SpellEffects from './SpellEffects.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
 import MapEditor from './MapEditor.tsx';
 import { brushArea, lineCells, renderPaint } from '../lib/terrainPaint.ts';
 import { TERRAINS } from '../../shared/terrains.ts';
 import { ask } from '../lib/dialogs.tsx';
+import { setDropTarget } from '../lib/tokenDrag.ts';
+import type { DropApi } from './Board3D.tsx';
+import { aimPick, aimPlace, useAim } from '../lib/aim.ts';
+import { areaCells } from '../../shared/areas.ts';
+import { darkness, hasFog } from '../lib/fogCells.ts';
+import { CellsLayer, PopsLayer, WallsLayer } from './MapOverlays.tsx';
+import { DoorMenu, GroupBar, TokenMenu } from './TokenMenu.tsx';
+import MapsMenu from './MapsMenu.tsx';
+import type { LivePop } from '../lib/useCampaign.ts';
 
 // El motor 3D (three.js) solo se descarga si alguien activa el modo 3D
 const Board3D = lazy(() => import('./Board3D.tsx'));
 const DiceOverlay = lazy(() => import('./DiceOverlay.tsx'));
 
-type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase';
+type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door';
 
 interface Props {
   state: CampaignView;
@@ -27,6 +38,8 @@ interface Props {
   focus: { id: string; n: number } | null;
   /** Tiradas que llegan del servidor (públicas y privadas). */
   dice: DiceEvent[];
+  fx: (SpellFx & { id: string })[];
+  pops: LivePop[];
 }
 
 const FOLLOW_KEY = 'forjamesa.seguirTurno';
@@ -54,12 +67,14 @@ interface View {
 
 type Drag =
   | { kind: 'pan'; startX: number; startY: number; view: View }
-  | { kind: 'token'; id: string; cellX: number; cellY: number; offX: number; offY: number; moved: boolean }
+  | { kind: 'token'; id: string; cellX: number; cellY: number; offX: number; offY: number; moved: boolean; group?: string[] }
+  | { kind: 'wall'; from: [number, number]; to: [number, number]; door: boolean }
+  | { kind: 'box'; from: [number, number]; to: [number, number] }
   | { kind: 'ruler'; from: [number, number]; to: [number, number] }
   | { kind: 'fog'; cells: Set<string>; reveal: boolean; last: [number, number] }
   | { kind: 'paint' };
 
-export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus, dice }: Props) {
+export default function MapBoard({ state, dispatch, pings, sendPing, campaignId, selected, onSelect: setSelected, focus, dice, fx, pops }: Props) {
   const { map } = state;
   // Tiradas públicas recientes: se lanzan sobre la mesa (3D) o sobre el mapa (2D)
   const diceSeen = useRef<Set<string> | null>(null);
@@ -95,6 +110,15 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [mapsOpen, setMapsOpen] = useState(false);
+  const aim = useAim();
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  // Varias fichas a la vez (Ctrl + clic o Ctrl + arrastrar un recuadro)
+  const [multi, setMulti] = useState<string[]>([]);
+  // En combate la ficha no abre sus controles sola (tapan el mapa): se piden con clic derecho
+  const [card, setCard] = useState<string | null>(null);
+  useEffect(() => setCard(state.combat.active ? null : selected), [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [menu, setMenu] = useState<{ kind: 'token' | 'wall'; id: string; x: number; y: number } | null>(null);
   const [mode3d, setMode3d] = useState(readMode3d);
   const [paintTerrain, setPaintTerrain] = useState('mazmorra');
   // Cambios de pintura aún no confirmados por el servidor (se ven al instante)
@@ -289,26 +313,27 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     was3d.current = mode3d;
   }, [mode3d, fit]);
 
-  const revealed = useMemo(() => new Set(map.revealed), [map.revealed]);
+  const dark = useMemo(() => darkness(map, state.seen, isGm), [map.fogEnabled, map.revealed, map.vision, map.explored, state.seen, isGm]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fogOn = hasFog(map);
   const pendingFog = drag?.kind === 'fog' ? drag : null;
 
   // Niebla de guerra: un píxel por celda, escalado con CSS
   useEffect(() => {
     const cv = fogRef.current;
-    if (!cv || !map.fogEnabled) return;
+    if (!cv || !fogOn) return;
     cv.width = map.cols;
     cv.height = map.rows;
     const ctx = cv.getContext('2d')!;
     ctx.clearRect(0, 0, map.cols, map.rows);
-    ctx.fillStyle = '#07060c';
+    // Negro: nunca visto. Penumbra: ya explorado pero fuera de la vista ahora
     for (let y = 0; y < map.rows; y++)
       for (let x = 0; x < map.cols; x++) {
-        const k = `${x},${y}`;
-        let vis = revealed.has(k);
-        if (pendingFog?.cells.has(k)) vis = pendingFog.reveal;
-        if (!vis) ctx.fillRect(x, y, 1, 1);
+        const d = dark(`${x},${y}`, pendingFog);
+        if (!d) continue;
+        ctx.fillStyle = d === 2 ? '#07060c' : isGm ? 'rgba(7,6,12,0.45)' : 'rgba(7,6,12,0.62)';
+        ctx.fillRect(x, y, 1, 1);
       }
-  }, [map.fogEnabled, map.cols, map.rows, revealed, pendingFog, mode3d]);
+  }, [fogOn, map.cols, map.rows, dark, pendingFog, mode3d, isGm]);
 
   const toWorld = (clientX: number, clientY: number) => {
     const r = viewportRef.current!.getBoundingClientRect();
@@ -319,6 +344,30 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     return [Math.max(0, Math.min(map.cols - 1, Math.floor(w.x / cell))), Math.max(0, Math.min(map.rows - 1, Math.floor(w.y / cell)))];
   };
   const brushCells = (cx: number, cy: number) => brushArea(cx, cy, brush, map.cols, map.rows);
+
+  // Personajes y criaturas que se sueltan desde las listas
+  const drop3d = useRef<DropApi | null>(null);
+  const [dropHint, setDropHint] = useState<{ x: number; y: number; size: number } | null>(null);
+  useEffect(() => {
+    setDropTarget((phase, item, clientX, clientY) => {
+      const over = phase !== 'end' && !!viewportRef.current?.contains(document.elementFromPoint(clientX, clientY));
+      const c = over ? (mode3d ? drop3d.current?.cellAt(clientX, clientY) : toCell(clientX, clientY)) : null;
+      const mid = Math.floor((item.size - 1) / 2);
+      const at = c
+        ? { x: Math.max(0, Math.min(map.cols - item.size, c[0] - mid)), y: Math.max(0, Math.min(map.rows - item.size, c[1] - mid)), size: item.size }
+        : null;
+      if (phase === 'drop' && at)
+        dispatch(
+          item.kind === 'character'
+            ? { type: 'token/addCharacter', characterId: item.id, x: at.x, y: at.y }
+            : { type: 'token/addMonster', monsterId: item.id, hidden: item.hidden, x: at.x, y: at.y },
+        );
+      if (mode3d) drop3d.current?.hint(phase === 'move' ? at : null);
+      else setDropHint((old) => (phase !== 'move' ? null : old && at && old.x === at.x && old.y === at.y ? old : at));
+      return !!at;
+    });
+    return () => setDropTarget(null);
+  });
 
   // Zoom con la rueda. Se registra como listener nativo no pasivo para poder cancelar el
   // desplazamiento de la página (y el zoom del navegador con Ctrl/pinza en el panel táctil).
@@ -350,8 +399,58 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     if ((e.target as HTMLElement).closest('.map-ui, .modal-backdrop')) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const [cx, cy] = toCell(e.clientX, e.clientY);
+    const target = e.target as HTMLElement;
+    const tokenHit = target.closest<HTMLElement>('[data-token]');
+    const hitToken = tokenHit ? state.tokens.find((x) => x.id === tokenHit.dataset.token) : undefined;
+    // Clic derecho sobre una ficha o una pared: su menú
+    if (e.button === 2) {
+      if (hitToken && canControl(state, hitToken)) {
+        setSelected(hitToken.id);
+        setMenu({ kind: 'token', id: hitToken.id, x: e.clientX, y: e.clientY });
+        return;
+      }
+      const wallId = (target.closest('[data-wall]') as HTMLElement | null)?.dataset.wall;
+      if (wallId && isGm) {
+        setMenu({ kind: 'wall', id: wallId, x: e.clientX, y: e.clientY });
+        return;
+      }
+    }
+    // Apuntando un ataque o conjuro: el clic elige a quién o dónde
+    if (aim && e.button === 0 && tool === 'select' && !e.altKey) {
+      if (hitToken && aim.ok.has(hitToken.id) && !aim.area) return aimPick(hitToken.id);
+      if (aim.area) {
+        const w = toWorld(e.clientX, e.clientY);
+        return aimPlace({ x: w.x / cell, y: w.y / cell });
+      }
+      if (!hitToken) return setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, view });
+    }
+    // Puertas: un clic las abre o cierra
+    const doorId = (target.closest('[data-door]') as HTMLElement | null)?.dataset.door;
+    if (doorId && e.button === 0 && tool === 'select') {
+      dispatch({ type: 'door/toggle', id: doorId });
+      return;
+    }
+    if ((tool === 'wall' || tool === 'door') && isGm && e.button === 0) {
+      const w = toWorld(e.clientX, e.clientY);
+      const p: [number, number] = [Math.max(0, Math.min(map.cols, Math.round(w.x / cell))), Math.max(0, Math.min(map.rows, Math.round(w.y / cell)))];
+      setDrag({ kind: 'wall', from: p, to: p, door: tool === 'door' });
+      return;
+    }
+    if (tool === 'select' && e.button === 0 && (e.ctrlKey || e.metaKey)) {
+      if (hitToken) {
+        if (!canControl(state, hitToken)) return;
+        const base = multi.length ? multi : selected ? [selected] : [];
+        setMulti(base.includes(hitToken.id) ? base.filter((x) => x !== hitToken.id) : [...base, hitToken.id]);
+        setSelected(hitToken.id);
+        return;
+      }
+      const w = toWorld(e.clientX, e.clientY);
+      setDrag({ kind: 'box', from: [w.x, w.y], to: [w.x, w.y] });
+      return;
+    }
 
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+    const onToken = isGm && tool === 'select' && !!(e.target as HTMLElement).closest('[data-token]');
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && !onToken)) {
       setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, view });
       return;
     }
@@ -380,17 +479,25 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       const t = state.tokens.find((x) => x.id === tokenEl.dataset.token);
       if (t) {
         setSelected(t.id);
+        const group = multi.includes(t.id) && multi.length > 1 ? multi : undefined;
+        if (!group) setMulti([]);
         if (canControl(state, t)) {
-          setDrag({ kind: 'token', id: t.id, cellX: t.x, cellY: t.y, offX: cx - t.x, offY: cy - t.y, moved: false });
+          setDrag({ kind: 'token', id: t.id, cellX: t.x, cellY: t.y, offX: cx - t.x, offY: cy - t.y, moved: false, group });
         }
         return;
       }
     }
     setSelected(null);
+    setMulti([]);
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, view });
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (aim?.area && !mode3d) {
+      const w = toWorld(e.clientX, e.clientY);
+      const h = { x: Math.round((w.x / cell) * 2) / 2, y: Math.round((w.y / cell) * 2) / 2 };
+      if (!hover || hover.x !== h.x || hover.y !== h.y) setHover(h);
+    }
     if (!drag) return;
     if (drag.kind === 'pan') {
       setView({ ...drag.view, x: drag.view.x + e.clientX - drag.startX, y: drag.view.y + e.clientY - drag.startY });
@@ -403,6 +510,13 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       const nx = Math.max(0, Math.min(map.cols - size, cx - drag.offX));
       const ny = Math.max(0, Math.min(map.rows - size, cy - drag.offY));
       if (nx !== drag.cellX || ny !== drag.cellY) setDrag({ ...drag, cellX: nx, cellY: ny, moved: true });
+    } else if (drag.kind === 'wall') {
+      const w = toWorld(e.clientX, e.clientY);
+      const p: [number, number] = [Math.max(0, Math.min(map.cols, Math.round(w.x / cell))), Math.max(0, Math.min(map.rows, Math.round(w.y / cell)))];
+      if (p[0] !== drag.to[0] || p[1] !== drag.to[1]) setDrag({ ...drag, to: p });
+    } else if (drag.kind === 'box') {
+      const w = toWorld(e.clientX, e.clientY);
+      setDrag({ ...drag, to: [w.x, w.y] });
     } else if (drag.kind === 'ruler') {
       if (cx !== drag.to[0] || cy !== drag.to[1]) setDrag({ ...drag, to: [cx, cy] });
     } else if (drag.kind === 'paint') {
@@ -416,9 +530,23 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     }
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
     if (!drag) return;
-    if (drag.kind === 'token' && drag.moved) dispatch({ type: 'token/move', id: drag.id, x: drag.cellX, y: drag.cellY });
+    // Mayús + arrastrar: el DM recoloca la ficha sin gastar movimiento
+    if (drag.kind === 'token' && drag.moved) {
+      const t = state.tokens.find((x) => x.id === drag.id);
+      if (drag.group && t) dispatch({ type: 'tokens/move', ids: drag.group, dx: drag.cellX - t.x, dy: drag.cellY - t.y });
+      else dispatch({ type: 'token/move', id: drag.id, x: drag.cellX, y: drag.cellY, force: (isGm && e.shiftKey) || undefined });
+    }
+    if (drag.kind === 'wall' && (drag.from[0] !== drag.to[0] || drag.from[1] !== drag.to[1]))
+      dispatch({ type: 'walls/add', walls: [{ x1: drag.from[0], y1: drag.from[1], x2: drag.to[0], y2: drag.to[1], door: drag.door || undefined }] });
+    if (drag.kind === 'box') {
+      const [x0, x1] = [Math.min(drag.from[0], drag.to[0]) / cell, Math.max(drag.from[0], drag.to[0]) / cell];
+      const [y0, y1] = [Math.min(drag.from[1], drag.to[1]) / cell, Math.max(drag.from[1], drag.to[1]) / cell];
+      const ids = visibleTokens.filter((t) => canControl(state, t) && t.x + t.size > x0 && t.x < x1 && t.y + t.size > y0 && t.y < y1).map((t) => t.id);
+      setMulti(ids);
+      setSelected(ids[0] ?? null);
+    }
     if (drag.kind === 'ruler') setRuler({ from: drag.from, to: drag.to });
     if (drag.kind === 'fog') dispatch({ type: 'fog/paint', cells: [...drag.cells], reveal: drag.reveal });
     if (drag.kind === 'paint') endStroke();
@@ -428,7 +556,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   // Teclas rápidas
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).matches('input, textarea, select')) return;
+      // Deshacer y rehacer (DM)
+      if (isGm && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          dispatch({ type: 'history/undo' });
+        } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          dispatch({ type: 'history/redo' });
+        }
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isGm && state.combat.active && (e.key === 'n' || e.key === 'N')) dispatch({ type: 'combat/next' });
       if (isGm && state.combat.active && (e.key === 'b' || e.key === 'B')) dispatch({ type: 'combat/prev' });
       if (e.key === 'c' || e.key === 'C') {
@@ -436,21 +576,37 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         if (t) panTo(t);
       }
       const keys: Record<string, Tool> = { v: 'select', r: 'ruler', p: 'ping' };
-      if (isGm) Object.assign(keys, { f: 'reveal', h: 'hide', t: 'paint' });
+      if (isGm) Object.assign(keys, { f: 'reveal', h: 'hide', t: 'paint', w: 'wall', d: 'door' });
       const t = keys[e.key.toLowerCase()];
       if (t) setTool(t);
       if (e.key === 'Escape') {
         setSelected(null);
+        setMulti([]);
         setRuler(null);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selected && isGm) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && multi.length > 1 && isGm) {
+        const n = multi.length;
+        ask(`¿Quitar ${n} fichas de la mesa?`, { confirm: 'Quitar', danger: true }).then((ok) => {
+          if (ok) dispatch({ type: 'tokens/bulk', ids: multi, op: 'remove' }).then(() => setMulti([]));
+        });
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected && isGm) {
         const tok = state.tokens.find((x) => x.id === selected);
         if (tok) ask(`¿Quitar ${tok.name} de la mesa?`, { confirm: 'Quitar', danger: true }).then((ok) => ok && dispatch({ type: 'token/remove', id: tok.id }));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isGm, selected, state.tokens, state.combat, dispatch, panTo, setSelected]);
+  }, [isGm, selected, multi, state.tokens, state.combat, dispatch, panTo, setSelected]);
+
+  // Zona a la que llega la ficha que se arrastra con el movimiento que le queda
+  const dragged = drag?.kind === 'token' ? state.tokens.find((t) => t.id === drag.id) : undefined;
+  const limit = dragged && dragLimit(state, dragged);
+  const reach = dragged && limit && {
+    x: Math.max(0, dragged.x - limit.cells),
+    y: Math.max(0, dragged.y - limit.cells),
+    w: Math.min(map.cols, dragged.x + dragged.size + limit.cells) - Math.max(0, dragged.x - limit.cells),
+    h: Math.min(map.rows, dragged.y + dragged.size + limit.cells) - Math.max(0, dragged.y - limit.cells),
+  };
 
   const activeRuler = drag?.kind === 'ruler' ? drag : ruler;
   const visibleTokens = useMemo(
@@ -458,15 +614,23 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       state.tokens.filter((t) => {
         if (!t.onMap) return false;
         if (isGm || !map.fogEnabled || canControl(state, t) || t.kind === 'pc') return true;
-        return revealed.has(`${t.x},${t.y}`);
+        return dark(`${t.x},${t.y}`) === 0;
       }),
-    [state, isGm, map.fogEnabled, revealed],
+    [state, isGm, map.fogEnabled, dark],
   );
   const icons = useMemo(
     () => Object.fromEntries(state.tokens.map((t) => [t.id, tokenIcon(t, state.characters)])),
     [state.tokens, state.characters],
   );
   const selectedToken = state.tokens.find((t) => t.id === selected);
+  const aimFrom = aim?.from ? state.tokens.find((t) => t.id === aim.from && t.onMap) : undefined;
+  const aimCells = aim ? Math.round(aim.max / map.feetPerCell) : 0;
+  const aimArea = useMemo(() => {
+    if (!aim?.area) return null;
+    const at = aim.at ?? hover;
+    if (!at) return null;
+    return { cells: areaCells(aim.area, aim.area.from === 'yo' && aimFrom ? aimFrom : null, at, map), placed: !!aim.at };
+  }, [aim, hover, aimFrom, map]);
 
   const tools: { id: Tool; icon: string; label: string; gm?: boolean }[] = [
     { id: 'select', icon: 'mover', label: 'Mover y seleccionar (V)' },
@@ -476,6 +640,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     { id: 'hide', icon: 'niebla', label: 'Cubrir con niebla (H)', gm: true },
     { id: 'paint', icon: 'pincel', label: 'Pintar terreno (T)', gm: true },
     { id: 'erase', icon: 'goma', label: 'Borrar terreno pintado', gm: true },
+    { id: 'wall', icon: 'prop-muro', label: 'Dibujar paredes (W): arrastra de esquina a esquina. Clic derecho en una para borrarla', gm: true },
+    { id: 'door', icon: 'prop-puerta', label: 'Poner puertas (D): arrastra de esquina a esquina. Clic en una puerta la abre o cierra', gm: true },
   ];
 
   return (
@@ -512,11 +678,24 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             onPaintEnd={endStroke}
             canControl={(t) => canControl(state, t)}
             onSelect={setSelected}
-            onMove={(id, x, y) => dispatch({ type: 'token/move', id, x, y })}
+            onMove={(id, x, y, force) => dispatch({ type: 'token/move', id, x, y, force: (isGm && force) || undefined })}
             onPing={(x, y) => sendPing({ x, y, color: isGm ? '#e0a84f' : '#5fa8ff' })}
             onFog={(cells, reveal) => dispatch({ type: 'fog/paint', cells, reveal })}
             dice={throws}
             onDiceSettled={onDiceSettled}
+            fx={fx}
+            dropRef={drop3d}
+            dark={dark}
+            pops={pops}
+            onDoor={(id) => dispatch({ type: 'door/toggle', id })}
+            onWall={(a, b, door) => dispatch({ type: 'walls/add', walls: [{ x1: a[0], y1: a[1], x2: b[0], y2: b[1], door: door || undefined }] })}
+            onMenu={(kind, id, x, y) => {
+              const t = kind === 'token' ? state.tokens.find((k) => k.id === id) : undefined;
+              if (kind === 'token' && (!t || !canControl(state, t))) return;
+              if (kind === 'wall' && !isGm) return;
+              if (t) setSelected(t.id);
+              setMenu({ kind, id, x, y });
+            }}
           />
         </Suspense>
       ) : (
@@ -530,7 +709,14 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         )}
         <canvas ref={paintRef} className="map-paint" style={{ width: W, height: H, display: paint.canvas ? undefined : 'none' }} />
         <div className="map-vignette" />
-        {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
+        {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px`, ['--w' as string]: `${Math.max(1.4, 1.1 / view.scale)}px` }} />}
+        {reach && <div className="map-reach" style={{ left: reach.x * cell, top: reach.y * cell, width: reach.w * cell, height: reach.h * cell }} />}
+
+        {aimFrom && aim && aim.max > 0 && !aim.area && (
+          <div className="map-reach aim-range" style={{ left: (aimFrom.x - aimCells) * cell, top: (aimFrom.y - aimCells) * cell, width: (aimFrom.size + 2 * aimCells) * cell, height: (aimFrom.size + 2 * aimCells) * cell }} />
+        )}
+        {aimArea && <CellsLayer cells={aimArea.cells} cell={cell} className={`area-cells ${aimArea.placed ? 'placed' : ''}`} />}
+        {dropHint && <div className="map-drop" style={{ left: dropHint.x * cell, top: dropHint.y * cell, width: dropHint.size * cell, height: dropHint.size * cell }} />}
 
         {visibleTokens.map((t) => {
           const dragging = drag?.kind === 'token' && drag.id === t.id;
@@ -547,14 +733,26 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
               isTurn={state.combat.active && state.combat.turnTokenId === t.id}
               selected={selected === t.id}
               dragging={dragging}
-              moved={dragging ? Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) * map.feetPerCell : 0}
+              moved={dragging ? moveCost(state, t, x - t.x, y - t.y) : 0}
+              left={dragging ? (dragLimit(state, t)?.feet ?? null) : null}
+              aim={!aim || aim.area ? null : aim.picked.includes(t.id) ? 'picked' : aim.ok.has(t.id) ? 'ok' : t.id === aim.from ? null : 'no'}
+              multi={multi.length > 1 && multi.includes(t.id)}
             />
           );
         })}
 
-        {map.fogEnabled && <canvas ref={fogRef} className={`fog ${isGm ? 'gm' : ''}`} style={{ width: W, height: H }} />}
+        {(map.walls?.length || drag?.kind === 'wall') && (
+          <WallsLayer walls={map.walls ?? []} cell={cell} isGm={isGm} erasing={tool === 'wall' || tool === 'door'} draft={drag?.kind === 'wall' ? { x1: drag.from[0], y1: drag.from[1], x2: drag.to[0], y2: drag.to[1], door: drag.door } : null} />
+        )}
+        {fogOn && <canvas ref={fogRef} className={`fog ${isGm ? 'gm' : ''}`} style={{ width: W, height: H }} />}
 
         {activeRuler && <RulerView r={activeRuler} cell={cell} feet={map.feetPerCell} />}
+
+        <SpellEffects fx={fx} cell={cell} />
+        <PopsLayer pops={pops} tokens={state.tokens} cell={cell} scale={view.scale} />
+        {drag?.kind === 'box' && (
+          <div className="select-box" style={{ left: Math.min(drag.from[0], drag.to[0]), top: Math.min(drag.from[1], drag.to[1]), width: Math.abs(drag.to[0] - drag.from[0]), height: Math.abs(drag.to[1] - drag.from[1]) }} />
+        )}
 
         {pings.map((p) => (
           <div key={p.id} className="ping" style={{ left: p.x * cell, top: p.y * cell, borderColor: p.color }}>
@@ -612,7 +810,40 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           </button>
         </div>
         {isGm && (
+          <div className="tb-group" role="group" aria-label="Deshacer">
+            <button className="tool" disabled={!state.undo} title={state.undo ? `Deshacer: ${state.undo} (Ctrl+Z)` : 'Nada que deshacer'} aria-label="Deshacer" onClick={() => dispatch({ type: 'history/undo' })}>
+              ↶
+            </button>
+            <button className="tool" disabled={!state.redo} title={state.redo ? `Rehacer: ${state.redo} (Ctrl+Y)` : 'Nada que rehacer'} aria-label="Rehacer" onClick={() => dispatch({ type: 'history/redo' })}>
+              ↷
+            </button>
+          </div>
+        )}
+        {isGm && (
           <div className="tb-group" role="group" aria-label="Mapa">
+            <button className={`tb-labeled ${mapsOpen ? 'on' : ''}`} aria-pressed={mapsOpen} onClick={() => setMapsOpen((v) => !v)} title="Cambiar de mapa o preparar otro">
+              {state.mapList?.find((m) => m.active)?.name ?? 'Mapas'} ▾
+            </button>
+            <button
+              className={`tool ${map.vision ? 'active' : ''}`}
+              title={map.vision ? 'Visión activada: cada jugador ve lo que ven sus personajes (clic para desactivar)' : 'Activar visión: las paredes tapan y solo se ve lo que ven los personajes'}
+              aria-label="Visión de los personajes"
+              aria-pressed={!!map.vision}
+              onClick={() => dispatch({ type: 'map/update', patch: { vision: !map.vision } })}
+            >
+              👁
+            </button>
+            {map.vision && (
+              <button
+                className={`tool ${map.light === 'oscuridad' ? 'active' : ''}`}
+                title={map.light === 'oscuridad' ? 'Está oscuro: solo se ve con luz o visión en la oscuridad (clic para que sea de día)' : 'Es de día (clic para que esté oscuro)'}
+                aria-label="Oscuridad"
+                aria-pressed={map.light === 'oscuridad'}
+                onClick={() => dispatch({ type: 'map/update', patch: { light: map.light === 'oscuridad' ? 'dia' : 'oscuridad' } })}
+              >
+                {map.light === 'oscuridad' ? '☾' : '☀'}
+              </button>
+            )}
             <button
               className={`tool ${map.showGrid ? 'active' : ''}`}
               title={map.showGrid ? 'Ocultar grilla' : 'Mostrar grilla'}
@@ -639,6 +870,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           </div>
         )}
       </div>
+
+      {isGm && state.partyMapId && state.partyMapId !== state.mapList?.find((m) => m.active)?.id && (
+        <div className="map-ui party-banner" role="status">
+          Estás preparando este mapa. Los jugadores siguen en «{state.mapList?.find((m) => m.id === state.partyMapId)?.name}».
+          <button className="btn tiny" onClick={() => dispatch({ type: 'maps/switch', id: state.partyMapId!, bring: false })}>
+            Volver
+          </button>
+          <button className="btn tiny primary" onClick={() => dispatch({ type: 'maps/switch', id: state.mapList!.find((m) => m.active)!.id, bring: true })}>
+            Llevar al grupo aquí
+          </button>
+        </div>
+      )}
+      {mapsOpen && isGm && <MapsMenu state={state} dispatch={dispatch} onClose={() => setMapsOpen(false)} />}
 
       {editorOpen && isGm && (
         <MapEditor
@@ -688,24 +932,42 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         </div>
       </div>
 
-            {selectedToken && (
+      {multi.length > 1 ? (
+        <GroupBar tokens={state.tokens.filter((t) => multi.includes(t.id))} dispatch={dispatch} onClear={() => setMulti([])} />
+      ) : selectedToken && card === selectedToken.id && (
         <div className="map-ui token-float">
           <div className="row">
             <strong>{selectedToken.name}</strong>
             <span className="spacer" />
             {selectedToken.ac >= 0 && !selectedToken.prop && <span className="pill">CA {selectedToken.ac}</span>}
-            <button className="btn ghost tiny" onClick={() => setSelected(null)}>
+            <button className="btn ghost tiny" onClick={() => setCard(null)} aria-label="Cerrar">
               ✕
             </button>
           </div>
           <TokenCard state={state} token={selectedToken} dispatch={dispatch} />
         </div>
       )}
+      {menu?.kind === 'token' && (() => {
+        const t = state.tokens.find((x) => x.id === menu.id);
+        return t ? <TokenMenu state={state} token={t} x={menu.x} y={menu.y} dispatch={dispatch} onClose={() => setMenu(null)} onOpen={() => {
+          setSelected(t.id);
+          setCard(t.id);
+        }} onCenter={() => panTo(t)} /> : null;
+      })()}
+      {menu?.kind === 'wall' && (() => {
+        const w = map.walls?.find((x) => x.id === menu.id);
+        return w ? <DoorMenu wall={w} x={menu.x} y={menu.y} dispatch={dispatch} onClose={() => setMenu(null)} /> : null;
+      })()}
 
       {!mode3d && throws.length > 0 && (
         <Suspense fallback={null}>
           <DiceOverlay events={throws} onSettled={onDiceSettled} />
         </Suspense>
+      )}
+      {fx.length > 0 && (
+        <div key={fx[fx.length - 1].id} className="spell-banner" role="status" style={{ ['--spell' as string]: fx[fx.length - 1].color }}>
+          {fx[fx.length - 1].by} lanza <b>{fx[fx.length - 1].name}</b>
+        </div>
       )}
       {banner && (
         <div key={banner.id} className={`dice-banner ${banner.crit ?? ''}`} role="status">
@@ -731,6 +993,9 @@ function TokenView({
   selected,
   dragging,
   moved,
+  left,
+  aim,
+  multi,
 }: {
   t: Token;
   cell: number;
@@ -741,6 +1006,9 @@ function TokenView({
   selected: boolean;
   dragging: boolean;
   moved: number;
+  left: number | null; // pies que le quedan; null = sin límite
+  aim?: 'ok' | 'no' | 'picked' | null;
+  multi?: boolean;
 }) {
   const px = cell * t.size;
   const down = t.hp === 0;
@@ -761,7 +1029,7 @@ function TokenView({
   return (
     <div
       data-token={t.id}
-      className={`token kind-${t.kind} ${isTurn ? 'turn' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${down ? 'down' : ''} ${t.hidden ? 'hidden-token' : ''}`}
+      className={`token kind-${t.kind} ${isTurn ? 'turn' : ''} ${selected ? 'selected' : ''} ${dragging ? 'dragging' : ''} ${down ? 'down' : ''} ${t.hidden ? 'hidden-token' : ''} ${aim ? `aim-${aim}` : ''} ${multi ? 'multi' : ''}`}
       style={{ left: x * cell, top: y * cell, width: px, height: px, ['--c' as string]: t.color }}
       title={t.name}
     >
@@ -770,8 +1038,8 @@ function TokenView({
       </div>
       {number && <span className="token-num">{number}</span>}
       {dragging && moved > 0 && (
-        <span className="token-moved">
-          {moved} pies · {(moved * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m
+        <span className={`token-moved ${left !== null && moved > left ? 'over' : ''}`}>
+          {left !== null ? `${moved} de ${left} pies` : `${moved} pies · ${(moved * 0.3).toLocaleString('es', { maximumFractionDigits: 1 })} m`}
         </span>
       )}
       {t.conditions.length > 0 && (
