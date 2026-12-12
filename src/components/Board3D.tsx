@@ -17,6 +17,7 @@ import { aimPick, aimPlace, getAim, useAim } from '../lib/aim.ts';
 import { areaCells } from '../../shared/areas.ts';
 import type { Dark, FogStroke } from '../lib/fogCells.ts';
 import type { LivePop } from '../lib/useCampaign.ts';
+import { CLASS_BY_ID, classLevels, raceInfo } from '../../shared/classes.ts';
 
 export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door';
 
@@ -1206,7 +1207,9 @@ function modelFor(t: Token, characters: Character[]): { key: string; build: () =
   if (t.kind === 'pc') {
     const race = ch?.race ?? 'humano';
     const cls = ch?.className ?? '';
-    return { key: `pc:${race}:${cls}`, build: () => figureModel(characterFigure(race, cls), () => buildCharacter(race, cls, t.color)) };
+    const look = ch?.look;
+    const hbr = raceInfo(race);
+    return { key: `pc:${race}:${cls}:${look ? JSON.stringify(look) : ''}:${hbr?.hb ? hbr.body + JSON.stringify(hbr.look ?? '') : ''}:${CLASS_BY_ID.get(classLevels({ className: cls, level: 1 })[0]?.name ?? '')?.outfit ?? ''}`, build: () => figureModel(characterFigure(race, cls, look), () => buildCharacter(race, cls, t.color)) };
   }
   if (t.kind === 'monster') {
     const k = monsterLook(t.refId, t.name);

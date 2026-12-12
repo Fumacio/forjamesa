@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../three/dice.ts';
 import { characterFigure, figureModel } from '../three/gltfCharacters.ts';
+import type { MiniLook } from '../../shared/miniLook.ts';
 
 /** Miniatura 3D de la raza con la ropa de su clase. Se arrastra para girarla. */
-export default function MiniPreview({ race, className }: { race: string; className: string }) {
+export default function MiniPreview({ race, className, look, big }: { race: string; className: string; look?: MiniLook; big?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const figure = useRef<THREE.Group | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
@@ -57,7 +58,7 @@ export default function MiniPreview({ race, className }: { race: string; classNa
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
-    const f = figureModel(characterFigure(race, className), () => new THREE.Group());
+    const f = figureModel(characterFigure(race, className, look), () => new THREE.Group());
     f.position.y = 0.02;
     s.add(f);
     figure.current = f;
@@ -69,12 +70,12 @@ export default function MiniPreview({ race, className }: { race: string; classNa
         if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
       });
     };
-  }, [race, className]);
+  }, [race, className, JSON.stringify(look)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div
       ref={host}
-      className="mini-preview"
+      className={big ? "mini-preview big" : "mini-preview"}
       role="img"
       aria-label={`Miniatura: ${race} ${className}`}
       title="Arrastra para girarla"

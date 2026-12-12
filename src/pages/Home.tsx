@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CampaignSummary } from '../../shared/types.ts';
 import { forget, knownCampaigns, remember, savedName, saveName } from '../lib/session.ts';
-import { Logo } from '../components/ui.tsx';
+import { Avatar, classIcon, Logo } from '../components/ui.tsx';
 
 export default function Home() {
   const nav = useNavigate();
@@ -136,10 +136,19 @@ export default function Home() {
                     <span className={`role ${k.gmKey ? 'gm' : ''}`}>{k.gmKey ? 'DM' : `Jugador · ${k.playerName}`}</span>
                     {s?.description && <p className="muted small">{s.description}</p>}
                     {!s && Object.keys(summaries).length > 0 && <p className="muted small">No disponible en este servidor</p>}
+                    {s?.roster && s.roster.length > 0 && (
+                      <ul className="known-roster" aria-label={`Personajes de ${s.name}`}>
+                        {s.roster.map((c, i) => (
+                          <li key={i} title={`${c.className} ${c.level}${c.player ? ` · ${c.player}` : ' · PNJ'}`}>
+                            <Avatar name={c.name} color={c.color} imageUrl={c.imageUrl} icon={classIcon(c.className)} size={30} />
+                            <span>{c.name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <div className="known-meta">
                     {s && <span className="pill">Código {s.joinCode}</span>}
-                    {s && <span className="muted small">{s.characters} personajes</span>}
                     <button
                       className="btn ghost small"
                       title="Quitar de la lista"

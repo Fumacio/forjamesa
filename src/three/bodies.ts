@@ -2,7 +2,8 @@
 // El cuerpo se arma con primitivas sujetas al esqueleto de los modelos KayKit: sin clase queda en ropa interior;
 // con clase, se le ponen encima las piezas del modelo de esa clase y sus accesorios.
 import * as THREE from 'three';
-import { classLevels, norm, raceInfo } from '../../shared/classes.ts';
+import { CLASS_BY_ID, classLevels, norm, raceInfo } from '../../shared/classes.ts';
+import type { MiniLook } from '../../shared/miniLook.ts';
 
 export interface RaceLook {
   skin: string;
@@ -12,8 +13,11 @@ export interface RaceLook {
   eyes?: string;
   glow?: boolean;
   hair?: string;
-  hairStyle?: 'corto' | 'largo' | 'cresta' | 'mono' | 'alborotado';
+  hairStyle?: 'corto' | 'largo' | 'cresta' | 'mono' | 'alborotado' | 'rastas';
   beard?: string;
+  beardStyle?: 'larga' | 'corta' | 'trenzada';
+  stripesGlow?: boolean;
+  hornColor?: string;
   ears?: 'punta' | 'chica' | 'gato' | 'ancha' | 'vaca';
   tusks?: boolean;
   horns?: 'curvos' | 'atras' | 'toro' | 'cabra';
@@ -75,6 +79,7 @@ const SIDES = [
 /** Sujeta piezas al esqueleto: las posiciones son las del modelo en reposo (brazos en cruz, 2,2 de alto). */
 class Kit {
   readonly bulk: number;
+  dye?: string;
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   private root: THREE.Object3D;
   constructor(root: THREE.Object3D, look: RaceLook) {
@@ -249,8 +254,8 @@ const OUTFITS: Record<string, Outfit> = {
   monje: {
     model: 'Barbarian', parts: '', gear: [],
     extras: (k) => {
-      const cloth = '#e08a2c';
-      const dark = '#7a2f1c';
+      const cloth = k.dye ?? '#e08a2c';
+      const dark = k.dye ? '#' + new THREE.Color(k.dye).multiplyScalar(0.55).getHexString() : '#7a2f1c';
       const wrap = '#efe6cf';
       k.ball('hips', cloth, [0, 0.55, 0], [0.36 * k.bulk, 0.22, 0.29 * k.bulk]);
       for (const [s, d] of SIDES) {
@@ -286,11 +291,31 @@ const OUTFITS: Record<string, Outfit> = {
 export interface HeroSpec {
   look: RaceLook;
   outfit: Outfit | null; // null = sin clase: en ropa interior
+  custom?: MiniLook;
 }
 
-export function heroSpec(race: string, className: string): HeroSpec {
-  const look = RACE_LOOK[raceInfo(race)?.id ?? 'humano'] ?? RACE_LOOK.humano;
-  return { look, outfit: OUTFITS[classLevels({ className: norm(className), level: 1 })[0]?.name ?? ''] ?? null };
+export function heroSpec(race: string, className: string, custom?: MiniLook): HeroSpec {
+  const ri = raceInfo(race);
+  // Raza homebrew: el cuerpo de otra raza con sus propios colores
+  if (ri?.hb && ri.look) custom = { ...ri.look, ...custom };
+  const base = RACE_LOOK[(ri?.hb ? ri.body : ri?.id) ?? 'humano'] ?? RACE_LOOK.humano;
+  const cls = classLevels({ className: norm(className), level: 1 })[0]?.name ?? '';
+  const o = OUTFITS[custom?.outfit ?? CLASS_BY_ID.get(cls)?.outfit ?? cls] ?? null;
+  if (!custom) return { look: base, outfit: o };
+  const { skin, hair, hairStyle, beard, beardStyle, eyes, glow, ears, belly, stripes, stripesGlow, horns, scale, width, bulk } = custom;
+  const set = { skin, hair, hairStyle, beard, beardStyle, eyes, glow, ears, belly, stripes, stripesGlow, hornColor: horns, scale, width, bulk };
+  const look: RaceLook = { ...base };
+  for (const [k, v] of Object.entries(set)) if (v !== undefined) (look as unknown as Record<string, unknown>)[k] = v;
+  if (hairStyle === 'ninguno') delete look.hair;
+  const outfit = o && {
+    ...o,
+    dye: custom.dye ?? o.dye,
+    parts: custom.hat === false ? o.parts.replace('H', '') : o.parts,
+    covers: custom.plain || custom.hat === false ? false : o.covers,
+    extras: custom.plain ? undefined : o.extras,
+    gear: custom.weapon || custom.gauntlets ? [] : o.gear,
+  };
+  return { look, outfit, custom };
 }
 
 // ---------- Construcción ----------
@@ -345,7 +370,7 @@ const KINDS: [RegExp, string][] = [
 ];
 
 /** Viste `obj` (modelo KayKit recién clonado, en reposo) según raza y clase. */
-export function buildHero(obj: THREE.Object3D, { look, outfit }: HeroSpec) {
+export function buildHero(obj: THREE.Object3D, { look, outfit, custom }: HeroSpec) {
   const has = (p: string) => !!outfit?.parts.includes(p);
   obj.updateMatrixWorld(true);
 
@@ -364,7 +389,9 @@ export function buildHero(obj: THREE.Object3D, { look, outfit }: HeroSpec) {
   });
 
   const k = new Kit(obj, look);
+  k.dye = outfit?.dye;
   const b = k.bulk;
+  const stripe = look.stripes ? (look.stripesGlow ? k.mat(look.stripes, { glow: 1 }) : look.stripes) : undefined;
   const opts = look.metal ? { metal: 0.55, rough: 0.45 } : { rough: 0.7 };
   const skin = k.mat(look.skin, opts);
   const belly = look.belly ? k.mat(look.belly, opts) : skin;
@@ -386,7 +413,7 @@ export function buildHero(obj: THREE.Object3D, { look, outfit }: HeroSpec) {
       k.limb(`upperarm${d}`, skin, [s * 0.28, 1.11, 0], [s * 0.46, 1.11, 0], 0.11 * b, 0.092 * b);
       k.limb(`lowerarm${d}`, skin, [s * 0.46, 1.11, 0], [s * 0.74, 1.11, 0], 0.09 * b, 0.078 * b);
       if (look.stripes && !look.metal)
-        for (const x of [0.4, 0.55, 0.67]) k.add(x < 0.45 ? `upperarm${d}` : `lowerarm${d}`, new THREE.CylinderGeometry(0.104 * b, 0.104 * b, 0.035, 16), look.stripes, [s * x, 1.11, 0], [0, 0, Math.PI / 2]);
+        for (const x of [0.4, 0.55, 0.67]) k.add(x < 0.45 ? `upperarm${d}` : `lowerarm${d}`, new THREE.CylinderGeometry(0.104 * b, 0.104 * b, 0.035, 16), stripe!, [s * x, 1.11, 0], [0, 0, Math.PI / 2]);
     }
     if (!outfit?.gloves) {
       k.ball(`hand${d}`, skin, [s * 0.85, 1.11, 0], [0.135, 0.12, 0.125]);
@@ -425,12 +452,15 @@ export function buildHero(obj: THREE.Object3D, { look, outfit }: HeroSpec) {
       for (let i = 0; i < 5; i++) k.ball('chest', i % 2 ? '#a5652a' : '#d9a05a', [s * (0.3 + i * 0.1), 1.02 - i * 0.07, -0.32], [0.085, 0.42 - i * 0.04, 0.03], [0, 0, s * (0.35 + i * 0.13)]);
 
   outfit?.extras?.(k);
+  if (custom) customExtras(k, custom, look);
 }
 
 function buildHead(k: Kit, look: RaceLook, skin: THREE.Material, belly: THREE.Material, covered: boolean) {
   const H = 'head';
   const beast = !!look.snout;
   const slit = look.snout === 'felino' || look.snout === 'reptil';
+  const stripe = look.stripes ? (look.stripesGlow ? k.mat(look.stripes, { glow: 1 }) : look.stripes) : '#000000';
+  const horn = look.hornColor;
   k.ball(H, skin, [0, 1.68, 0], [0.5, 0.49, 0.47]);
   if (!beast) k.ball(H, skin, [0, 1.47, 0.06], [0.37, 0.25, 0.37]); // mandíbula
 
@@ -445,7 +475,7 @@ function buildHead(k: Kit, look: RaceLook, skin: THREE.Material, belly: THREE.Ma
     k.ball(H, k.mat('#ffffff', { glow: 0.5 }), [x * 0.98 - 0.02, 1.712, z + 0.054], [0.013, 0.013, 0.008]);
     if (look.hair && !beast) k.ball(H, look.hair, [x, 1.84, z + 0.01], [0.1, 0.022, 0.03], [0, s * 0.36, -s * 0.12]);
     if (look.stripes && !look.metal)
-      for (const y of [1.6, 1.71]) k.ball(H, look.stripes, [s * 0.4, y, 0.295], [0.1, 0.028, 0.03], [0, s * 0.9, s * (y - 1.6) * 3]);
+      for (const y of [1.6, 1.71]) k.ball(H, stripe, [s * 0.4, y, 0.295], [0.1, 0.028, 0.03], [0, s * 0.9, s * (y - 1.6) * 3]);
 
     // Orejas
     if (look.ears === 'punta') k.add(H, new THREE.ConeGeometry(0.09, 0.46, 10), skin, [s * 0.62, 1.79, -0.04], [-0.2, 0, -s], [1, 1, 0.45]);
@@ -460,10 +490,10 @@ function buildHead(k: Kit, look: RaceLook, skin: THREE.Material, belly: THREE.Ma
     } else if (!beast && !look.metal) k.ball(H, skin, [s * 0.5, 1.66, -0.02], [0.05, 0.095, 0.07]);
 
     // Cuernos
-    if (look.horns === 'curvos') k.tube(H, '#3a2b2b', [[s * 0.22, 2.05, 0.26], [s * 0.34, 2.32, 0.16], [s * 0.48, 2.36, -0.12], [s * 0.52, 2.2, -0.34]], 0.065);
-    else if (look.horns === 'atras') k.add(H, new THREE.ConeGeometry(0.085, 0.52, 10), '#efe0bd', [s * 0.29, 2.14, -0.26], [-1.05, 0, -s * 0.3]);
+    if (look.horns === 'curvos') k.tube(H, horn ?? '#3a2b2b', [[s * 0.22, 2.05, 0.26], [s * 0.34, 2.32, 0.16], [s * 0.48, 2.36, -0.12], [s * 0.52, 2.2, -0.34]], 0.065);
+    else if (look.horns === 'atras') k.add(H, new THREE.ConeGeometry(0.085, 0.52, 10), horn ?? '#efe0bd', [s * 0.29, 2.14, -0.26], [-1.05, 0, -s * 0.3]);
     else if (look.horns === 'toro') {
-      k.tube(H, '#e9dcbb', [[s * 0.36, 2.0, 0.02], [s * 0.66, 2.05, 0.06], [s * 0.82, 2.3, 0.14]], 0.075);
+      k.tube(H, horn ?? '#e9dcbb', [[s * 0.36, 2.0, 0.02], [s * 0.66, 2.05, 0.06], [s * 0.82, 2.3, 0.14]], 0.075);
       k.add(H, new THREE.ConeGeometry(0.075, 0.2, 10), '#4a3a2a', [s * 0.855, 2.4, 0.17], [0.3, 0, -s * 0.3]);
     } else if (look.horns === 'cabra') k.tube(H, '#8a7350', [[s * 0.17, 2.08, 0.22], [s * 0.22, 2.3, 0.14], [s * 0.3, 2.42, -0.06]], 0.05);
     if (look.tusks) k.add(H, new THREE.ConeGeometry(0.032, 0.14, 8), '#fff6dc', [s * 0.11, 1.5, 0.45], [0.1, 0, -s * 0.12]);
@@ -514,16 +544,237 @@ function buildHead(k: Kit, look: RaceLook, skin: THREE.Material, belly: THREE.Ma
       for (const x of [-0.24, -0.08, 0.1, 0.26]) k.ball(H, hair, [x, 2.0 - Math.abs(x) * 0.25, 0.36 - Math.abs(x) * 0.25], [0.13, 0.1, 0.1], [0.5, 0, x]);
     }
     if (look.hairStyle === 'mono') k.ball(H, hair, [0, 2.2, -0.2], [0.17, 0.17, 0.17]);
+    if (look.hairStyle === 'rastas')
+      for (let i = 0; i < 22; i++) {
+        const a = Math.PI * 0.28 + (i / 21) * Math.PI * 1.44;
+        const len = 0.6 + (i % 3) * 0.12;
+        const r = 0.5;
+        k.add(H, new THREE.CylinderGeometry(0.038, 0.03, len, 7), hair, [Math.sin(a) * r, 1.78 - len / 2, Math.cos(a) * r * 0.95], [Math.cos(a) * 0.18, 0, -Math.sin(a) * 0.18]);
+        if (i % 4 === 0) k.add(H, new THREE.CylinderGeometry(0.046, 0.046, 0.06, 8), k.mat('#c9a03a', { metal: 0.6, rough: 0.4 }), [Math.sin(a) * r * 1.03, 1.78 - len * 0.8, Math.cos(a) * r * 0.98], [Math.cos(a) * 0.18, 0, -Math.sin(a) * 0.18]);
+      }
     if (look.hairStyle === 'alborotado') for (let i = 0; i < 9; i++) k.ball(H, hair, [Math.sin(i * 2.4) * 0.36, 2.06 - (i % 3) * 0.08, Math.cos(i * 2.4) * 0.3 - 0.1], [0.15, 0.13, 0.15]);
   }
   if (hair && look.hairStyle === 'largo') {
     k.ball(H, hair, [0, 1.5, -0.24], [0.46, 0.48, 0.28]);
     for (const [s] of SIDES) k.ball(H, hair, [s * 0.43, 1.52, 0.04], [0.1, 0.32, 0.15]);
   }
-  if (look.beard) {
+  if (look.beard && look.beardStyle === 'corta') {
+    k.ball(H, look.beard, [0, 1.45, 0.075], [0.378, 0.238, 0.372]);
+    k.ball(H, '#5a3028', [0, 1.43, 0.448], [0.08, 0.016, 0.02]);
+    for (const [s] of SIDES) k.ball(H, look.beard, [s * 0.08, 1.49, 0.455], [0.09, 0.03, 0.04], [0, 0, -s * 0.25]);
+  } else if (look.beard) {
+    if (look.beardStyle === 'trenzada') {
+      const gold = k.mat('#d9a83a', { metal: 0.6, rough: 0.35 });
+      for (const x of [-0.16, 0, 0.16]) {
+        const len = x ? 0.55 : 0.75;
+        k.add(H, new THREE.CylinderGeometry(0.07, 0.045, len, 10), look.beard, [x, 1.15 - len / 2 + 0.1, 0.38], [0.12, 0, 0]);
+        k.add(H, new THREE.CylinderGeometry(0.06, 0.06, 0.07, 12), gold, [x, 1.15 - len + 0.18, 0.36], [0.12, 0, 0]);
+      }
+    }
     k.ball(H, look.beard, [0, 1.3, 0.3], [0.34, 0.26, 0.2]);
     k.add(H, new THREE.ConeGeometry(0.22, 0.4, 14), look.beard, [0, 1.06, 0.32], [Math.PI, 0, 0], [1, 1, 0.7]);
     for (const [s] of SIDES) k.ball(H, look.beard, [s * 0.1, 1.49, 0.46], [0.12, 0.045, 0.06], [0, 0, -s * 0.3]);
   }
   if (look.halo) k.add(H, new THREE.TorusGeometry(0.34, 0.025, 8, 36), k.mat('#ffe08a', { glow: 1.1 }), [0, 2.42, 0], [Math.PI / 2, 0, 0]);
+}
+
+// ---------- Accesorios propios de cada personaje ----------
+
+/** Lo que lleva encima un personaje según su retrato: anteojos, bufanda, abrigo, arma, magia en la mano… */
+function customExtras(k: Kit, c: MiniLook, look: RaceLook) {
+  const b = k.bulk;
+  const metal = (color: string) => k.mat(color, { metal: 0.7, rough: 0.35 });
+  const brass = metal('#c98f2e');
+  const glass = (color = '#7fe3ee') => k.mat(color, { glow: 0.7 });
+
+  if (c.goggles === 'visor') {
+    const plate = metal('#6a4c36');
+    k.add('head', new THREE.BoxGeometry(0.74, 0.18, 0.16), plate, [0, 1.69, 0.41]);
+    k.add('head', new THREE.BoxGeometry(0.6, 0.035, 0.03), k.mat('#ff9a3c', { glow: 0.5 }), [0, 1.69, 0.5]);
+    for (const [s] of SIDES) k.add('head', new THREE.BoxGeometry(0.06, 0.2, 0.12), metal('#3a3634'), [s * 0.37, 1.69, 0.36]);
+    k.ring('#4a3020', 1.71, 0.035);
+  } else if (c.goggles) {
+    // Con tercer ojo, las gafas suben a lo alto de la cabeza
+    const high = c.goggles === 'frente' && !!c.thirdEye;
+    const y = c.goggles === 'ojos' ? 1.69 : high ? 2.05 : 1.97;
+    const z = high ? 0.36 : 0.46;
+    const tilt = c.goggles === 'ojos' ? 0 : high ? 0.75 : 0.35;
+    k.ring('#4a3020', c.goggles === 'ojos' ? 1.71 : high ? 1.97 : 1.9, 0.04);
+    for (const [s] of SIDES) {
+      k.add('head', new THREE.CylinderGeometry(0.13, 0.15, 0.1, 18), brass, [s * 0.17, y, z], [Math.PI / 2 - tilt, 0, 0]);
+      k.add('head', new THREE.CylinderGeometry(0.095, 0.095, 0.115, 18), glass(high ? '#2a2420' : '#e8a95a'), [s * 0.17, y + 0.005, z + 0.01], [Math.PI / 2 - tilt, 0, 0]);
+    }
+  }
+
+  if (c.coat) {
+    // Abrigo largo abierto por delante, con cuello alto
+    k.add('hips', new THREE.CylinderGeometry(0.37 * b, 0.55 * b, 0.7, 26, 1, true, 0.35, Math.PI * 2 - 0.7), c.coat, [0, 0.38, 0], [0, Math.PI, 0]);
+    k.ball('chest', c.coat, [0, 1.0, -0.04], [0.37 * b, 0.32, 0.27 * b]);
+    k.add('chest', new THREE.CylinderGeometry(0.3, 0.36, 0.22, 22, 1, true, 0.6, Math.PI * 2 - 1.2), c.coat, [0, 1.3, -0.02], [0, Math.PI, 0]);
+    for (const [s, d] of SIDES) k.limb(`upperarm${d}`, c.coat, [s * 0.28, 1.11, 0], [s * 0.6, 1.11, 0], 0.15 * b, 0.13 * b);
+  }
+  if (c.scarf) {
+    k.add('chest', new THREE.TorusGeometry(0.3, 0.12, 10, 26), c.scarf, [0, 1.27, 0.02], [Math.PI / 2 + 0.1, 0, 0], [b, 1, 1]);
+    k.ball('chest', c.scarf, [0.14, 1.1, 0.3], [0.16, 0.24, 0.08], [0, 0, 0.3]);
+    k.ball('chest', c.scarf, [0, 1.12, -0.28], [0.36 * b, 0.26, 0.1]);
+  }
+  if (c.hood) k.hood(c.hood, true);
+  if (c.amulet) {
+    k.add('chest', new THREE.TorusGeometry(0.22, 0.012, 6, 24), metal(c.amulet), [0, 1.2, 0.2], [1.1, 0, 0]);
+    k.add('chest', new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16), metal(c.amulet), [0, 1.02, 0.36], [Math.PI / 2, 0, 0]);
+  }
+  if (c.earring)
+    for (const [s] of SIDES) k.add('head', new THREE.TorusGeometry(0.045, 0.012, 6, 16), metal(c.earring), [s * 0.52, 1.56, 0.02], [0, Math.PI / 2, 0]);
+  if (c.spikes)
+    for (const [s, d] of SIDES)
+      for (let i = 0; i < 4; i++)
+        k.add(`upperarm${d}`, new THREE.ConeGeometry(0.055, 0.26 - i * 0.03, 7), c.spikes, [s * (0.3 + i * 0.07), 1.26, -0.04 + (i % 2) * 0.08], [0, 0, -s * (0.25 + i * 0.12)]);
+  if (c.feathers)
+    for (const [s] of SIDES)
+      for (let i = 0; i < 5; i++)
+        k.add('chest', new THREE.ConeGeometry(0.11, 0.7 - i * 0.07, 6), c.feathers, [s * (0.36 + i * 0.05), 1.34 - i * 0.05, -0.04 - i * 0.04], [0, 0, -s * (0.75 + i * 0.16)], [1, 1, 0.35]);
+  if (look.stripesGlow && look.stripes) {
+    // Runas encendidas en el pecho
+    const rune = k.mat(look.stripes, { glow: 1.1 });
+    for (const [x, y, r] of [[-0.18, 1.1, 0.5], [0.16, 1.02, -0.6], [0.02, 0.86, 0.2], [-0.12, 0.8, -0.4]] as const)
+      k.add('chest', new THREE.BoxGeometry(0.03, 0.14, 0.02), rune, [x * b, y, 0.33 * b], [0, 0, r]);
+  }
+
+  if (c.thirdEye) {
+    k.ball('head', '#f4efe6', [0, 1.87, 0.43], [0.085, 0.06, 0.03], [-0.35, 0, 0]);
+    k.ball('head', c.thirdEye, [0, 1.87, 0.448], [0.045, 0.045, 0.02], [-0.35, 0, 0]);
+    k.add('head', new THREE.TorusGeometry(0.028, 0.006, 6, 18), '#f4efe6', [0, 1.87, 0.462], [-0.35, 0, 0]);
+    k.ball('head', '#0c0806', [0, 1.87, 0.466], [0.012, 0.012, 0.008], [-0.35, 0, 0]);
+  }
+  if (c.cracks) {
+    const glow = k.mat(c.cracks, { glow: 1.2 });
+    const lines: [number, number, number, number, number][] = [[-0.24, 1.53, 0.37, 0.17, 0.35], [-0.29, 1.42, 0.31, 0.13, -0.5], [-0.18, 1.39, 0.37, 0.1, 0.9], [0.22, 1.52, 0.38, 0.15, -0.3], [0.08, 1.33, 0.41, 0.1, 0.4], [0.31, 1.6, 0.35, 0.1, 0.8]];
+    for (const [x, y, z, l, r] of lines) k.add('head', new THREE.BoxGeometry(0.018, l, 0.02), glow, [x, y, z], [0, x * 1.2, r]);
+  }
+  if (c.scars) {
+    for (const [x, y, z, l, r] of [[0.2, 1.8, 0.4, 0.22, 0.8], [-0.16, 1.55, 0.4, 0.18, -0.9], [0.24, 1.5, 0.38, 0.12, 0.6]] as const)
+      k.add('head', new THREE.BoxGeometry(0.022, l, 0.02), c.scars, [x, y, z], [0, x, r]);
+    for (const [s, d] of SIDES) {
+      k.add(`upperarm${d}`, new THREE.BoxGeometry(0.2, 0.025, 0.02), c.scars, [s * 0.42, 1.14, 0.1 * k.bulk], [0, 0, s * 0.7]);
+      k.add(`lowerarm${d}`, new THREE.BoxGeometry(0.16, 0.022, 0.02), c.scars, [s * 0.6, 1.1, 0.085 * k.bulk], [0, 0, -s * 0.6]);
+    }
+  }
+  if (c.wraps) {
+    for (const [s, d] of SIDES) {
+      for (const [x, w] of [[0.55, 0.112], [0.62, 0.118], [0.69, 0.112]] as const)
+        k.add(`lowerarm${d}`, new THREE.CylinderGeometry(w * b, w * b, 0.07, 16), c.wraps, [s * x, 1.11, 0], [0, 0, Math.PI / 2 + s * 0.15]);
+      for (const y of [0.13, 0.2, 0.27])
+        k.add(`lowerleg${d}`, new THREE.CylinderGeometry(0.128, 0.128, 0.075, 16), c.wraps, [s * 0.17, y, 0.01], [0.12, 0, s * 0.1]);
+    }
+  }
+  if (c.gauntlets) {
+    const g = metal(c.gauntlets);
+    const vein = c.gauntletGlow ? k.mat(c.gauntletGlow, { glow: 1.3 }) : metal('#8a6a4a');
+    for (const [s, d] of SIDES) {
+      for (const [x, r] of [[0.5, 0.13], [0.57, 0.142], [0.64, 0.152], [0.71, 0.16]] as const) {
+        k.add(`lowerarm${d}`, new THREE.CylinderGeometry(r * b, r * b, 0.075, 18), g, [s * x, 1.11, 0], [0, 0, Math.PI / 2]);
+        k.add(`lowerarm${d}`, new THREE.TorusGeometry(r * b, 0.008, 6, 22), vein, [s * (x + 0.038), 1.11, 0], [0, Math.PI / 2, 0]);
+      }
+      k.ball(`hand${d}`, g, [s * 0.88, 1.11, 0.01], [0.19, 0.18, 0.18]);
+      for (const zz of [-0.1, -0.03, 0.04, 0.11]) k.ball(`hand${d}`, g, [s * 0.99, 1.11, zz], [0.06, 0.08, 0.042]);
+      k.add(`hand${d}`, new THREE.BoxGeometry(0.24, 0.012, 0.012), vein, [s * 0.88, 1.29, 0.02]);
+      k.add(`hand${d}`, new THREE.BoxGeometry(0.012, 0.012, 0.26), vein, [s * 0.9, 1.29, 0.02]);
+      k.add(`hand${d}`, new THREE.BoxGeometry(0.2, 0.012, 0.012), vein, [s * 0.86, 1.11, 0.19]);
+    }
+  }
+  if (c.chestplate) {
+    const plate = metal(c.chestplate);
+    k.ball('chest', plate, [0, 1.06, 0.05], [0.36 * b, 0.27, 0.26 * b]);
+    k.add('chest', new THREE.ConeGeometry(0.11, 0.16, 3), metal('#5c6168'), [0, 1.08, 0.31 * b], [Math.PI / 2, 0, Math.PI], [1, 1, 0.3]);
+    k.add('chest', new THREE.CylinderGeometry(0.33 * b, 0.33 * b, 0.07, 24), '#4a3020', [0, 0.84, 0.01], [0, 0, 0], [1, 1, 0.82]);
+  }
+  if (c.cape) {
+    // Capa larga por la espalda, con el borde rasgado
+    const len = 1.12;
+    k.add('chest', new THREE.CylinderGeometry(0.34 * b, 0.6 * b, len, 26, 1, true, Math.PI / 2 - 0.35, Math.PI + 0.7), c.cape, [0, 1.3 - len / 2, -0.03]);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI / 2 - 0.25 + (i / 8) * (Math.PI + 0.5);
+      k.add('chest', new THREE.ConeGeometry(0.11, 0.2 + (i % 3) * 0.07, 4), c.cape, [Math.sin(a) * 0.6 * b, 1.3 - len - 0.08 - (i % 3) * 0.03, Math.cos(a) * 0.6 * b - 0.03], [Math.PI, 0, 0], [1, 1, 0.35]);
+    }
+    k.add('chest', new THREE.TorusGeometry(0.34, 0.09, 10, 26), c.cape, [0, 1.27, -0.02], [Math.PI / 2 + 0.12, 0, 0], [b, 1, 1]);
+  }
+  if (c.pauldrons) {
+    const m = metal(c.pauldrons);
+    for (const [s, d] of SIDES) {
+      k.add(`upperarm${d}`, new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), m, [s * 0.33 * b, 1.2, 0], [0, 0, -s * 0.3], [0.24 * b, 0.17, 0.24 * b]);
+      for (const [dx, dz] of [[0.0, 0.1], [0.08, -0.06], [-0.05, -0.12]] as const)
+        k.add(`upperarm${d}`, new THREE.ConeGeometry(0.05, 0.22, 7), m, [s * (0.36 + dx) * b, 1.38, dz], [dz * 2, 0, -s * 0.5]);
+    }
+  }
+  if (c.quiver) {
+    k.add('chest', new THREE.CylinderGeometry(0.11, 0.09, 0.62, 14), c.quiver, [0.16, 1.08, -0.42 * b], [0, 0, -0.45]);
+    k.add('chest', new THREE.TorusGeometry(0.11, 0.02, 6, 16), '#8a8f96', [0.29, 1.36, -0.42 * b], [Math.PI / 2, 0.45, 0]);
+    const fletch = c.arrows ?? '#e8e0cc';
+    for (const [x, zz] of [[-0.05, 0.03], [0.02, -0.03], [0.08, 0.02], [0.0, 0.0]] as const)
+      k.add('chest', new THREE.ConeGeometry(0.05, 0.2, 4), fletch, [0.33 + x, 1.48 + x * 0.4, -0.42 * b + zz], [0, 0, -0.45], [1, 1, 0.4]);
+  }
+
+  // Arma en la mano derecha
+  const wc = c.weaponColor ?? '#b9c0c8';
+  const blade = c.weaponGlow ? k.mat(wc, { glow: 1 }) : metal(wc);
+  const dagger = (hand: 'handr' | 'handl', x: number) => {
+    k.add(hand, new THREE.ConeGeometry(0.06, 0.42, 4), blade, [x, 1.11, 0.36], [Math.PI / 2, 0, 0], [1, 1, 0.35]);
+    k.add(hand, new THREE.BoxGeometry(0.2, 0.04, 0.04), metal('#6b5a3a'), [x, 1.11, 0.14]);
+  };
+  const pistol = (hand: 'handr' | 'handl', x: number) => {
+    const steel = metal(wc);
+    k.add(hand, new THREE.CylinderGeometry(0.035, 0.035, 0.42, 10), steel, [x, 1.2, 0.32], [Math.PI / 2, 0, 0]);
+    k.add(hand, new THREE.CylinderGeometry(0.07, 0.07, 0.11, 8), steel, [x, 1.19, 0.12], [Math.PI / 2, 0, 0]);
+    k.add(hand, new THREE.TorusGeometry(0.036, 0.01, 6, 12), brass, [x, 1.2, 0.5], [0, 0, 0]);
+    k.add(hand, new THREE.BoxGeometry(0.08, 0.22, 0.1), '#5a3a22', [x, 1.06, 0.03], [0.35, 0, 0]);
+  };
+  switch (c.weapon) {
+    case 'pistola':
+      pistol('handr', -0.86);
+      break;
+    case 'pistolas':
+      pistol('handr', -0.86);
+      pistol('handl', 0.86);
+      break;
+    case 'arco': {
+      // Arco largo a lo largo del brazo (queda de pie al bajar el brazo), curvado hacia delante
+      const wood = k.mat(c.weaponColor ?? '#5a3620', { rough: 0.7 });
+      const L = 1.75, sag = 0.3, R = (L * L / 4 + sag * sag) / (2 * sag), th = 2 * Math.asin(L / 2 / R);
+      const cx = -0.8, apex = 0.14;
+      k.add('handr', new THREE.TorusGeometry(R, 0.035, 8, 48, th), wood, [cx, 1.11, apex - R], [Math.PI / 2, 0, Math.PI / 2 - th / 2]);
+      k.add('handr', new THREE.CylinderGeometry(0.006, 0.006, L, 4), '#e8e0cc', [cx, 1.11, apex - sag], [0, 0, Math.PI / 2]);
+      k.add('handr', new THREE.CylinderGeometry(0.05, 0.05, 0.24, 10), '#2e1d12', [cx, 1.11, apex], [0, 0, Math.PI / 2]);
+      for (const t of [-0.45, 0.45]) k.add('handr', new THREE.CylinderGeometry(0.045, 0.045, 0.05, 10), metal('#9aa0a8'), [cx + t, 1.11, apex - 0.075], [0, 0, Math.PI / 2 + t * 0.4]);
+      break;
+    }
+    case 'baston': {
+      const wood = k.mat(c.weaponColor ?? '#7a4e2a', { rough: 0.85 });
+      // En reposo el brazo está en cruz; con la animación cae, así que el bastón va a lo largo del brazo
+      k.add('handr', new THREE.CylinderGeometry(0.05, 0.04, 2.1, 9), wood, [-0.41, 1.11, 0.1], [0, 0, Math.PI / 2]);
+      k.add('handr', new THREE.TorusGeometry(0.14, 0.035, 8, 18), wood, [0.72, 1.11, 0.1], [0, 0, Math.PI / 2]);
+      k.add('handr', new THREE.OctahedronGeometry(0.085), glass(c.gem ?? '#4f8fff'), [0.72, 1.11, 0.1], [0, 0, Math.PI / 2], [0.8, 1.2, 0.8]);
+      break;
+    }
+    case 'daga':
+      dagger('handr', -0.86);
+      break;
+    case 'dagas':
+      dagger('handr', -0.86);
+      dagger('handl', 0.86);
+      break;
+    case 'hacha':
+      k.add('handr', new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), '#5a3a22', [-0.86, 1.2, 0.06]);
+      k.add('handr', new THREE.CylinderGeometry(0.28, 0.28, 0.04, 20, 1, false, 0, Math.PI), blade, [-0.86, 1.55, 0.06], [0, 0, Math.PI / 2]);
+      break;
+    case 'martillo':
+      k.add('handr', new THREE.CylinderGeometry(0.03, 0.03, 0.6, 10), '#6b4526', [-0.86, 1.11, 0.2], [Math.PI / 2, 0, 0]);
+      k.add('handr', new THREE.BoxGeometry(0.17, 0.32, 0.18), brass, [-0.86, 1.11, 0.5]);
+      break;
+  }
+  if (c.handFx) {
+    const fx = k.mat(c.handFx, { glow: 1.3 });
+    k.ball('handl', fx, [0.9, 1.3, 0.06], [0.13, 0.13, 0.13]);
+    k.add('handl', new THREE.ConeGeometry(0.1, 0.3, 10), fx, [0.9, 1.47, 0.06]);
+    k.add('handl', new THREE.ConeGeometry(0.05, 0.18, 8), fx, [0.97, 1.6, 0.04], [0, 0, -0.4]);
+  }
 }

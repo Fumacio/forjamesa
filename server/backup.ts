@@ -4,6 +4,7 @@ import path from 'node:path';
 import { nanoid } from 'nanoid';
 import type { Campaign } from '../shared/types.ts';
 import { newCampaign } from './reducer.ts';
+import { cleanHomebrew } from '../shared/homebrew.ts';
 
 const FORMAT = 'forjamesa-copia';
 const EVERY = 30 * 60_000;
@@ -68,7 +69,7 @@ export function importCampaign(raw: unknown, uploads: string): Campaign {
       notes: list(src.notes), journal: src.journal ?? base.journal, chat: list<Campaign['chat'][number]>(src.chat).slice(-300),
       mapId: src.mapId, mapName: src.mapName, partyMapId: src.partyMapId,
       maps: list<NonNullable<Campaign['maps']>[number]>(src.maps).map((m) => ({ ...m, map: map(m.map), tokens: tokens(m.tokens), combat: combat(m.combat) })),
-      encounters: list(src.encounters), loot: src.loot, sounds: list(src.sounds), ambience: undefined,
+      encounters: list(src.encounters), loot: src.loot, sounds: list(src.sounds), ambience: undefined, homebrew: cleanHomebrew(src.homebrew),
     };
   } catch {
     throw new BackupError('La copia está dañada');

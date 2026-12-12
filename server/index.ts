@@ -43,7 +43,8 @@ app.use(express.json({ limit: '200kb' }));
 const summary = (id: string): CampaignSummary | null => {
   const c = store.get(id);
   return c
-    ? { id: c.id, name: c.name, description: c.description, joinCode: c.joinCode, updatedAt: c.updatedAt, characters: c.characters.length }
+    ? { id: c.id, name: c.name, description: c.description, joinCode: c.joinCode, updatedAt: c.updatedAt, characters: c.characters.length,
+        roster: c.characters.slice(0, 30).map((x) => ({ name: x.name, imageUrl: x.imageUrl, color: x.color, className: x.className, level: x.level, player: x.player })) }
     : null;
 };
 

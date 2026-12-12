@@ -1,6 +1,8 @@
 // Clases y razas de quinta edición: datos de juego para fichas, rasgos automáticos y miniaturas.
 // Los textos son resúmenes propios de las reglas.
 import type { Ability, Character } from './types.ts';
+import type { MiniLook } from './miniLook.ts';
+import type { HbTrait } from './homebrew.ts';
 import { abilityMod } from './rules.ts';
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -14,6 +16,9 @@ export interface ClassInfo {
   /** completo, medio (paladín), artífice (medio redondeando arriba) o pacto (brujo). */
   caster?: 'completo' | 'medio' | 'artifice' | 'pacto';
   prepares?: boolean; // prepara conjuros cada día (si no, los conoce)
+  hb?: boolean; // homebrew de la campaña
+  outfit?: string; // homebrew: clase cuya ropa lleva la mini
+  features?: HbTrait[]; // homebrew: rasgos por nivel
 }
 
 export const CLASSES: ClassInfo[] = [
@@ -74,6 +79,11 @@ export interface RaceInfo {
   size?: 'Pequeño';
   bonus: string;
   traits: [name: string, text: string][];
+  hb?: boolean; // homebrew de la campaña
+  body?: string; // homebrew: raza cuyo cuerpo usa la mini
+  look?: MiniLook;
+  darkvision?: number;
+  hbTraits?: HbTrait[];
 }
 
 const DARK = ['Visión en la oscuridad', 'Ves en la penumbra como con luz y en la oscuridad como en penumbra hasta 60 pies.'] as [string, string];

@@ -6,6 +6,7 @@ import { SRD_MONSTERS } from '../shared/srd.ts';
 import { PROP_BY_ID } from '../shared/props.ts';
 import { skinById } from '../shared/diceSkins.ts';
 import { cleanSpell, SPELL_BY_ID } from '../shared/spells.ts';
+import { applyHomebrew, cleanEntry, emptyHomebrew, HB_KINDS } from '../shared/homebrew.ts';
 import { characterOf, freshTurn, limited } from '../shared/turns.ts';
 import { cleanCoins, cleanItem } from '../shared/items.ts';
 import { inCells, visibleCells } from '../shared/vision.ts';
@@ -16,6 +17,7 @@ import { pop, resetPops } from './pops.ts';
 import { explore, freeNear, onPartyMap, tableAction } from './table.ts';
 import { act, attack, moveToken, useFeature, type TurnDeps } from './turns.ts';
 import { SCENE_BY_ID, TERRAINS, terrainUrl } from '../shared/terrains.ts';
+import { cleanLook } from '../shared/miniLook.ts';
 
 export interface Actor {
   name: string;
@@ -201,6 +203,7 @@ function doRoll(c: Campaign, actor: Actor, expression: string, rng: Rng, label?:
  * Devuelve true si hay que persistir/emitir.
  */
 export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
+  applyHomebrew(c.homebrew);
   ensureJournal(c);
   resetPops();
   // Los jugadores juegan en su mapa aunque el DM tenga otro delante
@@ -265,11 +268,15 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
         ch.features = ch.features
           .filter((f) => f?.name)
           .slice(0, 150)
-          .map((f) => ({ name: String(f.name).slice(0, 100), text: f.text ? String(f.text).slice(0, 1200) : undefined, source: f.source ? String(f.source).slice(0, 60) : undefined }));
+          .map((f) => {
+            const uses = clampInt(f.uses, 0, 20, 0);
+            return { name: String(f.name).slice(0, 100), text: f.text ? String(f.text).slice(0, 1200) : undefined, source: f.source ? String(f.source).slice(0, 60) : undefined, ...(uses ? { uses, rest: f.rest === 'corto' ? ('corto' as const) : ('largo' as const) } : {}) };
+          });
       if (ch.skills) ch.skills = Object.fromEntries(Object.entries(ch.skills).filter(([, v]) => [0.5, 1, 2].includes(Number(v))).map(([k, v]) => [k.slice(0, 40), Number(v)]));
       if (ch.items) ch.items = ch.items.slice(0, 300).map((i) => cleanItem(i, String(i.id || nanoid(8)).slice(0, 40)));
       if (ch.coins) ch.coins = cleanCoins(ch.coins);
       if (ch.darkvision !== undefined) ch.darkvision = clampInt(ch.darkvision, 0, 600, 0);
+      ch.look = cleanLook(incoming.look);
       if (ch.attacksPerAction !== undefined) ch.attacksPerAction = clampInt(ch.attacksPerAction, 0, 8, 0);
       ch.resUsed = existing?.resUsed;
       if (ch.slots) ch.slots = Array.from({ length: 9 }, (_, i) => clampInt(ch.slots![i], 0, 9, 0));
@@ -277,7 +284,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       ch.slotsUsed = existing?.slotsUsed;
       if (existing) {
         // Un campo opcional vaciado en la ficha llega sin valor: hay que borrarlo, no conservar el anterior
-        for (const k of ['features', 'preparedMax', 'attacksPerAction', 'subclass', 'mini', 'sourceUrl', 'darkvision'] as const) if (ch[k] === undefined) delete existing[k];
+        for (const k of ['features', 'preparedMax', 'attacksPerAction', 'subclass', 'mini', 'sourceUrl', 'darkvision', 'look'] as const) if (ch[k] === undefined) delete existing[k];
         Object.assign(existing, ch);
       }
       else c.characters.push(ch);
@@ -293,6 +300,27 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
         t.owner = ch.player;
         t.initMod = abilityMod(ch.abilities.dex);
       }
+      break;
+    }
+    case 'homebrew/save': {
+      if (!HB_KINDS.includes(action.kind)) throw new ActionError('Tipo de homebrew desconocido');
+      c.homebrew ??= emptyHomebrew();
+      const list = c.homebrew[action.kind] as { id: string; author: string }[];
+      const old = action.entry?.id ? list.find((x) => x.id === action.entry.id) : undefined;
+      if (old && !actor.isGm && old.author.toLowerCase() !== actor.name.toLowerCase()) throw new ActionError('Solo quien lo creó o el DM puede cambiarlo');
+      if (!old && list.length >= 300) throw new ActionError('Hay demasiadas entradas de ese tipo');
+      const entry = cleanEntry(action.kind, action.entry, old?.id ?? `hb${nanoid(8)}`, old?.author ?? actor.name);
+      if (!entry) throw new ActionError('Falta el nombre');
+      if (old) list[list.indexOf(old)] = entry;
+      else list.push(entry);
+      break;
+    }
+    case 'homebrew/delete': {
+      const list = c.homebrew?.[action.kind] as { id: string; author: string }[] | undefined;
+      const old = list?.find((x) => x.id === action.id);
+      if (!list || !old) throw new ActionError('Ya no existe');
+      if (!actor.isGm && old.author.toLowerCase() !== actor.name.toLowerCase()) throw new ActionError('Solo quien lo creó o el DM puede borrarlo');
+      list.splice(list.indexOf(old), 1);
       break;
     }
     case 'character/delete': {
@@ -889,6 +917,7 @@ export function healthBucket(t: Pick<Token, 'hp' | 'maxHp'>): number {
 
 /** Vista filtrada para un cliente: los jugadores no ven fichas ocultas, susurros ajenos ni notas privadas. */
 export function viewFor(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
+  applyHomebrew(c.homebrew);
   ensureJournal(c);
   return actor.isGm ? buildView(c, actor, online) : onPartyMap(c, () => buildView(c, actor, online));
 }

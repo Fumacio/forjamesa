@@ -20,6 +20,8 @@ export interface CharFeature {
   name: string;
   text?: string;
   source?: string; // «Monje», «Raza», «Dote», «Infusión»…
+  uses?: number; // homebrew: usos por descanso
+  rest?: 'corto' | 'largo';
 }
 
 export interface CharSpell {
@@ -65,6 +67,7 @@ export interface Character {
   skills?: Record<string, number>;
   attacksPerAction?: number; // 0 o sin valor = según la clase
   mini?: boolean; // false = en 3D se ve el retrato en vez de la miniatura
+  look?: import('./miniLook.ts').MiniLook; // retoques de la miniatura para que se parezca a su retrato
   sourceUrl?: string; // ficha de Nivel20 de la que viene
   items?: Item[];
   coins?: Coins;
@@ -338,6 +341,7 @@ export interface Campaign {
   loot?: Loot;
   sounds?: SoundFile[];
   ambience?: Ambience;
+  homebrew?: import('./homebrew.ts').Homebrew; // armas, objetos, razas, clases, conjuros y rasgos propios
 }
 
 /** Lo que recibe un cliente concreto: sin secretos y filtrado según el rol. */
@@ -357,6 +361,8 @@ export interface CampaignSummary {
   joinCode: string;
   updatedAt: number;
   characters: number;
+  /** Lo justo para mostrar quién juega en la lista de campañas */
+  roster?: { name: string; imageUrl?: string; color: string; className: string; level: number; player: string }[];
 }
 
 // ---- Acciones (cliente -> servidor) ----
@@ -366,6 +372,8 @@ export type Action =
   | { type: 'campaign/update'; name?: string; description?: string }
   | { type: 'character/upsert'; character: Character }
   | { type: 'character/delete'; id: string }
+  | { type: 'homebrew/save'; kind: import('./homebrew.ts').HbKind; entry: { id?: string } & Record<string, unknown> }
+  | { type: 'homebrew/delete'; kind: import('./homebrew.ts').HbKind; id: string }
   | { type: 'monster/upsert'; monster: Monster }
   | { type: 'monster/delete'; id: string }
   | { type: 'token/addCharacter'; characterId: string; inCombat?: boolean; x?: number; y?: number }

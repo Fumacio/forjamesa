@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { Action, CampaignView, DiceEvent, Ping, Pop, SpellFx } from '../../shared/types.ts';
 import { getDiceSkin } from './rollPrefs.ts';
 import { setOutcome } from './aim.ts';
+import { applyHomebrew } from '../../shared/homebrew.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
 
@@ -58,7 +59,10 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
     });
     socket.on('disconnect', () => setConnected(false));
     socket.on('connect_error', (e) => setError(e.message));
-    socket.on('state', (s: CampaignView) => setState(s));
+    socket.on('state', (s: CampaignView) => {
+      applyHomebrew(s.homebrew); // razas y clases propias de esta campaña
+      setState(s);
+    });
     socket.on('kicked', (msg: string) => setKicked(msg));
     socket.on('dice', (d: DiceEvent) => {
       setDice((list) => [...list.slice(-9), d]);

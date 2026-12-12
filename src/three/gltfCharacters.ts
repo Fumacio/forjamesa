@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildHero, heroSpec, type HeroSpec } from './bodies.ts';
+import type { MiniLook } from '../../shared/miniLook.ts';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 type ModelName = 'Barbarian' | 'Knight' | 'Mage' | 'Rogue' | 'Rogue_Hooded' | 'Skeleton_Mage' | 'Skeleton_Minion' | 'Skeleton_Rogue' | 'Skeleton_Warrior';
@@ -21,8 +22,8 @@ const EQUIPMENT = /(Sword|Shield|Axe|Mug|Spellbook|Wand|Staff|Knife|Crossbow|Thr
 
 // ---------- Personajes: cuerpo de la raza y ropa de la clase ----------
 
-export function characterFigure(race: string, className: string): FigureSpec {
-  const hero = heroSpec(race, className);
+export function characterFigure(race: string, className: string, look?: MiniLook): FigureSpec {
+  const hero = heroSpec(race, className, look);
   return { model: hero.outfit?.model ?? 'Barbarian', hero, scale: hero.look.scale, width: hero.look.width };
 }
 

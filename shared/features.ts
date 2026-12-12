@@ -1,8 +1,8 @@
 // Rasgos de clase, subclase, raza y dotes: qué cuestan, qué recurso gastan y qué efecto automático tienen.
 // Los textos son resúmenes propios de las reglas de quinta edición.
-import type { Ability, Character } from './types.ts';
+import type { Ability, Character, CharFeature } from './types.ts';
 import { abilityMod, proficiencyBonus } from './rules.ts';
-import { classLevels, levelIn, norm, raceInfo, RACES } from './classes.ts';
+import { CLASS_BY_ID, classLevels, levelIn, norm, raceInfo, RACES } from './classes.ts';
 import type { Cost } from './turns.ts';
 
 // ---------- Recursos ----------
@@ -360,11 +360,21 @@ const guessCost = (text: string): Cost | undefined =>
   /acci[oó]n adicional/i.test(text) ? 'adicional' : /reacci[oó]n/i.test(text) ? 'reaccion' : /(como|usar?|utilizar|con) (una |tu |la )?acci[oó]n\b/i.test(text) ? 'accion' : undefined;
 
 /** Rasgos que le tocan por clase, subclase, nivel y raza. */
-export function autoFeatures(c: Character): { name: string; source: string }[] {
-  const out: { name: string; source: string }[] = [];
+export function autoFeatures(c: Character): CharFeature[] {
+  const out: CharFeature[] = [];
   const race = raceInfo(c.race);
-  if (race) for (const [name] of race.traits) out.push({ name, source: race.name });
+  if (race?.hb) {
+    for (const [name, text] of race.traits) {
+      const t = race.hbTraits?.find((x) => x.name === name);
+      out.push({ name, source: race.name, text, uses: t?.uses, rest: t?.rest });
+    }
+  } else if (race) for (const [name] of race.traits) out.push({ name, source: race.name });
   for (const { name: cls, level } of classLevels(c)) {
+    const info = CLASS_BY_ID.get(cls);
+    if (info?.hb) {
+      for (const f of info.features ?? []) if ((f.level ?? 1) <= level) out.push({ name: f.name, source: info.name, text: f.text, uses: f.uses, rest: f.rest });
+      continue;
+    }
     const sub = norm(c.subclass ?? '');
     for (const d of list) {
       const own = norm(d.source) === cls || (sub && norm(d.source) === sub && SUBCLASSES[cls]?.some((s) => norm(s) === sub));
@@ -383,6 +393,7 @@ export function featuresOf(c: Character): Feature[] {
     const use = own.length ? own : defs.filter((d) => norm(d.name) !== norm(defs[0].name) || d === defs[0]);
     const text = ('text' in r && (r as { text?: string }).text) || '';
     if (use.length) for (const d of use) out.push({ ...d, text: text || d.text, source: r.source ?? d.source, id: norm(d.name) });
+    else if (r.uses) out.push({ id: norm(r.name), name: r.name, source: r.source ?? '', level: 1, text, cost: guessCost(text) ?? 'libre', resource: hbRes(r.name) });
     else out.push({ id: norm(r.name), name: r.name, source: r.source ?? '', level: 1, text, cost: guessCost(text) });
   }
   // «Modelos de armadura» trae el campo defensivo aunque la ficha no lo nombre
@@ -403,8 +414,13 @@ export interface ResourceState extends ResourceDef {
   used: number;
   left: number;
 }
+const hbRes = (name: string) => `hb:${norm(name)}`;
 export function resourcesOf(c: Character): ResourceState[] {
-  return RESOURCES.map((r) => {
+  // Rasgos homebrew con usos por descanso
+  const own: ResourceDef[] = (c.features ?? autoFeatures(c))
+    .filter((f) => f.uses && !matchFeatures(f.name).length)
+    .map((f) => ({ id: hbRes(f.name), name: f.name, rest: f.rest ?? 'largo', max: () => f.uses!, color: '#c9a0ff' }));
+  return [...RESOURCES, ...own].map((r) => {
     const total = r.max(c);
     const used = Math.max(0, Math.min(total, c.resUsed?.[r.id] ?? 0));
     return { ...r, total, used, left: total - used };
