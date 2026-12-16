@@ -8,6 +8,7 @@ import multer from 'multer';
 import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
+import { RateLimit } from './limits.ts';
 import { drainDb, fetchFromDb, restoreFromDb, saveToDb } from './db.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
 import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
@@ -63,6 +64,14 @@ app.use((req, res, next) => {
   next();
 });
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// Límites por IP para que nadie llene el disco o sature el servidor gratis
+const tooMany = 'Demasiados pedidos seguidos: espera un momento y vuelve a intentarlo';
+app.use('/api', new RateLimit(300, 60_000).middleware(tooMany));
+const createLimit = new RateLimit(10, 60 * 60_000).middleware('Creaste muchas campañas seguidas: espera un rato');
+const uploadLimit = new RateLimit(40, 10 * 60_000).middleware('Subiste muchos archivos seguidos: espera unos minutos');
+const audioLimit = new RateLimit(10, 60 * 60_000).middleware('Subiste mucha música seguida: espera un rato');
+const importLimit = new RateLimit(30, 10 * 60_000).middleware(tooMany);
 app.use('/api/campaigns/:id/nivel20', express.json({ limit: '5mb' })); // admite la página guardada
 app.use('/api/restore', express.json({ limit: '150mb' })); // trae las imágenes dentro
 app.use(express.json({ limit: '200kb' }));
@@ -75,7 +84,7 @@ const summary = (id: string): CampaignSummary | null => {
     : null;
 };
 
-app.post('/api/campaigns', (req, res) => {
+app.post('/api/campaigns', createLimit, (req, res) => {
   const { name = '', description = '' } = req.body ?? {};
   const c = newCampaign(String(name), String(description));
   const gmKey = store.create(c);
@@ -114,7 +123,7 @@ app.get('/api/campaigns/:id/backup', (req, res) => {
   if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
   res.json(exportCampaign(store.get(req.params.id)!, UPLOAD_DIR));
 });
-app.post('/api/restore', (req, res) => {
+app.post('/api/restore', createLimit, (req, res) => {
   try {
     const c = importCampaign(req.body, UPLOAD_DIR);
     const gmKey = store.create(c);
@@ -153,7 +162,7 @@ const upload = multer({
   fileFilter: (_req, file, cb) => cb(null, /^image\/(png|jpe?g|webp|gif)$/.test(file.mimetype)),
 });
 
-app.post('/api/campaigns/:id/upload', (req, res, next) => {
+app.post('/api/campaigns/:id/upload', uploadLimit, (req, res, next) => {
   const c = store.get(req.params.id);
   if (!c) return res.status(404).json({ error: 'Campaña no encontrada' });
   // Cualquier participante puede subir retratos; el DM además mapas.
@@ -166,7 +175,7 @@ app.post('/api/campaigns/:id/upload', (req, res, next) => {
 // Música del DM
 const AUDIO: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' };
 const uploadAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 }, fileFilter: (_req, file, cb) => cb(null, file.mimetype in AUDIO) });
-app.post('/api/campaigns/:id/audio', (req, res, next) => {
+app.post('/api/campaigns/:id/audio', audioLimit, (req, res, next) => {
   if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Solo el DM puede subir música' });
   next();
 }, uploadAudio.single('file'), (req, res) => {
@@ -178,7 +187,7 @@ app.post('/api/campaigns/:id/audio', (req, res, next) => {
 
 // Importar una ficha de Nivel20: devuelve los datos para revisarlos; no guarda nada
 const importing = new Set<string>();
-app.post('/api/campaigns/:id/nivel20', async (req, res) => {
+app.post('/api/campaigns/:id/nivel20', importLimit, async (req, res) => {
   const id = req.params.id;
   if (!store.get(id)) return res.status(404).json({ error: 'Campaña no encontrada' });
   if (importing.has(id)) return res.status(429).json({ error: 'Ya hay una importación en marcha: espera unos segundos' });
@@ -308,6 +317,10 @@ io.use((socket, next) => {
   next();
 });
 
+// Cada conexión puede mandar hasta 120 acciones y 20 señales cada 10 segundos
+const actionLimit = new RateLimit(120, 10_000);
+const pingLimit = new RateLimit(20, 10_000);
+
 io.on('connection', (socket: Socket) => {
   const { campaignId, actor } = socket.data as SocketData;
   socket.join(campaignId);
@@ -316,6 +329,7 @@ io.on('connection', (socket: Socket) => {
   socket.on('action', (action: Action, ack?: (r: { ok: boolean; error?: string; said?: string[] }) => void) => {
     const c = store.get(campaignId);
     if (!c) return ack?.({ ok: false, error: 'Campaña no encontrada' });
+    if (!actionLimit.take(socket.id)) return ack?.({ ok: false, error: 'Demasiadas acciones seguidas: espera un momento' });
     try {
       if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw new ActionError('Acción inválida');
       if (action.type === 'history/undo' || action.type === 'history/redo') {
@@ -352,6 +366,7 @@ io.on('connection', (socket: Socket) => {
   });
 
   socket.on('ping-map', (p: Ping) => {
+    if (!pingLimit.take(socket.id)) return;
     if (typeof p?.x !== 'number' || typeof p?.y !== 'number') return;
     io.to(campaignId).emit('ping-map', { x: p.x, y: p.y, by: actor.name, color: String(p.color ?? '#e0a84f').slice(0, 20) });
   });
