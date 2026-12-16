@@ -352,6 +352,8 @@ export interface CampaignView extends Campaign {
   undo?: string; // qué se desharía (solo DM)
   redo?: string;
   seen?: string[]; // casillas que ve ahora este jugador (con la visión activada)
+  pinned?: string[]; // jugadores con PIN, en minúsculas (solo DM)
+  hasPin?: boolean; // si este jugador protegió su nombre con PIN
 }
 
 export interface CampaignSummary {

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
-import { useCampaign } from '../lib/useCampaign.ts';
+import { useCampaign, type CampaignConnection } from '../lib/useCampaign.ts';
+import type { CampaignView } from '../../shared/types.ts';
 import { Icon, Logo, Modal } from '../components/ui.tsx';
 import MapBoard from '../components/MapBoard.tsx';
 import CombatPanel from '../components/CombatPanel.tsx';
@@ -44,14 +45,14 @@ export default function CampaignPage() {
   const [identity, setIdentity] = useState(() => {
     // ?jugador=Nombre abre la mesa como ese jugador sin tocar la sesión guardada (vista previa del DM)
     const asPlayer = new URLSearchParams(location.search).get('jugador')?.trim().slice(0, 32);
-    if (asPlayer) return { gmKey: undefined, name: asPlayer };
+    if (asPlayer) return { gmKey: undefined, name: asPlayer, pin: undefined as string | undefined, previewKey: getKnown(id)?.gmKey };
     const m = /gm=([\w-]+)/.exec(location.hash);
     if (m) {
       remember({ id, gmKey: m[1] });
       history.replaceState(null, '', location.pathname);
     }
     const k = getKnown(id);
-    return { gmKey: k?.gmKey, name: k?.gmKey ? k.playerName || 'Dungeon Master' : k?.playerName ?? '' };
+    return { gmKey: k?.gmKey, name: k?.gmKey ? k.playerName || 'Dungeon Master' : k?.playerName ?? '', pin: k?.playerPin, previewKey: undefined as string | undefined };
   });
 
   // Si se pega el enlace #gm=CLAVE con la página ya abierta, solo cambia el hash: se aplica igual
@@ -62,13 +63,13 @@ export default function CampaignPage() {
       remember({ id, gmKey: m[1] });
       history.replaceState(null, '', location.pathname + location.search);
       const k = getKnown(id);
-      setIdentity({ gmKey: m[1], name: k?.playerName || 'Dungeon Master' });
+      setIdentity({ gmKey: m[1], name: k?.playerName || 'Dungeon Master', pin: undefined, previewKey: undefined });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [id]);
 
-  const conn = useCampaign(id, identity.name, identity.gmKey);
+  const conn = useCampaign(id, identity.name, identity.gmKey, identity.pin, identity.previewKey);
   const { state, dispatch } = conn;
   // Panel lateral abierto junto al tablero (el mapa siempre queda visible)
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -139,7 +140,7 @@ export default function CampaignPage() {
   );
 
   if (!identity.name && !identity.gmKey) {
-    return <JoinPrompt onJoin={(n) => (remember({ id, playerName: n }), saveName(n), setIdentity({ gmKey: undefined, name: n }))} />;
+    return <JoinPrompt onJoin={(n) => (remember({ id, playerName: n }), saveName(n), setIdentity({ gmKey: undefined, name: n, pin: undefined, previewKey: undefined }))} />;
   }
 
   if (conn.kicked) {
@@ -157,7 +158,13 @@ export default function CampaignPage() {
     return (
       <div className="center-screen">
         <Logo big />
-        {conn.error ? (
+        {conn.needPin ? (
+          <PinPrompt
+            message={conn.error ?? ''}
+            onPin={(pin) => (remember({ id, playerPin: pin }), setIdentity((i) => ({ ...i, pin })))}
+            onOther={() => (remember({ id, playerName: '', playerPin: undefined }), setIdentity({ gmKey: undefined, name: '', pin: undefined, previewKey: undefined }))}
+          />
+        ) : conn.error ? (
           <>
             <p className="error-text">{conn.error}</p>
             <button className="btn" onClick={() => nav('/')}>
@@ -391,6 +398,7 @@ export default function CampaignPage() {
           <p>Comparte este enlace o el código con tus jugadores:</p>
           <CopyRow value={inviteUrl} />
           <p className="big-code">{state.joinCode}</p>
+          {!identity.previewKey && <PinSettings state={state} conn={conn} onSaved={(pin) => remember({ id, playerPin: pin ?? undefined })} />}
           {isGm && identity.gmKey && (
             <>
               <hr />
@@ -413,6 +421,85 @@ export default function CampaignPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+function PinPrompt({ message, onPin, onOther }: { message: string; onPin: (pin: string) => void; onOther: () => void }) {
+  const [pin, setPin] = useState('');
+  return (
+    <form
+      className="card narrow"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (pin.trim()) onPin(pin.trim());
+      }}
+    >
+      <p className="error-text">{message}</p>
+      <input autoFocus type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="PIN" maxLength={32} aria-label="PIN del jugador" />
+      <div className="row gap">
+        <button className="btn primary">Entrar</button>
+        <button type="button" className="btn ghost" onClick={onOther}>
+          Usar otro nombre
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Proteger el propio nombre con PIN (jugador) o quitar PIN olvidados (DM). */
+function PinSettings({ state, conn, onSaved }: { state: CampaignView; conn: CampaignConnection; onSaved: (pin: string | null) => void }) {
+  const [pin, setPin] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = async (value: string | null) => {
+    const err = await conn.setPin(value);
+    setMsg(err ?? (value ? 'PIN guardado: lo vas a necesitar para entrar desde otro dispositivo.' : 'PIN quitado.'));
+    if (!err) {
+      onSaved(value);
+      setPin('');
+    }
+  };
+  if (state.me.isGm) {
+    if (!state.pinned?.length) return null;
+    return (
+      <>
+        <hr />
+        <p className="muted small">Jugadores con PIN. Si alguno lo olvidó, quítaselo:</p>
+        <div className="row gap wrap">
+          {state.pinned.map((n) => (
+            <button key={n} className="btn small ghost" onClick={async () => setMsg((await conn.clearPin(n)) ?? `PIN de ${n} quitado.`)}>
+              Quitar PIN de {n}
+            </button>
+          ))}
+        </div>
+        {msg && <p className="muted small">{msg}</p>}
+      </>
+    );
+  }
+  return (
+    <>
+      <hr />
+      <p className="muted small">
+        {state.hasPin
+          ? `${state.me.name} está protegido con PIN: nadie más puede entrar con tu nombre.`
+          : `Protege a ${state.me.name} con un PIN para que nadie más entre con tu nombre.`}
+      </p>
+      <form
+        className="row gap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (pin.trim()) void save(pin.trim());
+        }}
+      >
+        <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder={state.hasPin ? 'PIN nuevo' : 'PIN (4 o más caracteres)'} minLength={4} maxLength={32} aria-label="PIN" />
+        <button className="btn small">{state.hasPin ? 'Cambiar' : 'Guardar PIN'}</button>
+        {state.hasPin && (
+          <button type="button" className="btn small ghost" onClick={() => void save(null)}>
+            Quitar
+          </button>
+        )}
+      </form>
+      {msg && <p className="muted small">{msg}</p>}
+    </>
   );
 }
 

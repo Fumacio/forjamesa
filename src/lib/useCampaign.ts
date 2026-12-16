@@ -28,14 +28,21 @@ export interface CampaignConnection {
   fx: (SpellFx & { id: string })[];
   /** Daño, curación y fallos que flotan sobre las fichas. */
   pops: LivePop[];
+  /** El nombre tiene PIN y falta (o es incorrecto). */
+  needPin: boolean;
+  /** Pone o quita (null) el PIN del propio jugador. */
+  setPin: (pin: string | null) => Promise<string | null>;
+  /** El DM quita el PIN de un jugador. */
+  clearPin: (name: string) => Promise<string | null>;
 }
 export type LivePop = Pop & { key: number; born: number };
 
-export function useCampaign(campaignId: string, name: string, gmKey?: string): CampaignConnection {
+export function useCampaign(campaignId: string, name: string, gmKey?: string, pin?: string, previewKey?: string): CampaignConnection {
   const [state, setState] = useState<CampaignView | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kicked, setKicked] = useState<string | null>(null);
+  const [needPin, setNeedPin] = useState(false);
   const [pings, setPings] = useState<(Ping & { id: number })[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [dice, setDice] = useState<DiceEvent[]>([]);
@@ -52,14 +59,18 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
 
   useEffect(() => {
     if (!name && !gmKey) return;
-    const socket = io(API_URL || undefined, { auth: { campaignId, name, gmKey }, transports: ['websocket', 'polling'] });
+    const socket = io(API_URL || undefined, { auth: { campaignId, name, gmKey, pin, previewKey }, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);
       setError(null);
+      setNeedPin(false);
     });
     socket.on('disconnect', () => setConnected(false));
-    socket.on('connect_error', (e) => setError(e.message));
+    socket.on('connect_error', (e: Error & { data?: { pin?: boolean } }) => {
+      setError(e.message);
+      setNeedPin(!!e.data?.pin);
+    });
     socket.on('state', (s: CampaignView) => {
       applyHomebrew(s.homebrew); // razas y clases propias de esta campaña
       setState(s);
@@ -89,7 +100,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [campaignId, name, gmKey]);
+  }, [campaignId, name, gmKey, pin, previewKey]);
 
   const dispatch = useCallback<Dispatch>(
     (action) =>
@@ -116,9 +127,21 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
     [showToast],
   );
 
+  const pinCall = useCallback(
+    (event: string, arg: string | null) =>
+      new Promise<string | null>((resolve) => {
+        const s = socketRef.current;
+        if (!s?.connected) return resolve('Sin conexión con el servidor');
+        s.timeout(8000).emit(event, arg, (err: Error | null, res?: { ok: boolean; error?: string }) => resolve(err ? 'El servidor no respondió' : res?.ok ? null : (res?.error ?? 'Error')));
+      }),
+    [],
+  );
+  const setPin = useCallback((p: string | null) => pinCall('set-pin', p), [pinCall]);
+  const clearPin = useCallback((n: string) => pinCall('clear-pin', n), [pinCall]);
+
   const sendPing = useCallback((p: Omit<Ping, 'by'>) => socketRef.current?.emit('ping-map', p), []);
 
-  return { state, connected, error, kicked, dispatch, pings, sendPing, toast, dice, fx, pops };
+  return { state, connected, error, kicked, dispatch, pings, sendPing, toast, dice, fx, pops, needPin, setPin, clearPin };
 }
 
 /** Petición al servidor con la clave de DM. */

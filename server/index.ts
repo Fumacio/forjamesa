@@ -9,7 +9,7 @@ import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
 import { RateLimit } from './limits.ts';
-import { drainDb, fetchFromDb, restoreFromDb, saveToDb } from './db.ts';
+import { drainDb, fetchFromDb, restoreFromDb, saveToDb, storageFull, syncCopies } from './db.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
 import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
 import { forgetHistory, historyOf, remember, travel } from './history.ts';
@@ -32,7 +32,7 @@ await restoreFromDb(DATA_DIR);
 // Cada vez que se guarda, se conserva una copia de vez en cuando
 const store = new Store(DATA_DIR, (c) => {
   try {
-    saveCopy(DATA_DIR, c);
+    if (saveCopy(DATA_DIR, c)) syncCopies(DATA_DIR, c.id);
   } catch (e) {
     console.error('No se pudo guardar la copia automática:', e);
   }
@@ -114,6 +114,7 @@ app.delete('/api/campaigns/:id', (req, res) => {
   io.to(req.params.id).emit('kicked', 'La campaña fue eliminada');
   store.delete(req.params.id);
   deleteCopies(DATA_DIR, req.params.id);
+  syncCopies(DATA_DIR, req.params.id);
   forgetHistory(req.params.id);
   res.json({ ok: true });
 });
@@ -142,6 +143,7 @@ app.post('/api/campaigns/:id/copies/:at', (req, res) => {
   if (!store.checkGmKey(id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
   try {
     restoreCopy(DATA_DIR, store.get(id)!, Number(req.params.at));
+    syncCopies(DATA_DIR, id);
     forgetHistory(id);
     store.touch(id);
     broadcast(id);
@@ -163,6 +165,7 @@ const upload = multer({
 });
 
 app.post('/api/campaigns/:id/upload', uploadLimit, (req, res, next) => {
+  if (storageFull()) return res.status(507).json({ error: 'Se llenó el espacio gratuito para archivos: borra campañas viejas o usa imágenes más livianas' });
   const c = store.get(req.params.id);
   if (!c) return res.status(404).json({ error: 'Campaña no encontrada' });
   // Cualquier participante puede subir retratos; el DM además mapas.
@@ -176,6 +179,7 @@ app.post('/api/campaigns/:id/upload', uploadLimit, (req, res, next) => {
 const AUDIO: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' };
 const uploadAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 }, fileFilter: (_req, file, cb) => cb(null, file.mimetype in AUDIO) });
 app.post('/api/campaigns/:id/audio', audioLimit, (req, res, next) => {
+  if (storageFull()) return res.status(507).json({ error: 'Se llenó el espacio gratuito para archivos: borra campañas viejas o usa imágenes más livianas' });
   if (!store.checkGmKey(req.params.id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Solo el DM puede subir música' });
   next();
 }, uploadAudio.single('file'), (req, res) => {
@@ -233,6 +237,8 @@ if (PROD && fs.existsSync(path.join(dist, 'index.html'))) {
 const server = http.createServer(app);
 const io = new Server(server, {
   maxHttpBufferSize: 1e6,
+  // El estado viaja entero en cada cambio: comprimido pesa varias veces menos
+  perMessageDeflate: { threshold: 2048 },
   ...(ORIGINS.length && { cors: { origin: (o: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, !o || allowed(o)) } }),
 });
 
@@ -250,13 +256,19 @@ function online(campaignId: string): Actor[] {
   return [...seen.values()];
 }
 
+const CHAT_SENT = 150;
+
 function broadcast(campaignId: string) {
   const c = store.get(campaignId);
   if (!c) return;
   const who = online(campaignId);
   for (const [, s] of io.of('/').sockets) {
     const d = s.data as SocketData;
-    if (d.campaignId === campaignId) s.emit('state', d.actor.isGm ? { ...viewFor(c, d.actor, who), ...historyOf(campaignId) } : viewFor(c, d.actor, who));
+    if (d.campaignId !== campaignId) continue;
+    const view = viewFor(c, d.actor, who);
+    // Solo viajan los últimos mensajes del chat; el resto queda guardado en el servidor
+    if (view.chat.length > CHAT_SENT) view.chat = view.chat.slice(-CHAT_SENT);
+    s.emit('state', d.actor.isGm ? { ...view, ...historyOf(campaignId), pinned: store.pinned(campaignId) } : { ...view, hasPin: store.hasPin(campaignId, d.actor.name) });
   }
 }
 
@@ -307,12 +319,18 @@ function emitPops(campaignId: string, by: Actor) {
 }
 
 io.use((socket, next) => {
-  const { campaignId, name, gmKey } = socket.handshake.auth ?? {};
+  const { campaignId, name, gmKey, pin, previewKey } = socket.handshake.auth ?? {};
   const c = typeof campaignId === 'string' ? store.get(campaignId) : undefined;
   if (!c) return next(new Error('Campaña no encontrada'));
   const isGm = store.checkGmKey(c.id, gmKey);
   const cleanName = String(name ?? '').trim().slice(0, 32) || (isGm ? 'Dungeon Master' : '');
   if (!cleanName) return next(new Error('Falta tu nombre'));
+  // Un jugador con PIN solo entra con su PIN (el DM puede abrir su vista con la clave de DM)
+  if (!isGm && !store.checkPin(c.id, cleanName, pin) && !store.checkGmKey(c.id, previewKey)) {
+    const err = new Error(pin ? 'PIN incorrecto' : `${cleanName} tiene PIN: escríbelo para entrar`) as Error & { data?: unknown };
+    err.data = { pin: true };
+    return next(err);
+  }
   (socket.data as SocketData) = { campaignId: c.id, actor: { name: cleanName, isGm } };
   next();
 });
@@ -363,6 +381,21 @@ io.on('connection', (socket: Socket) => {
       if (!(e instanceof ActionError)) console.error(e);
       ack?.({ ok: false, error: msg });
     }
+  });
+
+  // PIN del propio jugador (o quitarlo); el DM puede quitar el de cualquiera
+  socket.on('set-pin', (pin: unknown, ack?: (r: { ok: boolean; error?: string }) => void) => {
+    if (actor.isGm) return ack?.({ ok: false, error: 'El DM ya entra con su clave' });
+    if (pin !== null && (typeof pin !== 'string' || !/^\S{4,32}$/.test(pin))) return ack?.({ ok: false, error: 'El PIN debe tener entre 4 y 32 caracteres, sin espacios' });
+    store.setPin(campaignId, actor.name, pin);
+    broadcast(campaignId);
+    ack?.({ ok: true });
+  });
+  socket.on('clear-pin', (name: unknown, ack?: (r: { ok: boolean; error?: string }) => void) => {
+    if (!actor.isGm || typeof name !== 'string') return ack?.({ ok: false, error: 'Solo el DM puede quitar PIN ajenos' });
+    store.setPin(campaignId, name, null);
+    broadcast(campaignId);
+    ack?.({ ok: true });
   });
 
   socket.on('ping-map', (p: Ping) => {

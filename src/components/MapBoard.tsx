@@ -105,6 +105,10 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const viewportRef = useRef<HTMLDivElement>(null);
   const fogRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, scale: 1 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // Mientras se pellizca con dos dedos, el arrastre normal queda en pausa
+  const pinchingRef = useRef(false);
   const [tool, setTool] = useState<Tool>('select');
   const [brush, setBrush] = useState(1);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -391,8 +395,44 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         return { scale, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k };
       });
     };
+    // Pellizcar con dos dedos acerca y aleja (celulares y tabletas)
+    let pinch: { d: number; mx: number; my: number; v: View } | null = null;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const mid = (t: TouchList) => {
+      const r = el.getBoundingClientRect();
+      return { mx: (t[0].clientX + t[1].clientX) / 2 - r.left, my: (t[0].clientY + t[1].clientY) / 2 - r.top };
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || mode3dRef.current) return;
+      pinch = { d: dist(e.touches) || 1, ...mid(e.touches), v: viewRef.current };
+      pinchingRef.current = true;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const { mx, my } = mid(e.touches);
+      const { v } = pinch;
+      const scale = Math.min(4, Math.max(0.15, (v.scale * dist(e.touches)) / pinch.d));
+      const k = scale / v.scale;
+      setView({ scale, x: mx - (pinch.mx - v.x) * k, y: my - (pinch.my - v.y) * k });
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length >= 2) return;
+      pinch = null;
+      pinchingRef.current = false;
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -493,6 +533,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (pinchingRef.current) return;
     if (aim?.area && !mode3d) {
       const w = toWorld(e.clientX, e.clientY);
       const h = { x: Math.round((w.x / cell) * 2) / 2, y: Math.round((w.y / cell) * 2) / 2 };

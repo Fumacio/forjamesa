@@ -92,14 +92,15 @@ export function listCopies(dataDir: string, id: string): { at: number; kb: numbe
 }
 
 /** Guarda una copia; sin `force`, como mucho una cada media hora. Se conservan las últimas. */
-export function saveCopy(dataDir: string, c: Campaign, force = false) {
+export function saveCopy(dataDir: string, c: Campaign, force = false): boolean {
   const copies = listCopies(dataDir, c.id);
   const now = Date.now();
-  if (!force && copies[0] && now - copies[0].at < EVERY) return;
+  if (!force && copies[0] && now - copies[0].at < EVERY) return false;
   const dir = folder(dataDir, c.id);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${now}.json`), JSON.stringify(c));
   for (const old of copies.slice(KEEP - 1)) fs.rmSync(path.join(dir, `${old.at}.json`), { force: true });
+  return true;
 }
 
 /** Devuelve la campaña a como estaba en una copia (el código de invitación no cambia). */

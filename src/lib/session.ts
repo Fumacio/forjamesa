@@ -5,6 +5,7 @@ export interface KnownCampaign {
   name: string;
   gmKey?: string;
   playerName?: string;
+  playerPin?: string;
   lastOpened: number;
 }
 

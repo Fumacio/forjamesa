@@ -4,7 +4,7 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 
 ## Funciones
 
-- **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran solo con su nombre.
+- **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran con su nombre y pueden protegerlo con un PIN desde *Invitar*; el DM puede quitar un PIN olvidado.
 - **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
 - **Vista 3D** (botón `3D` del tablero, con [three.js](https://threejs.org)): el mapa como losa sobre una mesa de madera, miniaturas con peana y medallón, sombras, niebla en bloques y cámara orbital (arrastrar para mover, clic derecho para girar, rueda para acercar, o los botones de giro). Funcionan mover fichas, regla, señales y pincel de niebla. Se descarga solo al activarla.
 - **Miniaturas 3D animadas**: cada una de las 33 razas tiene su propio cuerpo (en ropa interior mientras no hay clase) y cada clase le pone su ropa y su equipo, armados sobre los modelos y las animaciones de **KayKit Adventurers** (CC0). La ficha muestra la miniatura y permite usar el retrato en su lugar. Caen tumbadas al llegar a 0 PG. Los enemigos humanoides y no muertos usan las figuras de KayKit teñidas; lobos, osos, ratas, arañas, lechuzoso, dragón y cubo gelatinoso usan un modelo propio porque la librería no los incluye.
@@ -69,6 +69,7 @@ Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e import
 | `API_PORT` | Puerto de la API en desarrollo (Vite lo usa como proxy)  | `3001`      |
 | `DATA_DIR` | Carpeta donde se guardan campañas e imágenes subidas     | `./data`    |
 | `DATABASE_URL` | Postgres donde se copian campañas e imágenes (para hostings cuyo disco se borra) | vacío (solo disco) |
+| `FILE_QUOTA_MB` | Tope de imágenes y música guardadas en Postgres (Neon gratis da 0,5 GB) | `380` |
 | `CLIENT_ORIGIN` | Servidor: orígenes de la web en otro host, separados por comas (admite `https://*.vercel.app`) | vacío |
 | `VITE_API_URL` | Web (al compilar): dirección del servidor si está en otro host | vacío (mismo origen) |
 
@@ -77,7 +78,8 @@ Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e import
 1. **Base de datos**: creá un proyecto gratis en [Neon](https://neon.tech) y copiá su cadena de conexión. El servidor guarda ahí las campañas y las imágenes, porque el disco del plan gratis de Render se borra al reiniciar.
 2. **Render**: *New → Web Service* con este repositorio, plan gratis, compilación `npm ci`, inicio `npm start` y comprobación de salud `/api/health`. Completá `DATABASE_URL` con la cadena de Neon y `CLIENT_ORIGIN` con la dirección de la web, por ejemplo `https://forjamesa.vercel.app`. En el plan gratis el servidor se duerme tras 15 minutos sin uso y tarda cerca de un minuto en despertar.
 3. **Vercel**: importá el repositorio. En *Environment Variables* agregá `VITE_API_URL` con la dirección de Render, por ejemplo `https://forjamesa-api.onrender.com`.
-4. Si Render te da otra dirección, cambiala también en `vercel.json` (sirve las imágenes subidas desde el mismo dominio de la web).
+4. El flujo `.github/workflows/despertar.yml` avisa al servidor cada 10 minutos para que no se duerma (un solo servicio entra en las 750 horas gratis del mes).
+5. Si Render te da otra dirección, cambiala también en `vercel.json` (sirve las imágenes subidas desde el mismo dominio de la web).
 
 ## Arquitectura
 

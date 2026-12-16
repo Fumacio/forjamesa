@@ -6,6 +6,8 @@ import type { Campaign } from '../shared/types.ts';
 interface Stored {
   campaign: Campaign;
   gmKeyHash: string;
+  /** PIN de cada jugador que lo pidió (nombre en minúsculas → hash). No se manda a nadie. */
+  pins?: Record<string, string>;
 }
 
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
@@ -58,6 +60,35 @@ export class Store {
     const a = Buffer.from(hash(key));
     const b = Buffer.from(s.gmKeyHash);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  hasPin(id: string, name: string): boolean {
+    return !!this.cache.get(id)?.pins?.[name.toLowerCase()];
+  }
+
+  checkPin(id: string, name: string, pin: unknown): boolean {
+    const want = this.cache.get(id)?.pins?.[name.toLowerCase()];
+    if (!want) return true;
+    if (typeof pin !== 'string' || !pin) return false;
+    const a = Buffer.from(hash(`${id}:${pin}`));
+    const b = Buffer.from(want);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  /** Pone (o quita, con null) el PIN de un jugador. */
+  setPin(id: string, name: string, pin: string | null) {
+    const s = this.cache.get(id);
+    if (!s) return;
+    const pins = { ...s.pins };
+    if (pin) pins[name.toLowerCase()] = hash(`${id}:${pin}`);
+    else delete pins[name.toLowerCase()];
+    s.pins = pins;
+    this.flush(id);
+  }
+
+  /** Nombres (en minúsculas) de los jugadores con PIN. */
+  pinned(id: string): string[] {
+    return Object.keys(this.cache.get(id)?.pins ?? {});
   }
 
   delete(id: string) {

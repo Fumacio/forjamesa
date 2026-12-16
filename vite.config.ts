@@ -13,5 +13,18 @@ export default defineConfig({
       '/socket.io': { target: SERVER, ws: true },
     },
   },
-  build: { outDir: 'dist' },
+  build: {
+    outDir: 'dist',
+    rollupOptions: {
+      output: {
+        // Librerías en archivos propios: cambian poco y el navegador las conserva entre versiones
+        manualChunks: (id) => {
+          if (!id.includes('node_modules')) return;
+          if (/[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react';
+          if (/socket\.io|engine\.io/.test(id)) return 'socket';
+          if (/[\\/]three[\\/]/.test(id)) return 'three';
+        },
+      },
+    },
+  },
 });
