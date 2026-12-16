@@ -1,4 +1,5 @@
 // Copias de seguridad: descargar la campaña entera, cargar una copia como campaña nueva y volver a una copia automática.
+import { API_URL } from '../lib/api';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { gmFetch } from '../lib/useCampaign.ts';
@@ -14,7 +15,7 @@ export default function BackupModal({ campaignId, name, gmKey, onClose }: { camp
   const [busy, setBusy] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const load = () =>
-    gmFetch(`/api/campaigns/${campaignId}/copies`, gmKey)
+    gmFetch(`${API_URL}/api/campaigns/${campaignId}/copies`, gmKey)
       .then((r) => r.json())
       .then(setCopies)
       .catch(() => setCopies([]));
@@ -25,7 +26,7 @@ export default function BackupModal({ campaignId, name, gmKey, onClose }: { camp
   const download = async () => {
     setBusy('descargar');
     try {
-      const data = await (await gmFetch(`/api/campaigns/${campaignId}/backup`, gmKey)).blob();
+      const data = await (await gmFetch(`${API_URL}/api/campaigns/${campaignId}/backup`, gmKey)).blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(data);
       a.download = `${name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'campaña'} ${new Date().toISOString().slice(0, 10)}.forjamesa.json`;
@@ -39,7 +40,7 @@ export default function BackupModal({ campaignId, name, gmKey, onClose }: { camp
   const upload = async (f: File) => {
     setBusy('cargar');
     try {
-      const res = await fetch('/api/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await f.text() });
+      const res = await fetch(API_URL + '/api/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await f.text() });
       const out = await res.json();
       if (!res.ok) throw new Error(out.error ?? 'No se pudo cargar');
       remember({ id: out.id, gmKey: out.gmKey, name: out.name });
@@ -54,7 +55,7 @@ export default function BackupModal({ campaignId, name, gmKey, onClose }: { camp
     if (!(await ask(`¿Volver la campaña a como estaba el ${when(at)}? Lo de ahora se guarda antes como otra copia.`, { confirm: 'Volver a esa copia' }))) return;
     setBusy('restaurar');
     try {
-      await gmFetch(`/api/campaigns/${campaignId}/copies/${at}`, gmKey, { method: 'POST' });
+      await gmFetch(`${API_URL}/api/campaigns/${campaignId}/copies/${at}`, gmKey, { method: 'POST' });
       onClose();
     } catch (e) {
       notify((e as Error).message);

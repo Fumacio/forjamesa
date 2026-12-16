@@ -1,4 +1,5 @@
 // Personajes guardados en las otras campañas del DM, agrupados por campaña, para traerlos a esta.
+import { API_URL } from '../lib/api';
 import { useEffect, useState } from 'react';
 import type { CampaignView, Character } from '../../shared/types.ts';
 import { knownCampaigns } from '../lib/session.ts';
@@ -20,7 +21,7 @@ export default function OtherCampaigns({ state, dispatch, campaignId }: { state:
     Promise.all(
       mine.map(async (k) => {
         try {
-          const r = await gmFetch(`/api/campaigns/${k.id}/characters`, k.gmKey!);
+          const r = await gmFetch(`${API_URL}/api/campaigns/${k.id}/characters`, k.gmKey!);
           const data = (await r.json()) as { name: string; characters: Character[] };
           return { id: k.id, name: data.name || k.name, characters: data.characters };
         } catch {

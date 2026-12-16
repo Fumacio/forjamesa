@@ -1,3 +1,4 @@
+import { API_URL } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CampaignSummary } from '../../shared/types.ts';
@@ -17,7 +18,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!known.length) return;
-    fetch(`/api/campaigns?ids=${known.map((k) => k.id).join(',')}`)
+    fetch(`${API_URL}/api/campaigns?ids=${known.map((k) => k.id).join(',')}`)
       .then((r) => r.json())
       .then((list: CampaignSummary[]) => setSummaries(Object.fromEntries(list.map((s) => [s.id, s]))))
       .catch(() => {});
@@ -28,7 +29,7 @@ export default function Home() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/campaigns', {
+      const res = await fetch(API_URL + '/api/campaigns', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, description: desc }),
@@ -50,7 +51,7 @@ export default function Home() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/join', {
+      const res = await fetch(API_URL + '/api/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code }),

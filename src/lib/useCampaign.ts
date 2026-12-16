@@ -1,3 +1,4 @@
+import { API_URL } from './api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Action, CampaignView, DiceEvent, Ping, Pop, SpellFx } from '../../shared/types.ts';
@@ -51,7 +52,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string): C
 
   useEffect(() => {
     if (!name && !gmKey) return;
-    const socket = io({ auth: { campaignId, name, gmKey }, transports: ['websocket', 'polling'] });
+    const socket = io(API_URL || undefined, { auth: { campaignId, name, gmKey }, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);
@@ -130,7 +131,7 @@ export async function gmFetch(url: string, gmKey: string, init: RequestInit = {}
 export async function uploadImage(campaignId: string, file: File): Promise<string> {
   const fd = new FormData();
   fd.append('file', file);
-  const res = await fetch(`/api/campaigns/${campaignId}/upload`, { method: 'POST', body: fd });
+  const res = await fetch(`${API_URL}/api/campaigns/${campaignId}/upload`, { method: 'POST', body: fd });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? 'No se pudo subir la imagen');
   return data.url as string;

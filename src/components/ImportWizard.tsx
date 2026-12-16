@@ -1,3 +1,4 @@
+import { API_URL } from '../lib/api';
 import { useEffect, useRef, useState } from 'react';
 import type { Ability, CampaignView, Character, CharSpell, Nivel20Preview } from '../../shared/types.ts';
 import { ABILITIES } from '../../shared/types.ts';
@@ -20,7 +21,7 @@ const PARTS: [SheetPart, string, string][] = [
 const STEPS = ['Ficha', 'Datos', 'Vida y combate', 'Conjuros', 'Rasgos', 'Confirmar'];
 
 async function post<T>(campaignId: string, body: object): Promise<T> {
-  const res = await fetch(`/api/campaigns/${campaignId}/nivel20`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(`${API_URL}/api/campaigns/${campaignId}/nivel20`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? 'No se pudo leer la ficha');
   return data as T;

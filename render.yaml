@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: forjamesa-api
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: CLIENT_ORIGIN
+        sync: false
+    disk:
+      name: forjamesa-data
+      mountPath: /var/data
+      sizeGB: 1

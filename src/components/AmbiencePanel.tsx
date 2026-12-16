@@ -1,4 +1,5 @@
 // Ventanita de sonido: el DM elige ambientes y música para todos; cada uno ajusta su volumen.
+import { API_URL } from '../lib/api';
 import { useEffect, useRef, useState } from 'react';
 import type { CampaignView } from '../../shared/types.ts';
 import { gmFetch, type Dispatch } from '../lib/useCampaign.ts';
@@ -59,7 +60,7 @@ export default function AmbiencePanel({ state, dispatch, campaignId, gmKey, pref
     try {
       const fd = new FormData();
       fd.append('file', f);
-      const { url } = await (await gmFetch(`/api/campaigns/${campaignId}/audio`, gmKey, { method: 'POST', body: fd })).json();
+      const { url } = await (await gmFetch(`${API_URL}/api/campaigns/${campaignId}/audio`, gmKey, { method: 'POST', body: fd })).json();
       await dispatch({ type: 'sound/add', name: f.name.replace(/\.[^.]+$/, ''), url });
     } catch (e) {
       notify((e as Error).message);

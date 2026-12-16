@@ -35,7 +35,30 @@ const store = new Store(DATA_DIR, (c) => {
 });
 const cryptoRng: Rng = (sides) => crypto.randomInt(1, sides + 1);
 
+// Orígenes de la web que pueden usar la API desde otro host (p. ej. la web en Vercel).
+// Lista separada por comas; admite comodines como https://*.vercel.app. Vacío = solo mismo origen.
+const ORIGINS = (process.env.CLIENT_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+  .map((o) => new RegExp('^' + o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.]+') + '$'));
+const allowed = (origin?: string) => !!origin && ORIGINS.some((r) => r.test(origin));
+
 const app = express();
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (allowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin!);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, x-gm-key');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') return void res.sendStatus(allowed(origin) ? 204 : 403);
+  next();
+});
+app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api/campaigns/:id/nivel20', express.json({ limit: '5mb' })); // admite la página guardada
 app.use('/api/restore', express.json({ limit: '150mb' })); // trae las imágenes dentro
 app.use(express.json({ limit: '200kb' }));
@@ -182,14 +205,18 @@ app.use((err: { code?: string; type?: string }, _req: express.Request, res: expr
 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', immutable: true }));
 
-if (PROD) {
-  const dist = path.join(ROOT, 'dist');
+const dist = path.join(ROOT, 'dist');
+// Si la web se sirve desde otro host (Vercel), aquí no hay dist y el servidor solo da la API.
+if (PROD && fs.existsSync(path.join(dist, 'index.html'))) {
   app.use(express.static(dist));
   app.get(/^(?!\/(api|uploads|socket\.io)\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 1e6 });
+const io = new Server(server, {
+  maxHttpBufferSize: 1e6,
+  ...(ORIGINS.length && { cors: { origin: (o: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, !o || allowed(o)) } }),
+});
 
 interface SocketData {
   campaignId: string;

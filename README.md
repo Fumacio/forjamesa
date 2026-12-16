@@ -68,6 +68,14 @@ Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e import
 | `PORT`     | Puerto en producción                                     | `3001`      |
 | `API_PORT` | Puerto de la API en desarrollo (Vite lo usa como proxy)  | `3001`      |
 | `DATA_DIR` | Carpeta donde se guardan campañas e imágenes subidas     | `./data`    |
+| `CLIENT_ORIGIN` | Servidor: orígenes de la web en otro host, separados por comas (admite `https://*.vercel.app`) | vacío |
+| `VITE_API_URL` | Web (al compilar): dirección del servidor si está en otro host | vacío (mismo origen) |
+
+### Publicar con Vercel (web) y Render (servidor)
+
+1. **Render**: *New → Blueprint* con este repositorio. Usa `render.yaml`: crea el servicio `forjamesa-api` con un disco de 1 GB en `/var/data` para las campañas y las imágenes (el disco necesita el plan Starter; en el gratuito se borran al reiniciar). En `CLIENT_ORIGIN` poné la dirección de la web, por ejemplo `https://forjamesa.vercel.app`.
+2. **Vercel**: importá el repositorio. En *Environment Variables* agregá `VITE_API_URL` con la dirección de Render, por ejemplo `https://forjamesa-api.onrender.com`.
+3. Si Render te da otra dirección, cambiala también en `vercel.json` (sirve las imágenes subidas desde el mismo dominio de la web).
 
 ## Arquitectura
 
