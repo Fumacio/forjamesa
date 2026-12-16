@@ -15,6 +15,8 @@ export class Store {
   private cache = new Map<string, Stored>();
   private timers = new Map<string, NodeJS.Timeout>();
   readonly dir: string;
+  /** Se llama con cada campaña escrita en disco (o null al borrarla), para copiarla a otro lado. */
+  onWrite?: (id: string, json: string | null) => void;
 
   constructor(
     dataDir: string,
@@ -62,6 +64,7 @@ export class Store {
     this.cache.delete(id);
     clearTimeout(this.timers.get(id));
     fs.rmSync(path.join(this.dir, `${id}.json`), { force: true });
+    this.onWrite?.(id, null);
   }
 
   /** Marca la campaña como modificada; se guarda en disco tras 500 ms sin cambios. */
@@ -78,8 +81,10 @@ export class Store {
     if (!s) return;
     const file = path.join(this.dir, `${id}.json`);
     const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(s));
+    const json = JSON.stringify(s);
+    fs.writeFileSync(tmp, json);
     fs.renameSync(tmp, file);
+    this.onWrite?.(id, json);
     this.onSave?.(s.campaign);
   }
 

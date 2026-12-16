@@ -2,18 +2,15 @@ services:
   - type: web
     name: forjamesa-api
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: DATA_DIR
-        value: /var/data
+      # Postgres gratis (por ejemplo Neon): guarda campañas e imágenes, porque el disco del plan gratis se borra
+      - key: DATABASE_URL
+        sync: false
       - key: CLIENT_ORIGIN
         sync: false
-    disk:
-      name: forjamesa-data
-      mountPath: /var/data
-      sizeGB: 1

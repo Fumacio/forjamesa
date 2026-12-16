@@ -8,6 +8,7 @@ import multer from 'multer';
 import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
+import { drainDb, fetchFromDb, restoreFromDb, saveToDb } from './db.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
 import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
 import { forgetHistory, historyOf, remember, travel } from './history.ts';
@@ -24,6 +25,8 @@ const PROD = process.env.NODE_ENV === 'production';
 const PORT = Number((PROD ? process.env.PORT : process.env.API_PORT) ?? 3001);
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// Con DATABASE_URL, las campañas guardadas en Postgres vuelven al disco antes de leerlas
+await restoreFromDb(DATA_DIR);
 
 // Cada vez que se guarda, se conserva una copia de vez en cuando
 const store = new Store(DATA_DIR, (c) => {
@@ -33,6 +36,7 @@ const store = new Store(DATA_DIR, (c) => {
     console.error('No se pudo guardar la copia automática:', e);
   }
 });
+store.onWrite = (id, json) => saveToDb(id, json, UPLOAD_DIR);
 const cryptoRng: Rng = (sides) => crypto.randomInt(1, sides + 1);
 
 // Orígenes de la web que pueden usar la API desde otro host (p. ej. la web en Vercel).
@@ -203,6 +207,11 @@ app.use((err: { code?: string; type?: string }, _req: express.Request, res: expr
   res.status(big ? 413 : 400).json({ error: big ? 'El archivo es demasiado grande' : 'No se pudo leer la petición' });
 });
 
+app.use('/uploads', async (req, _res, next) => {
+  const name = req.path.slice(1);
+  if (!fs.existsSync(path.join(UPLOAD_DIR, name))) await fetchFromDb(name, UPLOAD_DIR).catch(() => false);
+  next();
+});
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', immutable: true }));
 
 const dist = path.join(ROOT, 'dist');
@@ -365,7 +374,7 @@ server.listen(PORT, () => {
 
 const shutdown = () => {
   store.flushAll();
-  process.exit(0);
+  void drainDb().finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
