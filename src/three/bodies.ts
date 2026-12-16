@@ -3,7 +3,7 @@
 // con clase, se le ponen encima las piezas del modelo de esa clase y sus accesorios.
 import * as THREE from 'three';
 import { CLASS_BY_ID, classLevels, norm, raceInfo } from '../../shared/classes.ts';
-import type { MiniLook } from '../../shared/miniLook.ts';
+import type { ArmorId, MiniLook, WeaponId } from '../../shared/miniLook.ts';
 
 export interface RaceLook {
   skin: string;
@@ -107,6 +107,11 @@ class Kit {
     m.castShadow = m.receiveShadow = true;
     (this.root.getObjectByName(bone) ?? this.root).attach(m);
     return m;
+  }
+  /** Sujeta un grupo ya armado (posición en el modelo en reposo). */
+  group(bone: string, g: THREE.Object3D) {
+    g.traverse((o) => (o.castShadow = o.receiveShadow = true));
+    (this.root.getObjectByName(bone) ?? this.root).attach(g);
   }
   ball(bone: string, material: Mat, pos: V3, r: V3, rot: V3 = [0, 0, 0]) {
     return this.add(bone, new THREE.SphereGeometry(1, 20, 14), material, pos, rot, r);
@@ -307,13 +312,17 @@ export function heroSpec(race: string, className: string, custom?: MiniLook): He
   const look: RaceLook = { ...base };
   for (const [k, v] of Object.entries(set)) if (v !== undefined) (look as unknown as Record<string, unknown>)[k] = v;
   if (hairStyle === 'ninguno') delete look.hair;
+  // La armadura de D&D reemplaza la ropa de la clase en el torso, los brazos y (si lleva grebas) las piernas
+  const worn = custom.armor ? ARMOR_SET[custom.armor] : undefined;
+  const strip = (worn ? 'BA' + (worn.greaves ? 'L' : '') : '') + (custom.hat === false || armorHelm(custom) ? 'H' : '');
   const outfit = o && {
     ...o,
     dye: custom.dye ?? o.dye,
-    parts: custom.hat === false ? o.parts.replace('H', '') : o.parts,
+    parts: strip ? o.parts.replace(new RegExp(`[${strip}]`, 'g'), '') : o.parts,
+    gloves: worn ? false : o.gloves,
     covers: custom.plain || custom.hat === false ? false : o.covers,
-    extras: custom.plain ? undefined : o.extras,
-    gear: custom.weapon || custom.gauntlets ? [] : o.gear,
+    extras: custom.plain || worn ? undefined : o.extras,
+    gear: custom.weapon || custom.offhand || custom.shield || custom.gauntlets ? [] : o.gear,
   };
   return { look, outfit, custom };
 }
@@ -427,7 +436,7 @@ export function buildHero(obj: THREE.Object3D, { look, outfit, custom }: HeroSpe
     }
   }
 
-  buildHead(k, look, skin, belly, has('H') || !!outfit?.covers);
+  buildHead(k, look, skin, belly, has('H') || !!outfit?.covers || armorHelm(custom));
 
   // 3. Cola, alas, caparazón
   if (look.tail === 'gato') {
@@ -582,6 +591,7 @@ function buildHead(k: Kit, look: RaceLook, skin: THREE.Material, belly: THREE.Ma
 
 /** Lo que lleva encima un personaje según su retrato: anteojos, bufanda, abrigo, arma, magia en la mano… */
 function customExtras(k: Kit, c: MiniLook, look: RaceLook) {
+  armor(k, c);
   const b = k.bulk;
   const metal = (color: string) => k.mat(color, { metal: 0.7, rough: 0.35 });
   const brass = metal('#c98f2e');
@@ -714,67 +724,541 @@ function customExtras(k: Kit, c: MiniLook, look: RaceLook) {
       k.add('chest', new THREE.ConeGeometry(0.05, 0.2, 4), fletch, [0.33 + x, 1.48 + x * 0.4, -0.42 * b + zz], [0, 0, -0.45], [1, 1, 0.4]);
   }
 
-  // Arma en la mano derecha
-  const wc = c.weaponColor ?? '#b9c0c8';
-  const blade = c.weaponGlow ? k.mat(wc, { glow: 1 }) : metal(wc);
-  const dagger = (hand: 'handr' | 'handl', x: number) => {
-    k.add(hand, new THREE.ConeGeometry(0.06, 0.42, 4), blade, [x, 1.11, 0.36], [Math.PI / 2, 0, 0], [1, 1, 0.35]);
-    k.add(hand, new THREE.BoxGeometry(0.2, 0.04, 0.04), metal('#6b5a3a'), [x, 1.11, 0.14]);
-  };
+  // Armas: la principal en la derecha y otra o un escudo en la izquierda
   const pistol = (hand: 'handr' | 'handl', x: number) => {
-    const steel = metal(wc);
+    const steel = metal(c.weaponColor ?? '#b9c0c8');
     k.add(hand, new THREE.CylinderGeometry(0.035, 0.035, 0.42, 10), steel, [x, 1.2, 0.32], [Math.PI / 2, 0, 0]);
     k.add(hand, new THREE.CylinderGeometry(0.07, 0.07, 0.11, 8), steel, [x, 1.19, 0.12], [Math.PI / 2, 0, 0]);
     k.add(hand, new THREE.TorusGeometry(0.036, 0.01, 6, 12), brass, [x, 1.2, 0.5], [0, 0, 0]);
     k.add(hand, new THREE.BoxGeometry(0.08, 0.22, 0.1), '#5a3a22', [x, 1.06, 0.03], [0.35, 0, 0]);
   };
-  switch (c.weapon) {
-    case 'pistola':
-      pistol('handr', -0.86);
-      break;
-    case 'pistolas':
-      pistol('handr', -0.86);
-      pistol('handl', 0.86);
-      break;
-    case 'arco': {
-      // Arco largo a lo largo del brazo (queda de pie al bajar el brazo), curvado hacia delante
-      const wood = k.mat(c.weaponColor ?? '#5a3620', { rough: 0.7 });
-      const L = 1.75, sag = 0.3, R = (L * L / 4 + sag * sag) / (2 * sag), th = 2 * Math.asin(L / 2 / R);
-      const cx = -0.8, apex = 0.14;
-      k.add('handr', new THREE.TorusGeometry(R, 0.035, 8, 48, th), wood, [cx, 1.11, apex - R], [Math.PI / 2, 0, Math.PI / 2 - th / 2]);
-      k.add('handr', new THREE.CylinderGeometry(0.006, 0.006, L, 4), '#e8e0cc', [cx, 1.11, apex - sag], [0, 0, Math.PI / 2]);
-      k.add('handr', new THREE.CylinderGeometry(0.05, 0.05, 0.24, 10), '#2e1d12', [cx, 1.11, apex], [0, 0, Math.PI / 2]);
-      for (const t of [-0.45, 0.45]) k.add('handr', new THREE.CylinderGeometry(0.045, 0.045, 0.05, 10), metal('#9aa0a8'), [cx + t, 1.11, apex - 0.075], [0, 0, Math.PI / 2 + t * 0.4]);
-      break;
-    }
-    case 'baston': {
-      const wood = k.mat(c.weaponColor ?? '#7a4e2a', { rough: 0.85 });
-      // En reposo el brazo está en cruz; con la animación cae, así que el bastón va a lo largo del brazo
-      k.add('handr', new THREE.CylinderGeometry(0.05, 0.04, 2.1, 9), wood, [-0.41, 1.11, 0.1], [0, 0, Math.PI / 2]);
-      k.add('handr', new THREE.TorusGeometry(0.14, 0.035, 8, 18), wood, [0.72, 1.11, 0.1], [0, 0, Math.PI / 2]);
-      k.add('handr', new THREE.OctahedronGeometry(0.085), glass(c.gem ?? '#4f8fff'), [0.72, 1.11, 0.1], [0, 0, Math.PI / 2], [0.8, 1.2, 0.8]);
-      break;
-    }
-    case 'daga':
-      dagger('handr', -0.86);
-      break;
-    case 'dagas':
-      dagger('handr', -0.86);
-      dagger('handl', 0.86);
-      break;
-    case 'hacha':
-      k.add('handr', new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), '#5a3a22', [-0.86, 1.2, 0.06]);
-      k.add('handr', new THREE.CylinderGeometry(0.28, 0.28, 0.04, 20, 1, false, 0, Math.PI), blade, [-0.86, 1.55, 0.06], [0, 0, Math.PI / 2]);
-      break;
-    case 'martillo':
-      k.add('handr', new THREE.CylinderGeometry(0.03, 0.03, 0.6, 10), '#6b4526', [-0.86, 1.11, 0.2], [Math.PI / 2, 0, 0]);
-      k.add('handr', new THREE.BoxGeometry(0.17, 0.32, 0.18), brass, [-0.86, 1.11, 0.5]);
-      break;
-  }
+  const hold = (id: WeaponId, hand: 'handr' | 'handl') => {
+    if (id === 'pistola' || id === 'pistolas') pistol(hand, hand === 'handr' ? -0.86 : 0.86);
+    else weapon(k, id === 'dagas' ? 'daga' : id, hand, c);
+  };
+  const w = c.weapon;
+  const dual = w === 'dagas' || w === 'pistolas';
+  if (w) hold(w, 'handr');
+  if (dual) hold(w, 'handl');
+  if (c.shield) shield(k, c.shield);
+  else if (c.offhand && !dual) hold(c.offhand, 'handl');
   if (c.handFx) {
     const fx = k.mat(c.handFx, { glow: 1.3 });
     k.ball('handl', fx, [0.9, 1.3, 0.06], [0.13, 0.13, 0.13]);
     k.add('handl', new THREE.ConeGeometry(0.1, 0.3, 10), fx, [0.9, 1.47, 0.06]);
     k.add('handl', new THREE.ConeGeometry(0.05, 0.18, 8), fx, [0.97, 1.6, 0.04], [0, 0, -0.4]);
   }
+}
+
+// ---------- Armaduras de D&D ----------
+
+type Pattern = 'acolchado' | 'cuero' | 'pelo' | 'malla' | 'escamas' | 'anillas' | 'bandas' | 'liso';
+interface ArmorSet {
+  color: string;
+  pat: Pattern;
+  metal?: boolean;
+  plate?: boolean; // peto de una pieza, con arista
+  sleeves?: 1 | 2; // mangas hasta el codo o enteras
+  skirt?: number; // largo de la falda
+  pauldrons?: number; // tamaño de las hombreras
+  bracers?: boolean;
+  greaves?: boolean;
+  thighs?: boolean;
+  studs?: boolean;
+  collar?: boolean;
+  helm?: 'yelmo' | 'almofar';
+  crest?: boolean;
+}
+
+const ARMOR_SET: Record<ArmorId, ArmorSet> = {
+  acolchada: { color: '#cdb98e', pat: 'acolchado', sleeves: 1, skirt: 0.16 },
+  cuero: { color: '#8a5530', pat: 'cuero', pauldrons: 0.75, bracers: true, skirt: 0.12 },
+  tachonado: { color: '#6a4228', pat: 'cuero', pauldrons: 0.8, bracers: true, skirt: 0.14, studs: true },
+  pieles: { color: '#8a6a48', pat: 'pelo', collar: true, skirt: 0.2, bracers: true },
+  camisote: { color: '#a3a9b1', pat: 'malla', metal: true, sleeves: 1, skirt: 0.14 },
+  escamas: { color: '#98a3ac', pat: 'escamas', metal: true, sleeves: 1, skirt: 0.3, bracers: true },
+  coraza: { color: '#b8bec6', pat: 'liso', metal: true, plate: true },
+  media: { color: '#aab1ba', pat: 'liso', metal: true, plate: true, pauldrons: 1, skirt: 0.24, greaves: true, helm: 'yelmo' },
+  anillas: { color: '#8a6a48', pat: 'anillas', sleeves: 2, skirt: 0.3 },
+  mallas: { color: '#a3a9b1', pat: 'malla', metal: true, sleeves: 2, skirt: 0.36, greaves: true, helm: 'almofar' },
+  bandas: { color: '#8d949c', pat: 'bandas', metal: true, pauldrons: 1, bracers: true, skirt: 0.28, greaves: true, helm: 'yelmo' },
+  placas: { color: '#c2c8d0', pat: 'liso', metal: true, plate: true, pauldrons: 1.2, bracers: true, skirt: 0.28, thighs: true, greaves: true, helm: 'yelmo', crest: true, collar: true },
+};
+
+/** La armadura lleva yelmo o almófar (tapa el pelo y quita el sombrero de la clase). */
+export function armorHelm(c?: MiniLook) {
+  return !!c?.armor && c.hat !== false && !!ARMOR_SET[c.armor]?.helm;
+}
+
+const patterns = new Map<Pattern, THREE.Texture>();
+
+/** Textura en grises que se tiñe con el color de la armadura. */
+function patternTexture(p: Pattern) {
+  const old = patterns.get(p);
+  if (old) return old;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d')!;
+  const rnd = (() => {
+    let x = 7;
+    return () => ((x = (x * 16807) % 2147483647) / 2147483647);
+  })();
+  g.fillStyle = '#e4e4e4';
+  g.fillRect(0, 0, 128, 128);
+  g.lineCap = 'round';
+  switch (p) {
+    case 'acolchado':
+      g.strokeStyle = 'rgba(60,60,60,0.5)';
+      g.lineWidth = 3;
+      for (let i = -128; i <= 128; i += 32) {
+        g.beginPath();
+        g.moveTo(i, 0);
+        g.lineTo(i + 128, 128);
+        g.moveTo(i + 128, 0);
+        g.lineTo(i, 128);
+        g.stroke();
+      }
+      break;
+    case 'cuero':
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '40,40,40'},0.07)`;
+        g.beginPath();
+        g.arc(rnd() * 128, rnd() * 128, 4 + rnd() * 12, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.strokeStyle = 'rgba(50,50,50,0.45)';
+      g.setLineDash([4, 4]);
+      g.lineWidth = 1.5;
+      g.strokeRect(6, 6, 116, 116);
+      break;
+    case 'pelo':
+      g.lineWidth = 2;
+      for (let i = 0; i < 700; i++) {
+        const x = rnd() * 128, y = rnd() * 128;
+        g.strokeStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '30,30,30'},${0.15 + rnd() * 0.25})`;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (rnd() - 0.5) * 4, y + 6 + rnd() * 6);
+        g.stroke();
+      }
+      break;
+    case 'malla':
+      g.fillStyle = '#5a5a5a';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#f2f2f2';
+      g.lineWidth = 1.6;
+      for (let y = 0; y <= 128; y += 8)
+        for (let x = 0; x <= 128; x += 8) {
+          g.beginPath();
+          g.arc(x + ((y / 8) % 2) * 4, y, 3.4, 0, Math.PI * 2);
+          g.stroke();
+        }
+      break;
+    case 'escamas':
+      g.fillStyle = '#6a6a6a';
+      g.fillRect(0, 0, 128, 128);
+      for (let y = -16; y <= 128; y += 12)
+        for (let x = -16; x <= 144; x += 16) {
+          const cx = x + ((y + 16) / 12 % 2) * 8;
+          g.fillStyle = '#e8e8e8';
+          g.strokeStyle = 'rgba(30,30,30,0.7)';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.arc(cx, y, 8, 0, Math.PI);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+      break;
+    case 'anillas':
+      g.strokeStyle = 'rgba(25,25,25,0.6)';
+      g.lineWidth = 3;
+      for (let y = 8; y < 128; y += 16)
+        for (let x = 8; x < 128; x += 16) {
+          g.beginPath();
+          g.arc(x, y, 5.5, 0, Math.PI * 2);
+          g.stroke();
+        }
+      break;
+    case 'bandas':
+      for (let x = 0; x < 128; x += 16) {
+        g.fillStyle = (x / 16) % 2 ? '#d0d0d0' : '#f2f2f2';
+        g.fillRect(x, 0, 16, 128);
+        g.fillStyle = 'rgba(30,30,30,0.6)';
+        g.fillRect(x, 0, 2, 128);
+        for (let y = 16; y < 128; y += 32) {
+          g.beginPath();
+          g.arc(x + 9, y, 2, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      break;
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 3);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  patterns.set(p, t);
+  return t;
+}
+
+const armorMats = new Map<string, THREE.MeshStandardMaterial>();
+function armorMat(p: Pattern, color: string, metal: boolean) {
+  const key = p + color + metal;
+  let m = armorMats.get(key);
+  if (!m) {
+    const smooth = p === 'liso';
+    m = new THREE.MeshStandardMaterial({
+      color,
+      map: smooth ? null : patternTexture(p),
+      metalness: metal ? (smooth ? 0.5 : 0.4) : 0,
+      roughness: metal ? (smooth ? 0.32 : 0.5) : 0.85,
+      side: THREE.DoubleSide,
+    });
+    m.userData.shared = true; // se reusa entre minis
+    armorMats.set(key, m);
+  }
+  return m;
+}
+
+function armor(k: Kit, c: MiniLook) {
+  const a = c.armor ? ARMOR_SET[c.armor] : undefined;
+  if (!a) return;
+  const b = k.bulk;
+  const color = c.armorColor ?? a.color;
+  const m = armorMat(a.pat, color, !!a.metal);
+  const plate = a.metal ? armorMat('liso', color, true) : m;
+  const leather = k.mat('#4a3020', { rough: 0.8 });
+
+  // Torso y cintura
+  k.ball('chest', m, [0, 1.0, -0.01], [0.39 * b, 0.34, 0.3 * b]);
+  k.ball('spine', m, [0, 0.8, 0], [0.35 * b, 0.22, 0.27 * b]);
+  if (a.plate) k.add('chest', new THREE.BoxGeometry(0.025, 0.5, 0.04), plate, [0, 1.0, 0.3 * b]);
+  k.add('hips', new THREE.CylinderGeometry(0.355 * b, 0.355 * b, 0.07, 26), leather, [0, 0.74, 0], [0, 0, 0], [1, 1, 0.8]);
+  k.add('hips', new THREE.BoxGeometry(0.11, 0.08, 0.03), metal(k, '#c98f2e'), [0, 0.74, 0.29 * b]);
+  if (a.skirt) {
+    const l = a.skirt;
+    k.add('hips', new THREE.CylinderGeometry(0.35 * b, (0.36 + l * 0.45) * b, l, a.plate || a.pat === 'bandas' ? 8 : 24, 1, true), a.plate ? plate : m, [0, 0.72 - l / 2, 0], [0, Math.PI / 8, 0], [1, 1, 0.82]);
+  }
+  if (a.studs)
+    for (const x of [-0.22, -0.08, 0.08, 0.22])
+      for (const y of [0.86, 1.0, 1.14]) {
+        const f = 1 - (x / (0.39 * b)) ** 2 - ((y - 1.0) / 0.34) ** 2;
+        if (f > 0) k.ball('chest', metal(k, '#ddd3b8'), [x * b, y, 0.3 * b * Math.sqrt(f) - 0.01], [0.026, 0.026, 0.026]);
+      }
+  if (a.collar)
+    k.add('chest', new THREE.TorusGeometry(0.3, a.pat === 'pelo' ? 0.11 : 0.07, 10, 26), a.pat === 'pelo' ? m : plate, [0, 1.27, 0], [Math.PI / 2 + 0.1, 0, 0], [b, 1, 1]);
+
+  for (const [s, d] of SIDES) {
+    if (a.sleeves) {
+      k.limb(`upperarm${d}`, m, [s * 0.27, 1.11, 0], [s * 0.5, 1.11, 0], 0.15 * b, 0.13 * b);
+      if (a.sleeves === 2) k.limb(`lowerarm${d}`, m, [s * 0.5, 1.11, 0], [s * 0.72, 1.11, 0], 0.125 * b, 0.11 * b);
+    }
+    if (a.pauldrons) {
+      const p = a.pauldrons;
+      k.add(`upperarm${d}`, new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), plate, [s * 0.33 * b, 1.19, 0], [0, 0, -s * 0.3], [0.23 * p * b, 0.16 * p, 0.23 * p * b]);
+      if (a.plate || a.pat === 'bandas')
+        k.add(`upperarm${d}`, new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), plate, [s * 0.36 * b, 1.13, 0], [0, 0, -s * 0.45], [0.2 * p * b, 0.12 * p, 0.2 * p * b]);
+    }
+    if (a.bracers) k.add(`lowerarm${d}`, new THREE.CylinderGeometry(0.115 * b, 0.1 * b, 0.22, 16), a.metal ? plate : m, [s * 0.62, 1.11, 0], [0, 0, Math.PI / 2]);
+    if (a.thighs || a.greaves) k.add(`upperleg${d}`, new THREE.CylinderGeometry(0.165, 0.145, 0.2, 16), plate, [s * 0.17, 0.4, 0.01]);
+    if (a.greaves) {
+      k.add(`lowerleg${d}`, new THREE.CylinderGeometry(0.128, 0.112, 0.2, 16), plate, [s * 0.17, 0.19, 0.01]);
+      k.ball(`lowerleg${d}`, plate, [s * 0.17, 0.3, 0.07], [0.075, 0.07, 0.06]);
+      k.ball(`foot${d}`, plate, [s * 0.17, 0.08, 0.06], [0.125, 0.09, 0.2]);
+    }
+  }
+
+  if (!armorHelm(c)) return;
+  if (a.helm === 'almofar') {
+    const open = 0.95;
+    k.add('head', new THREE.SphereGeometry(0.58, 30, 20, Math.PI / 2 + open, Math.PI * 2 - open * 2, 0, Math.PI * 0.8), m, [0, 1.69, -0.02], [-0.12, 0, 0]);
+    k.add('chest', new THREE.TorusGeometry(0.32, 0.09, 10, 26), m, [0, 1.25, 0], [Math.PI / 2 + 0.1, 0, 0], [b, 1, 1]);
+    return;
+  }
+  k.add('head', new THREE.SphereGeometry(0.55, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), plate, [0, 1.68, 0], [-0.2, 0, 0]);
+  k.ring(plate, 1.7, 0.04);
+  k.add('head', new THREE.BoxGeometry(0.07, 0.24, 0.04), plate, [0, 1.63, 0.55]);
+  for (const [s] of SIDES) k.add('head', new THREE.BoxGeometry(0.07, 0.28, 0.24), plate, [s * 0.46, 1.52, 0.2], [0, s * 0.55, 0]);
+  if (a.crest) k.add('head', new THREE.BoxGeometry(0.05, 0.12, 0.6), k.mat('#8a1c1c'), [0, 2.24, -0.05], [-0.2, 0, 0]);
+}
+
+function metal(k: Kit, color: string) {
+  return k.mat(color, { metal: 0.7, rough: 0.35 });
+}
+
+// ---------- Escudo y armas ----------
+
+/** Escudo redondo en el antebrazo izquierdo, mirando hacia delante y afuera. */
+function shield(k: Kit, color: string) {
+  const tilt = Math.PI / 2 - 0.5;
+  const n = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+  const at = (d: number): V3 => [0.62, 1.11 + n.y * d, n.z * d];
+  const rim = metal(k, '#8a8f96');
+  k.add('lowerarml', new THREE.CylinderGeometry(0.36, 0.36, 0.05, 30), k.mat(color, { rough: 0.6 }), at(0.17), [tilt, 0, 0]);
+  k.add('lowerarml', new THREE.TorusGeometry(0.36, 0.03, 8, 32), rim, at(0.17), [-0.5, 0, 0]);
+  k.ball('lowerarml', rim, at(0.2), [0.09, 0.09, 0.09]);
+}
+
+/**
+ * Arma de D&D en una mano. Se arma con la empuñadura en el origen y la punta hacia +Y;
+ * las de una mano van en diagonal hacia delante y las largas suben a lo largo del brazo (quedan de pie al bajarlo).
+ */
+function weapon(k: Kit, id: WeaponId, hand: 'handr' | 'handl', c: MiniLook) {
+  const wc = c.weaponColor ?? '#b9c0c8';
+  const blade = c.weaponGlow ? k.mat(wc, { glow: 1 }) : metal(k, wc);
+  const wood = k.mat('#6b4526', { rough: 0.8 });
+  const grip = k.mat('#3a2418', { rough: 0.9 });
+  const brass = metal(k, '#c98f2e');
+  const iron = metal(k, '#7d838a');
+  const g = new THREE.Group();
+  const put = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: V3, rot: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    m.scale.set(...scale);
+    g.add(m);
+    return m;
+  };
+  const shaft = (y0: number, y1: number, r: number, mat: THREE.Material = wood, top = r) => put(new THREE.CylinderGeometry(top, r, y1 - y0, 10), mat, [0, (y0 + y1) / 2, 0]);
+  const tip = (y: number, h: number, w: number, flat = false) => put(new THREE.ConeGeometry(w / 2, h, flat ? 4 : 10), blade, [0, y + h / 2, 0], [0, 0, 0], [1, 1, flat ? 0.3 : 1]);
+  const sword = (len: number, w: number, hilt: number, guard: number) => {
+    shaft(-hilt, 0.03, 0.03, grip);
+    put(new THREE.SphereGeometry(0.045, 10, 8), brass, [0, -hilt - 0.02, 0]);
+    put(new THREE.BoxGeometry(guard, 0.05, 0.07), brass, [0, 0.05, 0]);
+    put(new THREE.BoxGeometry(w, len, 0.025), blade, [0, 0.08 + len / 2, 0]);
+    put(new THREE.ConeGeometry(w / 2, w * 1.2, 4), blade, [0, 0.08 + len + w * 0.6, 0], [0, 0, 0], [1, 1, 0.025 / w]);
+  };
+  /** Hoja de hacha: estrecha junto al mango y ancha y curva en el filo. */
+  const halfDisc = (r: number, y: number, back = false) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -0.05);
+    sh.lineTo(r * 0.55, -r * 0.75);
+    sh.quadraticCurveTo(r * 1.15, 0, r * 0.55, r * 0.75);
+    sh.lineTo(0, 0.05);
+    sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false });
+    geo.translate(0, 0, -0.015);
+    return put(geo, blade, [back ? -0.02 : 0.02, y, 0], [0, 0, 0], [back ? -1 : 1, 1, 1]);
+  };
+  const spike = (pos: V3, dir: THREE.Vector3, h: number, r = 0.025) => put(new THREE.ConeGeometry(r, h, 6), blade, pos).quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  const arc = (R: number, th: number, tube: number, mat: THREE.Material, pos: V3, rot: V3, scale: V3 = [1, 1, 1]) => put(new THREE.TorusGeometry(R, tube, 8, 40, th), mat, pos, rot, scale);
+  /** Arco en el plano YZ, curvado hacia +Z, con la empuñadura en el origen. */
+  const bow = (L: number, sag: number) => {
+    const R = (L * L) / 4 / (2 * sag) + sag / 2, th = 2 * Math.asin(L / 2 / R);
+    const wbow = k.mat(c.weaponColor ?? '#5a3620', { rough: 0.7 });
+    arc(R, th, 0.035, wbow, [0, 0, -R], [0, -Math.PI / 2, -th / 2]);
+    put(new THREE.CylinderGeometry(0.006, 0.006, L, 4), k.mat('#e8e0cc'), [0, 0, -sag]);
+    put(new THREE.CylinderGeometry(0.05, 0.05, 0.24, 10), grip, [0, 0, 0]);
+  };
+  /** Ballesta: culata hacia +Y y el arco de lado a lado. */
+  const crossbow = (sc: number) => {
+    put(new THREE.BoxGeometry(0.07 * sc, 0.6 * sc, 0.08 * sc), wood, [0, 0.22 * sc, 0]);
+    const L = 0.6 * sc, sag = 0.1 * sc, R = (L * L) / 4 / (2 * sag) + sag / 2, th = 2 * Math.asin(L / 2 / R), y = 0.5 * sc;
+    arc(R, th, 0.022 * sc, iron, [0, y - R, 0], [0, 0, Math.PI / 2 - th / 2]);
+    put(new THREE.BoxGeometry(L, 0.008, 0.008), k.mat('#e8e0cc'), [0, y - sag, 0]);
+    put(new THREE.CylinderGeometry(0.012 * sc, 0.012 * sc, 0.4 * sc, 6), wood, [0, 0.36 * sc, 0.05 * sc]);
+  };
+
+  let up = false; // larga: sube a lo largo del brazo
+  switch (id) {
+    case 'daga':
+      sword(0.3, 0.07, 0.12, 0.16);
+      break;
+    case 'espada-corta':
+      sword(0.5, 0.085, 0.16, 0.22);
+      break;
+    case 'espada-larga':
+      sword(0.78, 0.09, 0.2, 0.28);
+      break;
+    case 'mandoble':
+      sword(1.25, 0.13, 0.34, 0.42);
+      up = true;
+      break;
+    case 'estoque':
+      shaft(-0.18, 0.03, 0.028, grip);
+      put(new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass, [0, 0.02, 0]);
+      put(new THREE.CylinderGeometry(0.012, 0.016, 0.9, 6), blade, [0, 0.5, 0]);
+      tip(0.95, 0.06, 0.024);
+      break;
+    case 'cimitarra':
+      shaft(-0.18, 0.03, 0.028, grip);
+      put(new THREE.BoxGeometry(0.2, 0.04, 0.06), brass, [0, 0.05, 0]);
+      arc(1, 0.8, 0.045, blade, [-1, 0.07, 0], [0, 0, 0], [1, 1, 0.4]);
+      break;
+    case 'garrote':
+      shaft(-0.12, 0.6, 0.035, wood, 0.075);
+      break;
+    case 'gran-garrote':
+      shaft(-0.3, 1.2, 0.045, wood, 0.12);
+      for (const [x, y] of [[0.1, 0.9], [-0.1, 1.0], [0.09, 1.12]] as const) put(new THREE.SphereGeometry(0.05, 8, 6), wood, [x, y, 0.02]);
+      up = true;
+      break;
+    case 'hacha-mano':
+      shaft(-0.1, 0.45, 0.028);
+      halfDisc(0.15, 0.38);
+      break;
+    case 'hacha':
+      shaft(-0.15, 0.75, 0.03);
+      halfDisc(0.24, 0.6);
+      spike([-0.08, 0.6, 0], new THREE.Vector3(-1, 0, 0), 0.14, 0.03);
+      break;
+    case 'gran-hacha':
+      shaft(-0.4, 1.5, 0.035);
+      halfDisc(0.32, 1.28);
+      halfDisc(0.32, 1.28, true);
+      tip(1.5, 0.15, 0.05);
+      up = true;
+      break;
+    case 'jabalina':
+      shaft(-0.3, 1.0, 0.018);
+      tip(1.0, 0.14, 0.04);
+      up = true;
+      break;
+    case 'lanza':
+      shaft(-0.5, 1.4, 0.025);
+      tip(1.4, 0.26, 0.12, true);
+      up = true;
+      break;
+    case 'pica':
+      shaft(-0.6, 2.2, 0.025);
+      tip(2.2, 0.2, 0.08, true);
+      up = true;
+      break;
+    case 'lanza-caballeria':
+      shaft(-0.4, 0.12, 0.035, grip);
+      put(new THREE.ConeGeometry(0.16, 0.25, 16), blade, [0, 0.24, 0]);
+      put(new THREE.ConeGeometry(0.07, 1.9, 12), wood, [0, 1.3, 0]);
+      up = true;
+      break;
+    case 'tridente':
+      shaft(-0.4, 1.4, 0.025);
+      put(new THREE.BoxGeometry(0.32, 0.04, 0.04), blade, [0, 1.4, 0]);
+      for (const x of [-0.14, 0, 0.14]) {
+        put(new THREE.CylinderGeometry(0.015, 0.015, 0.25, 6), blade, [x, 1.53, 0]);
+        put(new THREE.ConeGeometry(0.03, 0.1, 6), blade, [x, 1.7, 0]);
+      }
+      up = true;
+      break;
+    case 'guja':
+      shaft(-0.4, 1.4, 0.025);
+      put(new THREE.BoxGeometry(0.12, 0.45, 0.025), blade, [0.03, 1.62, 0]);
+      put(new THREE.ConeGeometry(0.06, 0.16, 4), blade, [0.03, 1.92, 0], [0, 0, 0], [1, 1, 0.2]);
+      up = true;
+      break;
+    case 'alabarda':
+      shaft(-0.4, 1.6, 0.026);
+      tip(1.6, 0.3, 0.1, true);
+      halfDisc(0.2, 1.45);
+      spike([-0.1, 1.45, 0], new THREE.Vector3(-1, -0.2, 0), 0.2, 0.035);
+      up = true;
+      break;
+    case 'baculo':
+      shaft(-0.7, 1.3, 0.035);
+      for (const y of [-0.7, 1.3]) put(new THREE.CylinderGeometry(0.042, 0.042, 0.1, 10), iron, [0, y, 0]);
+      up = true;
+      break;
+    case 'baston': {
+      const w2 = k.mat(c.weaponColor ?? '#7a4e2a', { rough: 0.85 });
+      shaft(-0.6, 1.5, 0.04, w2, 0.05);
+      put(new THREE.TorusGeometry(0.14, 0.035, 8, 18), w2, [0, 1.64, 0]);
+      put(new THREE.OctahedronGeometry(0.085), k.mat(c.gem ?? '#4f8fff', { glow: 0.7 }), [0, 1.64, 0], [0, 0, 0], [0.8, 1.2, 0.8]);
+      up = true;
+      break;
+    }
+    case 'martillo-ligero':
+      shaft(-0.1, 0.4, 0.025);
+      put(new THREE.BoxGeometry(0.2, 0.1, 0.1), blade, [0, 0.42, 0]);
+      break;
+    case 'martillo':
+      shaft(-0.15, 0.6, 0.03);
+      put(new THREE.BoxGeometry(0.3, 0.15, 0.16), blade, [0.04, 0.6, 0]);
+      spike([-0.12, 0.6, 0], new THREE.Vector3(-1, 0, 0), 0.14, 0.035);
+      break;
+    case 'gran-martillo':
+      shaft(-0.4, 1.2, 0.035);
+      put(new THREE.BoxGeometry(0.48, 0.28, 0.28), blade, [0, 1.25, 0]);
+      up = true;
+      break;
+    case 'maza':
+      shaft(-0.1, 0.5, 0.03);
+      put(new THREE.SphereGeometry(0.08, 12, 8), blade, [0, 0.55, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        put(new THREE.BoxGeometry(0.13, 0.18, 0.025), blade, [Math.cos(a) * 0.07, 0.55, Math.sin(a) * 0.07], [0, -a, 0]);
+      }
+      break;
+    case 'lucero':
+      shaft(-0.1, 0.55, 0.03);
+      put(new THREE.SphereGeometry(0.11, 14, 10), iron, [0, 0.66, 0]);
+      for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0.7, 0.7], [0, 0.7, -0.7]] as const)
+        spike([d[0] * 0.12, 0.66 + d[1] * 0.12, d[2] * 0.12], new THREE.Vector3(...d), 0.1);
+      break;
+    case 'mangual':
+      shaft(-0.1, 0.4, 0.028);
+      for (let i = 0; i < 3; i++) put(new THREE.TorusGeometry(0.03, 0.009, 6, 10), iron, [0, 0.44 + i * 0.05, 0], [0, (i % 2) * Math.PI / 2, 0]);
+      put(new THREE.SphereGeometry(0.08, 12, 8), iron, [0, 0.64, 0]);
+      for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as const) spike([d[0] * 0.08, 0.64 + d[1] * 0.08, d[2] * 0.08], new THREE.Vector3(...d), 0.08, 0.02);
+      break;
+    case 'pico-guerra':
+      shaft(-0.12, 0.6, 0.028);
+      spike([0.17, 0.58, 0], new THREE.Vector3(1, -0.15, 0), 0.32, 0.04);
+      put(new THREE.BoxGeometry(0.09, 0.09, 0.09), blade, [-0.05, 0.58, 0]);
+      break;
+    case 'hoz':
+      shaft(-0.1, 0.25, 0.025);
+      arc(0.16, Math.PI, 0.022, blade, [0.16, 0.25, 0], [0, 0, 0], [1, 1, 0.4]);
+      break;
+    case 'latigo':
+      shaft(-0.1, 0.22, 0.025, grip);
+      for (let i = 0; i < 3; i++) put(new THREE.TorusGeometry(0.13 - i * 0.015, 0.014, 6, 20), grip, [0.02, 0.36 + i * 0.03, 0], [Math.PI / 2 + 0.2, 0, i * 0.3]);
+      break;
+    case 'dardo':
+      shaft(0, 0.22, 0.012);
+      tip(0.22, 0.07, 0.035);
+      for (const r of [0, Math.PI / 2]) put(new THREE.BoxGeometry(0.06, 0.06, 0.005), k.mat('#e8e0cc'), [0, 0.03, 0], [0, r, 0]);
+      break;
+    case 'honda':
+      for (const x of [-0.03, 0.03]) put(new THREE.CylinderGeometry(0.006, 0.006, 0.35, 4), k.mat('#8a6a48'), [x, 0.17, 0], [0, 0, -x * 2]);
+      put(new THREE.SphereGeometry(0.05, 10, 8), grip, [0, 0.36, 0]);
+      put(new THREE.SphereGeometry(0.035, 8, 6), iron, [0, 0.38, 0.03]);
+      break;
+    case 'cerbatana':
+      shaft(-0.1, 0.7, 0.022);
+      for (const y of [0.05, 0.62]) put(new THREE.CylinderGeometry(0.028, 0.028, 0.03, 10), brass, [0, y, 0]);
+      break;
+    case 'red': {
+      const net = k.mat('#cdb98e');
+      const m = new THREE.MeshStandardMaterial({ color: net.color, wireframe: true });
+      put(new THREE.IcosahedronGeometry(0.28, 1), m, [0, 0.25, 0], [0, 0, 0], [1, 1.3, 1]);
+      break;
+    }
+    case 'ballesta-ligera':
+      crossbow(1);
+      break;
+    case 'ballesta-pesada':
+      crossbow(1.3);
+      break;
+    case 'ballesta-mano':
+      crossbow(0.55);
+      break;
+    case 'arco':
+      bow(1.75, 0.3);
+      up = true;
+      break;
+    case 'arco-corto':
+      bow(1.2, 0.22);
+      up = true;
+      break;
+    default:
+      return;
+  }
+  // Ángulo con el brazo: 0 = a lo largo (queda de pie), 90° = al frente; las de una mano, en diagonal
+  const a = up ? 0 : id.startsWith('ballesta') || id === 'cerbatana' ? Math.PI / 2 : Math.PI / 4;
+  const s = hand === 'handr' ? -1 : 1;
+  g.scale.x = s; // la cabeza del arma, hacia fuera en las dos manos
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s * Math.cos(a), 0, Math.sin(a)));
+  g.position.set(s * 0.86, 1.11, up ? 0.13 : 0.06);
+  k.group(hand, g);
 }

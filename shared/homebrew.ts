@@ -2,7 +2,7 @@
 // Lo crean el DM y los jugadores en el Taller; las razas y clases se suman a las listas de reglas mientras se juega esa campaña.
 import type { Ability, Attack, Character, Item } from "./types.ts";
 import type { MiniLook } from "./miniLook.ts";
-import { cleanLook } from "./miniLook.ts";
+import { cleanLook, WEAPONS } from "./miniLook.ts";
 import { abilityMod, proficiencyBonus } from "./rules.ts";
 import {
   CLASSES,
@@ -175,16 +175,7 @@ export function cleanEntry(
         longRange: range ? opt(int(r.longRange, 0, 2000)) : undefined,
         weight: int(r.weight, 0, 500),
         props: opt(str(r.props, 400)),
-        style: pick(r.style, [
-          "pistola",
-          "pistolas",
-          "arco",
-          "baston",
-          "daga",
-          "dagas",
-          "hacha",
-          "martillo",
-        ] as const),
+        style: pick(r.style, WEAPONS.map((w) => w[0])),
         color: COLOR.test(str(r.color, 7)) ? str(r.color, 7) : undefined,
         glow: r.glow === true || undefined,
       } satisfies HbWeapon;

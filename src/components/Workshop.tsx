@@ -123,7 +123,7 @@ const KINDS: {
         k: "style",
         l: "Cómo se ve en la mini",
         t: "sel",
-        o: WEAPON_STYLES,
+        o: WEAPON_STYLES.map(([id, l]) => [id, l]),
         none: "No cambia la mini",
       },
       { k: "color", l: "Color del arma", t: "color" },

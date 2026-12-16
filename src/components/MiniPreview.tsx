@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../three/dice.ts';
 import { characterFigure, figureModel } from '../three/gltfCharacters.ts';
+import { drawnFigure } from '../three/drawnMini.ts';
 import type { MiniLook } from '../../shared/miniLook.ts';
 
 /** Miniatura 3D de la raza con la ropa de su clase. Se arrastra para girarla. */
@@ -58,7 +59,7 @@ export default function MiniPreview({ race, className, look, big }: { race: stri
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
-    const f = figureModel(characterFigure(race, className, look), () => new THREE.Group());
+    const f = look?.drawing ? drawnFigure(look.drawing, true) : figureModel(characterFigure(race, className, look), () => new THREE.Group());
     f.position.y = 0.02;
     s.add(f);
     figure.current = f;

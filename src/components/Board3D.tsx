@@ -1,5 +1,6 @@
 // Tablero en 3D con three.js: el mapa es una superficie sobre una mesa de madera,
 // las fichas son miniaturas (peana + medallón) y la niebla son bloques oscuros.
+import { drawnFigure } from '../three/drawnMini.ts';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -1208,6 +1209,10 @@ function modelFor(t: Token, characters: Character[]): { key: string; build: () =
     const race = ch?.race ?? 'humano';
     const cls = ch?.className ?? '';
     const look = ch?.look;
+    if (look?.drawing) {
+      const url = look.drawing;
+      return { key: `draw:${url}`, build: () => drawnFigure(url) };
+    }
     const hbr = raceInfo(race);
     return { key: `pc:${race}:${cls}:${look ? JSON.stringify(look) : ''}:${hbr?.hb ? hbr.body + JSON.stringify(hbr.look ?? '') : ''}:${CLASS_BY_ID.get(classLevels({ className: cls, level: 1 })[0]?.name ?? '')?.outfit ?? ''}`, build: () => figureModel(characterFigure(race, cls, look), () => buildCharacter(race, cls, t.color)) };
   }

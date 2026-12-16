@@ -910,6 +910,7 @@ function CharacterSheet({
           <Suspense fallback={null}>
             <LookEditor
               c={c}
+              campaignId={campaignId}
               onClose={() => setStyling(false)}
               onSave={(look) => {
                 set({ look });

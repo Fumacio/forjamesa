@@ -1113,3 +1113,19 @@ details.sheet-section > summary h4 { display: inline; }
 .hb-actions { grid-column: 1 / -1; }
 @media (max-width: 760px) { .hb-split { grid-template-columns: 1fr; } }
 .modal.wide:has(.look-editor), .modal.wide:has(.hb-split) { width: min(1100px, 100%); }
+.look-main { display: grid; gap: 12px; align-content: start; }
+.look-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--vellum-2); justify-self: start; }
+.look-seg button { border: 0; border-radius: 4px; padding: 6px 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.look-seg button.on { background: var(--verdigris); color: #f5eedc; }
+.draw-pad { display: grid; gap: 10px; justify-items: start; }
+.draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.draw-tools input[type='color'] { width: 38px; height: 30px; padding: 0; border: 1px solid var(--rule); border-radius: 4px; background: none; cursor: pointer; }
+.draw-size { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.draw-size input { width: 110px; }
+.draw-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.draw-swatches button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.35); cursor: pointer; padding: 0; }
+.draw-swatches button.on { outline: 2px solid var(--gilt-2, #c9a03a); outline-offset: 1px; }
+.draw-canvas { position: relative; width: 300px; aspect-ratio: 2 / 3; border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; background: repeating-conic-gradient(#e9e4da 0% 25%, #f7f3ec 0% 50%) 0 0 / 20px 20px; }
+.draw-canvas canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.draw-floor { position: absolute; left: 0; right: 0; bottom: 0; border-top: 2px dashed rgba(90,60,40,0.45); font-size: 11px; text-align: center; color: rgba(90,60,40,0.7); pointer-events: none; line-height: 14px; }
+.look-main .error { color: var(--rubric); margin: 0; }

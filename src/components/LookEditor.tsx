@@ -1,6 +1,13 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import type { Character } from "../../shared/types.ts";
-import type { MiniLook } from "../../shared/miniLook.ts";
+import {
+  ARMORS,
+  OFFHAND,
+  WEAPONS,
+  type MiniLook,
+} from "../../shared/miniLook.ts";
+import { uploadImage } from "../lib/useCampaign.ts";
+import DrawPad, { type DrawPadHandle } from "./DrawPad.tsx";
 import { CLASSES } from "../../shared/classes.ts";
 import { Modal } from "./ui.tsx";
 
@@ -9,7 +16,12 @@ const MiniPreview = lazy(() => import("./MiniPreview.tsx"));
 type K = keyof MiniLook;
 type Field =
   | { k: K; l: string; t: "color"; d: string }
-  | { k: K; l: string; t: "sel"; o: [string, string][] }
+  | {
+      k: K;
+      l: string;
+      t: "sel";
+      o: readonly (readonly [string, string, string?])[];
+    }
   | { k: K; l: string; t: "bool" }
   | { k: K; l: string; t: "num"; min: number; max: number }
   | { k: "hat"; l: string; t: "nohat" };
@@ -40,16 +52,8 @@ const GOGGLES: [string, string][] = [
   ["frente", "Gafas en la frente"],
   ["visor", "Visor"],
 ];
-export const WEAPON_STYLES: [string, string][] = [
-  ["pistola", "Pistola"],
-  ["pistolas", "Dos pistolas"],
-  ["arco", "Arco largo"],
-  ["baston", "Bastón"],
-  ["daga", "Daga"],
-  ["dagas", "Dos dagas"],
-  ["hacha", "Hacha"],
-  ["martillo", "Martillo"],
-];
+export const WEAPON_STYLES = WEAPONS;
+const OFFHAND_STYLES = WEAPONS.filter(([id]) => OFFHAND.includes(id));
 
 const GROUPS: { title: string; fields: Field[] }[] = [
   {
@@ -93,6 +97,9 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: "Armadura",
     fields: [
+      { k: "armor", l: "Armadura de D&D", t: "sel", o: ARMORS },
+      { k: "armorColor", l: "Color de la armadura", t: "color", d: "#a8aeb6" },
+      { k: "shield", l: "Escudo", t: "color", d: "#7a4e2a" },
       { k: "chestplate", l: "Peto", t: "color", d: "#a8aeb6" },
       { k: "pauldrons", l: "Hombreras con púas", t: "color", d: "#9aa0a8" },
       { k: "spikes", l: "Púas de hueso", t: "color", d: "#cbb89a" },
@@ -122,6 +129,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     title: "Arma y magia",
     fields: [
       { k: "weapon", l: "Arma en la mano", t: "sel", o: WEAPON_STYLES },
+      { k: "offhand", l: "En la otra mano", t: "sel", o: OFFHAND_STYLES },
       { k: "weaponColor", l: "Color del arma", t: "color", d: "#b9c0c8" },
       { k: "weaponGlow", l: "Arma que brilla", t: "bool" },
       { k: "gem", l: "Gema del bastón", t: "color", d: "#4f8fff" },
@@ -135,14 +143,68 @@ const GROUPS: { title: string; fields: Field[] }[] = [
 /** Personalizador de la miniatura 3D: cuerpo, ropa, armadura, adornos y arma, con vista previa. */
 export default function LookEditor({
   c,
+  campaignId,
   onSave,
   onClose,
 }: {
   c: Character;
+  campaignId: string;
   onSave: (look: MiniLook | undefined) => void;
   onClose: () => void;
 }) {
   const [look, setLook] = useState<MiniLook>(c.look ?? {});
+  const [mode, setMode] = useState<"armar" | "dibujar">(
+    c.look?.drawing ? "dibujar" : "armar",
+  );
+  const pad = useRef<DrawPadHandle>(null);
+  const kept = useRef(c.look?.drawing); // el dibujo guardado, mientras se arma
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const refresh = () => {
+    const snap = pad.current?.snapshot();
+    setLook((l) => ({
+      ...l,
+      drawing: snap ? snap.toDataURL("image/png") : undefined,
+    }));
+  };
+  const save = async () => {
+    if (mode === "armar") {
+      const { drawing: _, ...rest } = look;
+      return onSave(Object.keys(rest).length ? rest : undefined);
+    }
+    if (look.drawing && !look.drawing.startsWith("data:")) return onSave(look);
+    const snap = pad.current?.snapshot();
+    if (!snap) return setError("Dibujá algo antes de guardar.");
+    setBusy(true);
+    setError("");
+    try {
+      const blob = await new Promise<Blob | null>((r) =>
+        snap.toBlob(r, "image/png"),
+      );
+      if (!blob) throw new Error("No se pudo guardar el dibujo");
+      const url = await uploadImage(
+        campaignId,
+        new File([blob], "mini.png", { type: "image/png" }),
+      );
+      onSave({ ...look, drawing: url });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar el dibujo");
+      setBusy(false);
+    }
+  };
+  const switchTo = (m: "armar" | "dibujar") => {
+    if (m === mode) return;
+    setMode(m);
+    setError("");
+    setLook((l) => {
+      if (m === "armar") {
+        kept.current = l.drawing;
+        const { drawing: _, ...rest } = l;
+        return rest;
+      }
+      return { ...l, drawing: kept.current };
+    });
+  };
   const put = (k: K, v: unknown) =>
     setLook((l) => {
       const next = { ...l, [k]: v } as Record<string, unknown>;
@@ -183,11 +245,22 @@ export default function LookEditor({
             <option value="">
               {f.k === "outfit" ? "La de su clase" : "—"}
             </option>
-            {f.o.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
+            {[...new Set(f.o.map((o) => o[2] ?? ""))].map((grp) => {
+              const opts = f.o
+                .filter((o) => (o[2] ?? "") === grp)
+                .map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ));
+              return grp ? (
+                <optgroup key={grp} label={grp}>
+                  {opts}
+                </optgroup>
+              ) : (
+                opts
+              );
+            })}
           </select>
         );
       case "bool":
@@ -254,17 +327,16 @@ export default function LookEditor({
             al tocar Guardar.
           </p>
           <div className="row gap wrap">
-            <button
-              className="btn primary"
-              onClick={() =>
-                onSave(Object.keys(look).length ? look : undefined)
-              }
-            >
-              Guardar
+            <button className="btn primary" onClick={save} disabled={busy}>
+              {busy ? "Guardando…" : "Guardar"}
             </button>
             <button
               className="btn"
-              onClick={() => setLook({})}
+              onClick={() => {
+                setLook({});
+                kept.current = undefined;
+                pad.current?.clear();
+              }}
               title="Vuelve al aspecto de su raza y clase"
             >
               Quitar todo
@@ -274,18 +346,53 @@ export default function LookEditor({
             </button>
           </div>
         </div>
-        <div className="look-fields">
-          {GROUPS.map((g) => (
-            <fieldset key={g.title}>
-              <legend>{g.title}</legend>
-              {g.fields.map((f) => (
-                <label key={f.k} className="look-row">
-                  <span>{f.l}</span>
-                  <span className="look-ctl">{control(f)}</span>
-                </label>
+        <div className="look-main">
+          <div
+            className="look-seg look-mode"
+            role="tablist"
+            aria-label="Cómo hacer la mini"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "armar"}
+              className={mode === "armar" ? "on" : ""}
+              onClick={() => switchTo("armar")}
+            >
+              Armarla por piezas
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "dibujar"}
+              className={mode === "dibujar" ? "on" : ""}
+              onClick={() => switchTo("dibujar")}
+            >
+              Dibujarla
+            </button>
+          </div>
+          {error && <p className="error small">{error}</p>}
+          {mode === "dibujar" ? (
+            <DrawPad
+              ref={pad}
+              initial={kept.current ?? c.look?.drawing}
+              onChange={refresh}
+            />
+          ) : (
+            <div className="look-fields">
+              {GROUPS.map((g) => (
+                <fieldset key={g.title}>
+                  <legend>{g.title}</legend>
+                  {g.fields.map((f) => (
+                    <label key={f.k} className="look-row">
+                      <span>{f.l}</span>
+                      <span className="look-ctl">{control(f)}</span>
+                    </label>
+                  ))}
+                </fieldset>
               ))}
-            </fieldset>
-          ))}
+            </div>
+          )}
         </div>
       </div>
     </Modal>

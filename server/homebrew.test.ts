@@ -1,3 +1,4 @@
+import { cleanLook } from '../shared/miniLook.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyAction, newCampaign, ActionError } from './reducer.ts';
@@ -54,4 +55,12 @@ test('razas y clases propias entran en las reglas solo en su campaña', () => {
   applyHomebrew(newCampaign('Otra', '').homebrew);
   assert.equal(raceInfo('Elfo lunar')?.hb, undefined);
   assert.deepEqual(classLevels({ className: 'Caballero rúnico', level: 5 }), []);
+});
+
+test('el aspecto de la mini admite armaduras, armas de D&D y dibujos subidos', () => {
+  const ok = cleanLook({ armor: 'placas', armorColor: '#aabbcc', weapon: 'alabarda', offhand: 'daga', shield: '#7a4e2a', drawing: '/uploads/abcDEF123_-x.png' });
+  assert.deepEqual(ok, { armor: 'placas', armorColor: '#aabbcc', weapon: 'alabarda', offhand: 'daga', shield: '#7a4e2a', drawing: '/uploads/abcDEF123_-x.png' });
+  const bad = cleanLook({ armor: 'mithril', offhand: 'mandoble', drawing: 'https://otro.sitio/x.png', weapon: 'lanza' });
+  assert.deepEqual(bad, { weapon: 'lanza' });
+  assert.equal(cleanLook({ drawing: '/uploads/../../secreto.png' }), undefined);
 });
