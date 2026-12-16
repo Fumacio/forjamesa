@@ -75,7 +75,7 @@ Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e import
 ### Publicar con Vercel (web) y Render (servidor)
 
 1. **Base de datos**: creá un proyecto gratis en [Neon](https://neon.tech) y copiá su cadena de conexión. El servidor guarda ahí las campañas y las imágenes, porque el disco del plan gratis de Render se borra al reiniciar.
-2. **Render**: *New → Blueprint* con este repositorio. Usa `render.yaml` (plan gratis). Completá `DATABASE_URL` con la cadena de Neon y `CLIENT_ORIGIN` con la dirección de la web, por ejemplo `https://forjamesa.vercel.app`. En el plan gratis el servidor se duerme tras 15 minutos sin uso y tarda cerca de un minuto en despertar.
+2. **Render**: *New → Web Service* con este repositorio, plan gratis, compilación `npm ci`, inicio `npm start` y comprobación de salud `/api/health`. Completá `DATABASE_URL` con la cadena de Neon y `CLIENT_ORIGIN` con la dirección de la web, por ejemplo `https://forjamesa.vercel.app`. En el plan gratis el servidor se duerme tras 15 minutos sin uso y tarda cerca de un minuto en despertar.
 3. **Vercel**: importá el repositorio. En *Environment Variables* agregá `VITE_API_URL` con la dirección de Render, por ejemplo `https://forjamesa-api.onrender.com`.
 4. Si Render te da otra dirección, cambiala también en `vercel.json` (sirve las imágenes subidas desde el mismo dominio de la web).
 
