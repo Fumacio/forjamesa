@@ -78,7 +78,7 @@ Otros comandos: `npm test` (pruebas de dados, reglas de combate, turnos e import
 1. **Base de datos**: creá un proyecto gratis en [Neon](https://neon.tech) y copiá su cadena de conexión. El servidor guarda ahí las campañas y las imágenes, porque el disco del plan gratis de Render se borra al reiniciar.
 2. **Render**: *New → Web Service* con este repositorio, plan gratis, compilación `npm ci`, inicio `npm start` y comprobación de salud `/api/health`. Completá `DATABASE_URL` con la cadena de Neon y `CLIENT_ORIGIN` con la dirección de la web, por ejemplo `https://forjamesa.vercel.app`. En el plan gratis el servidor se duerme tras 15 minutos sin uso y tarda cerca de un minuto en despertar.
 3. **Vercel**: importá el repositorio. En *Environment Variables* agregá `VITE_API_URL` con la dirección de Render, por ejemplo `https://forjamesa-api.onrender.com`.
-4. El flujo `.github/workflows/despertar.yml` avisa al servidor cada 10 minutos para que no se duerma (un solo servicio entra en las 750 horas gratis del mes).
+4. Entre las 16 y las 2 (hora de Argentina) el servidor se avisa a sí mismo cada 10 minutos para no dormirse; fuera de esa franja se duerme y lo despierta la primera visita. Podés cambiarla en Render con `KEEP_AWAKE_HOURS`, por ejemplo `18-24`, o `no` para desactivarla. Las 750 horas gratis del mes se reparten entre todos los servicios de la cuenta: si se agotan, Render los suspende a todos hasta el mes siguiente.
 5. Si Render te da otra dirección, cambiala también en `vercel.json` (sirve las imágenes subidas desde el mismo dominio de la web).
 
 ## Arquitectura

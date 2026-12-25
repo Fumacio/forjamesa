@@ -8,6 +8,7 @@ import multer from 'multer';
 import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
+import { keepAwake } from './awake.ts';
 import { RateLimit } from './limits.ts';
 import { drainDb, fetchFromDb, restoreFromDb, saveToDb, storageFull, syncCopies } from './db.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
@@ -418,6 +419,7 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 });
 server.listen(PORT, () => {
   console.log(`ForjaMesa escuchando en http://localhost:${PORT}${PROD ? '' : ' (API; la web corre en http://localhost:5173)'}`);
+  keepAwake(process.env.RENDER_EXTERNAL_URL, process.env.KEEP_AWAKE_HOURS ?? '16-2');
 });
 
 const shutdown = () => {
