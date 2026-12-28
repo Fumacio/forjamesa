@@ -617,7 +617,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .map-area { container-type: inline-size; }
 /* Con el mapa estrecho, en 3D la barra se aparta del dial de cámara */
 @container (max-width: 1000px) { .map-viewport ~ .quickbar { left: 92px; transform: none; max-width: calc(100% - 260px); } }
-@container (max-width: 720px) { .map-viewport ~ .quickbar { left: 8px; max-width: calc(100% - 76px); } .map-viewport.is-3d ~ .quickbar { max-width: calc(100% - 190px); } .mascota { width: 66px; } }
+@container (max-width: 720px) { .map-viewport ~ .quickbar { left: 8px; margin-left: 0; width: auto; right: 68px; max-width: none; } .map-viewport.is-3d ~ .quickbar { right: 182px; } .mascota { width: 66px; } }
 .qb-who { display: flex; align-items: center; gap: 8px; }
 .qb-who strong { font: 19px var(--display); font-weight: 400; white-space: nowrap; }
 .qb-who select { padding: 4px 6px; }
