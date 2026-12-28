@@ -375,9 +375,9 @@ export function autoFeatures(c: Character): CharFeature[] {
       for (const f of info.features ?? []) if ((f.level ?? 1) <= level) out.push({ name: f.name, source: info.name, text: f.text, uses: f.uses, rest: f.rest });
       continue;
     }
-    const sub = norm(c.subclass ?? '');
+    const subs = (c.subclass ?? '').split('/').map(norm);
     for (const d of list) {
-      const own = norm(d.source) === cls || (sub && norm(d.source) === sub && SUBCLASSES[cls]?.some((s) => norm(s) === sub));
+      const own = norm(d.source) === cls || (subs.includes(norm(d.source)) && SUBCLASSES[cls]?.some((s) => norm(s) === norm(d.source)));
       if (own && d.level <= level) out.push({ name: d.name, source: d.source });
     }
   }
@@ -428,4 +428,4 @@ export function resourcesOf(c: Character): ResourceState[] {
 }
 
 /** Rasgos que la mesa ofrece sola en su momento. */
-export const PROMPTED_FEATURES = ['esquiva asombrosa', 'desviar proyectiles', 'resistencia de la piedra', 'duelista defensivo', 'represalia', 'escudo de repulsion', 'despejamentes'];
+export const PROMPTED_FEATURES = ['esquiva asombrosa', 'desviar proyectiles', 'resistencia de la piedra', 'duelista defensivo', 'represalia', 'escudo de repulsion', 'despejamentes', 'castigo divino', 'golpe divino', 'presa del cazador', 'aguante incansable', 'indomito', 'superviviente'];

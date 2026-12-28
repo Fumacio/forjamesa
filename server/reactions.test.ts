@@ -306,7 +306,7 @@ test('la biblioteca es coherente: zonas con área, invocaciones que existen y da
     if (s.zone) assert.ok(s.concentration || s.rounds, s.id);
     if (s.use) assert.ok(s.concentration || s.rounds, s.id);
     for (const o of s.summon ?? []) assert.ok(findMonster([], o.monster), `${s.id}: ${o.monster}`);
-    if (s.damage) assert.match(spellDice(s, Math.max(1, s.level), m), /^\d+d\d+/, s.id);
+    if (s.damage) assert.match(spellDice(s, Math.max(1, s.level), m), /^\d+(d\d+|$)/, s.id);
   }
   // Los importados con otro nombre usan las reglas de la biblioteca
   assert.equal(spellOf({ id: 'demo-x', data: { ...SPELLS[0], id: 'demo-x', name: 'Bendición' } })!.id, 'bendecir');

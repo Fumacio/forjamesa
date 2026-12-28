@@ -2,6 +2,7 @@
 // Los textos son resúmenes propios de las reglas de quinta edición.
 import type { Ability, Character, CharSpell } from './types.ts';
 import { abilityMod, proficiencyBonus } from './rules.ts';
+import { moreSpells } from './spellsMore.ts';
 
 export interface Spell {
   id: string;
@@ -41,6 +42,18 @@ export interface Spell {
   noReact?: boolean; // quien lo recibe pierde la reacción
   cures?: string[]; // estados que quita
   special?: 'contrahechizo' | 'disipar' | 'revivir' | 'estabilizar';
+  temp?: string; // PG temporales que da
+  tempUp?: number; // y cuántos más por nivel superior
+  thorns?: string; // daño que recibe quien lo golpea cuerpo a cuerpo
+  thornsUp?: number;
+  hurtDie?: string; // dado que usa si el objetivo ya está herido
+  hitSave?: Ability; // tras impactar, salvación para librarse del estado
+  smite?: { save?: Ability; condition?: string; rounds?: number; again?: boolean; any?: boolean; limit?: number }; // se descarga en el próximo golpe
+  burns?: string; // daño cada vez que repite la salvación y falla
+  limit?: number; // solo afecta a quien tenga estos PG o menos
+  kills?: boolean;
+  plain?: boolean; // la curación no suma el modificador
+  unseen?: boolean; // se puede aparecer donde no se ve
   fx: 'proyectil' | 'onda' | 'aura';
   color: string;
 }
@@ -62,6 +75,7 @@ export interface UseRule {
   kind: 'repetir' | 'mover' | 'marcar' | 'esprintar';
   range: number;
   same?: boolean; // solo sobre el mismo objetivo
+  sure?: boolean; // la repetición no tira para impactar
   label: string;
 }
 export interface SummonOption {
@@ -197,6 +211,8 @@ S('invocar-muerto-viviente', 'Invocar muerto viviente', 3, 'Acción', 90, 'yo', 
 S('invocar-seres-del-bosque', 'Invocar seres del bosque', 4, 'Acción', 60, 'yo', 'aura', '#b8e08a', 'Criaturas feéricas acuden a tu llamada.', { concentration: true });
 S('invocar-elemental', 'Invocar elemental', 5, '1 minuto', 90, 'yo', 'aura', '#ffb36b', 'Un elemental a tus órdenes mientras te concentres.', { concentration: true });
 
+moreSpells(S);
+
 const pets = (...list: [string, number, string][]): SummonOption[] => list.map(([m, n, label]) => ({ monster: `srd-${m}`, n, label }));
 /** Reglas añadidas a los conjuros de arriba. */
 const RULES: Record<string, Partial<Spell>> = {
@@ -243,6 +259,7 @@ const RULES: Record<string, Partial<Spell>> = {
   revivir: { special: 'revivir' },
   destierro: { condition: 'Desterrado', rounds: 10 },
   volar: { condition: 'Volando' },
+  'arma-magica': { condition: 'Arma mágica', rounds: 600, text: 'Un arma no mágica gana +1 a ataque y daño (+2 con nivel 4, +3 con nivel 6).' },
   'encontrar-familiar': { target: 'many', calm: true, summon: pets(['buho', 1, 'Búho'], ['gato', 1, 'Gato'], ['cuervo', 1, 'Cuervo'], ['halcon', 1, 'Halcón'], ['murcielago', 1, 'Murciélago'], ['arana', 1, 'Araña'], ['rata', 1, 'Rata']) },
   'encontrar-corcel': { target: 'many', summon: pets(['caballo-de-guerra', 1, 'Caballo de guerra'], ['lobo-terrible', 1, 'Lobo terrible']) },
   'invocar-animales': { target: 'many', rounds: 600, summon: pets(['oso-polar', 1, '1 oso polar'], ['oso-pardo', 2, '2 osos pardos'], ['lobo-terrible', 2, '2 lobos terribles'], ['lobo', 8, '8 lobos']) },
@@ -261,7 +278,11 @@ const BY_NAME = new Map(SPELLS.map((s) => [plain(s.name), s]));
 for (const [other, id] of Object.entries({
   bendicion: 'bendecir', enmaranar: 'enredar', enmarañar: 'enredar', maraña: 'enredar', 'golpe flamigero': 'descarga-de-llamas', 'escudo de fe': 'escudo-de-la-fe', 'sordera/ceguera': 'ceguera-sordera',
   'agarre electrizante': 'contacto-electrizante', 'crear llama': 'producir-llama', 'conjurar elemental': 'invocar-elemental', 'conjurar animales': 'invocar-animales', 'burla danina': 'burla-cruel',
-  'guardianes espirituales': 'espiritus-guardianes', 'espiritus guardianes': 'espiritus-guardianes', 'encontrar un familiar': 'encontrar-familiar', 'inmovilizar monstruo': 'inmovilizar-persona',
+  'guardianes espirituales': 'espiritus-guardianes', 'espiritus guardianes': 'espiritus-guardianes', 'encontrar un familiar': 'encontrar-familiar', 'golpe certero': 'impacto-certero', 'bola de fuego de explosion retardada': 'bola-de-fuego-retardada',
+  'tanido de los muertos': 'tanido-funebre', 'doblar por los muertos': 'tanido-funebre', 'risa horrible de tasha': 'risa-horrible', 'piel de corteza': 'piel-robliza', 'curar completamente': 'curar', sanar: 'curar', herir: 'danar', 'escudrinamiento': 'escudrinar',
+  'enjambre de meteoros': 'lluvia-de-meteoros', 'palabra de poder matar': 'palabra-de-poder-matar', 'palabra de poder aturdir': 'palabra-de-poder-aturdir', 'proteccion contra el mal y el bien': 'resguardo-del-bien-y-el-mal',
+  'infligir maldicion': 'lanzar-maldicion', 'tentaculos negros de evard': 'tentaculos-negros', 'custodia contra la muerte': 'guarda-contra-la-muerte', 'resguardo contra la muerte': 'guarda-contra-la-muerte', 'zancada larga': 'zancada-prodigiosa',
+  'vision oscura': 'vision-en-la-oscuridad', 'rayo de sol': 'rayo-solar', 'estallido solar': 'explosion-solar', 'muro de cuchillas': 'barrera-de-cuchillas', 'zarcillos de hadar': 'brazos-de-hadar',
   'conjurar criaturas del bosque': 'invocar-seres-del-bosque', 'nube de niebla': 'nube-de-oscurecimiento', 'crecimiento de espinas': 'crecimiento-espinoso', 'marca del cazador': 'marca-del-cazador',
   'convocar muerto viviente': 'invocar-muerto-viviente', 'animar muertos': 'animar-a-los-muertos', 'palabra curativa': 'palabra-de-curacion', 'palabra sanadora': 'palabra-de-curacion',
 }))
@@ -303,9 +324,10 @@ export const maxTargets = (s: Spell, slot: number) =>
 export function spellDice(s: Spell, slot: number, c: Caster): string {
   if (!s.damage) return '';
   if (s.darts) return `${s.darts + Math.max(0, slot - s.level)}d4+${s.darts + Math.max(0, slot - s.level)}`;
-  const m = /^(\d+)(d\d+)(.*)$/.exec(s.damage)!;
+  const m = /^(\d+)(d\d+)(.*)$/.exec(s.damage);
+  if (!m) return String(Number(s.damage) + (s.up ?? 0) * Math.max(0, slot - s.level));
   const n = s.level === 0 ? [17, 11, 5].filter((l) => c.level >= l).length + Number(m[1]) : Number(m[1]) + (s.up ?? 0) * Math.max(0, slot - s.level);
-  const mod = s.heal ? spellMod(c) : 0;
+  const mod = s.heal && !s.plain ? spellMod(c) : 0;
   return `${n}${m[2]}${m[3]}${mod > 0 ? `+${mod}` : mod < 0 ? mod : ''}`;
 }
 

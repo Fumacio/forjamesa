@@ -15,7 +15,7 @@ import { resourcesOf } from '../shared/features.ts';
 import { CLASS_BY_ID, classLevels, levelIn } from '../shared/classes.ts';
 import { casterOf } from '../shared/casters.ts';
 import { castSpell } from './spells.ts';
-import { mindSharpener, rollSave, type TurnDeps } from './combat.ts';
+import { hasFeature, mindSharpener, resourceLeft, rollSave, useResource, type TurnDeps } from './combat.ts';
 import { endEffect, endTurn, settle, startTurn, useEffect } from './effects.ts';
 import { askFor, askReaction, PAUSABLE, play } from './play.ts';
 import { pop, resetPops } from './pops.ts';
@@ -157,6 +157,30 @@ function syncCharacterFromToken(c: Campaign, t: Token) {
   }
 }
 
+/** Tirada de iniciativa, con ventaja si el rasgo la da. */
+const rollInit = (c: Campaign, t: Token, rng: Rng) => rollDice(`${hasFeature(c, t, 'instinto feral') ? '2d20kh1' : '1d20'}${formatMod(t.initMod)}`, rng).total;
+
+/** Lo que evita caer a 0 PG: guarda contra la muerte, aguante de semiorco o furia implacable. */
+function lastStand(c: Campaign, t: Token, rng: Rng): string {
+  if (t.conditions.includes('Guarda mortal')) {
+    t.conditions = t.conditions.filter((x) => x !== 'Guarda mortal');
+    return 'guarda contra la muerte';
+  }
+  const ch = characterOf(c, t);
+  if (!ch || t.kind !== 'pc') return '';
+  if (hasFeature(c, t, 'aguante incansable') && resourceLeft(ch, 'aguante')) {
+    useResource(ch, 'aguante');
+    return 'aguante incansable';
+  }
+  if (t.conditions.includes('Furia') && hasFeature(c, t, 'furia implacable')) {
+    const n = t.spent?.implacable ?? 0;
+    const s = rollSave(c, t, 'con', 10 + 5 * n, rng);
+    t.spent = { ...t.spent, implacable: n + 1 };
+    if (s.ok) return `furia implacable, CON ${s.text}`;
+  }
+  return '';
+}
+
 function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng, d?: TurnDeps) {
   if (amount) pop(t, amount > 0 ? 'dano' : 'cura', amount > 0 ? `−${amount}` : `+${-amount}`);
   if (amount > 0) {
@@ -166,6 +190,13 @@ function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng, d?: TurnDe
     dmg -= absorbed;
     const before = t.hp;
     t.hp = Math.max(0, t.hp - dmg);
+    if (t.hp === 0 && before > 0 && dmg < before + t.maxHp) {
+      const why = lastStand(c, t, rng);
+      if (why) {
+        t.hp = 1;
+        sys(c, `💪 ${t.name} aguanta con 1 PG (${why}).`);
+      }
+    }
     log(c, `${t.name} recibe ${amount} de daño (${before} → ${t.hp} PG).`);
     if (t.hp === 0 && before > 0) {
       log(c, `☠ ${t.name} cae a 0 PG.`);
@@ -176,7 +207,7 @@ function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng, d?: TurnDe
     }
     if (t.conditions.includes('Concentración')) {
       const dc = Math.max(10, Math.floor(amount / 2));
-      const s = t.hp ? rollSave(c, t, 'con', dc, rng, { d, why: 'Concentración' }) : null;
+      const s = t.hp ? rollSave(c, t, 'con', dc, rng, { d, why: 'Concentración', against: 'Concentración' }) : null;
       if (s && !s.ok && d && mindSharpener(c, t, `Concentración: ${s.text} contra CD ${dc}.`, d)) Object.assign(s, { ok: true, text: `${s.text} · Despejamentes` });
       if (!s?.ok) {
         t.conditions = t.conditions.filter((x) => x !== 'Concentración');
@@ -524,9 +555,8 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (!actor.isGm && action.which !== 'all') throw new ActionError('Solo el DM');
       const lines: string[] = [];
       for (const t of targets) {
-        const r = rollDice(`1d20${formatMod(t.initMod)}`, rng);
-        t.initiative = r.total;
-        lines.push(`${t.name}: ${r.total}`);
+        t.initiative = rollInit(c, t, rng);
+        lines.push(`${t.name}: ${t.initiative}`);
       }
       if (lines.length) sys(c, `🎲 Iniciativa — ${lines.join(' · ')}`);
       break;
@@ -536,11 +566,20 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       const order = initiativeOrder(c);
       if (!order.length) throw new ActionError('No hay combatientes');
       for (const t of order) {
-        if (t.initiative === null) t.initiative = rollDice(`1d20${formatMod(t.initMod)}`, rng).total;
+        if (t.initiative === null) t.initiative = rollInit(c, t, rng);
       }
       const sorted = initiativeOrder(c);
       c.combat = { active: true, round: 1, turnTokenId: sorted[0].id, log: [], free: c.combat.free, manual: c.combat.manual };
-      for (const t of sorted) t.turn = freshTurn();
+      for (const t of sorted) {
+        t.turn = freshTurn();
+        // Quien empieza el combate sin nada recupera un poco
+        const ch = characterOf(c, t);
+        for (const [id, res, n] of [['inspiracion superior', 'inspiracion', 1], ['perfeccion del ser', 'ki', 4]] as const)
+          if (ch && hasFeature(c, t, id) && !resourceLeft(ch, res)) {
+            ch.resUsed = { ...ch.resUsed, [res]: Math.max(0, (ch.resUsed?.[res] ?? 0) - n) };
+            sys(c, `✨ ${t.name} recupera ${n} de ${res === 'ki' ? 'ki' : 'inspiración'}.`);
+          }
+      }
       log(c, '⚔ ¡Comienza el combate! Ronda 1.');
       sys(c, `⚔ ¡Comienza el combate! Turno de ${sorted[0].name}.`);
       break;
@@ -744,7 +783,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
         ch.hp = ch.maxHp;
         ch.tempHp = 0;
         for (const t of c.tokens.filter((t) => t.kind === 'pc' && t.refId === ch.id)) {
-          Object.assign(t, { hp: ch.maxHp, maxHp: ch.maxHp, tempHp: 0, deathSaves: { success: 0, fail: 0 } });
+          Object.assign(t, { hp: ch.maxHp, maxHp: ch.maxHp, tempHp: 0, spent: undefined, deathSaves: { success: 0, fail: 0 } });
           t.conditions = t.conditions.filter((x) => x !== 'Inconsciente' && x !== 'Concentración');
         }
         sys(c, `🌙 ${ch.name} termina un descanso largo.`);

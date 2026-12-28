@@ -29,7 +29,8 @@ import { isPrivateRoll } from "../lib/rollPrefs.ts";
 import { FeatureEditor, SkillEditor, SlotEditor } from "./SheetSections.tsx";
 import SpellBook from "./SpellBook.tsx";
 import { Resources } from "./TurnTrack.tsx";
-import { Inventory, LevelUp } from "./Inventory.tsx";
+import { Inventory } from "./Inventory.tsx";
+import { LevelUp } from "./LevelUp.tsx";
 import { charDarkvision } from "../../shared/vision.ts";
 
 const MiniPreview = lazy(() => import("./MiniPreview.tsx"));

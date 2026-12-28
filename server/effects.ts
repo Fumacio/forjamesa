@@ -7,9 +7,10 @@ import { areaCells, areaOf, tokensIn } from '../shared/areas.ts';
 import { casterOf } from '../shared/casters.ts';
 import { readAction } from '../shared/monsterActions.ts';
 import { affectedBy, inZone, ruleOf } from '../shared/zones.ts';
-import { distanceFeet, INCAPACITATED, limited, monsterOf, speedOf } from '../shared/turns.ts';
+import { characterOf, distanceFeet, INCAPACITATED, limited, monsterOf, speedOf } from '../shared/turns.ts';
 import { inSight } from '../shared/vision.ts';
-import { addCondition, center, dropCondition, harm, notes, rollSave, saveOrHarm, spend, touch, type TurnDeps } from './combat.ts';
+import { abilityMod } from '../shared/rules.ts';
+import { addCondition, center, dropCondition, harm, hasFeature, notes, rollSave, saveOrHarm, spend, touch, type TurnDeps } from './combat.ts';
 import { resolveSpell } from './spells.ts';
 
 type Say = (text: string) => void;
@@ -40,6 +41,7 @@ export function settle(c: Campaign, say: Say): string[] {
     const caster = c.tokens.find((t) => t.id === e.caster);
     const quiet = caster?.hidden ? undefined : say;
     if (caster && e.conc && caster.conditions.some((x) => INCAPACITATED.includes(x))) dropCondition(caster, 'Concentración');
+    if (e.spell === 'armadura-de-agathys' && caster && caster.tempHp <= 0) endEffect(c, e, quiet);
     if (!caster || (e.conc && (!caster.conditions.includes('Concentración') || (caster.maxHp > 0 && caster.hp <= 0)))) {
       endEffect(c, e, quiet);
       if (caster) dropCondition(caster, 'Concentración');
@@ -79,7 +81,7 @@ export function trigger(c: Campaign, e: ActiveEffect, t: Token, moment: ZoneMome
   let failed = true;
   let text: string;
   if (rule.save) {
-    const s = saveOrHarm(c, t, { ability: rule.save, dc: e.dc, dmg, type: rule.damageType ?? '', onSave: rule.onSave, name: e.name, by: caster, magic: true }, d);
+    const s = saveOrHarm(c, t, { ability: rule.save, dc: e.dc, dmg, type: rule.damageType ?? '', onSave: rule.onSave, name: e.name, by: caster, magic: true, against: rule.condition }, d);
     failed = s.failed;
     text = s.text;
   } else {
@@ -137,18 +139,24 @@ export function endTurn(c: Campaign, t: Token, d: TurnDeps) {
     const rule = ruleOf(e);
     const cond = e.marks?.find(([id]) => id === t.id)?.[1];
     if (!rule?.again || !rule.save || !cond || t.hp <= 0) continue;
-    const s = rollSave(c, t, rule.save, e.dc, d.rng, { magic: true, d, why: e.name });
+    const s = rollSave(c, t, rule.save, e.dc, d.rng, { magic: true, d, why: e.name, against: cond });
     if (s.ok) {
       e.marks = e.marks!.filter(([id]) => id !== t.id);
       dropCondition(t, cond);
     }
     d.say({ text: `${t.name} repite la salvación contra ${e.name}: ${s.text}${s.ok ? `, ya no está ${cond.toLowerCase()}` : ''}.` }, t.hidden);
+    if (!s.ok && rule.burns) {
+      const by = c.tokens.find((x) => x.id === e.caster);
+      const n = (by ? d.as(by) : d).roll(rule.burns, `${e.name} → ${t.name}`, t.hidden, true).total;
+      const h = harm(c, t, n, rule.damageType ?? '', d, { magic: true, by, name: e.name });
+      d.say({ text: `${e.name}: ${t.name} recibe ${h.n} de ${rule.damageType}${h.note ? ` (${h.note})` : ''}.` }, t.hidden);
+    }
   }
 }
 
 export function startTurn(c: Campaign, t: Token, d: TurnDeps) {
   for (const e of c.effects ?? []) if (e.zone) e.zone.hit = [];
-  for (const x of c.tokens) if (x.turn?.sneak) x.turn = { ...x.turn, sneak: false };
+  for (const x of c.tokens) if (x.turn?.sneak || x.turn?.once) x.turn = { ...x.turn, sneak: false, once: undefined };
   for (const e of [...(c.effects ?? [])]) {
     if (e.caster === t.id && e.rounds !== undefined && (e.rounds -= 1) <= 0) endEffect(c, e, t.hidden ? undefined : (text) => d.say({ text }, false));
   }
@@ -156,6 +164,17 @@ export function startTurn(c: Campaign, t: Token, d: TurnDeps) {
     const by = c.tokens.find((x) => x.id === c.effects?.find((e) => e.spell === 'heroismo' && e.marks?.some(([id]) => id === t.id))?.caster);
     const n = Math.max(1, by && casterOf(c, by) ? spellMod(casterOf(c, by)!) : 1);
     if (d.canControl(t)) t.tempHp = Math.max(t.tempHp, n);
+  }
+  const ch = characterOf(c, t);
+  if (ch && t.hp > 0 && t.hp <= t.maxHp / 2 && hasFeature(c, t, 'superviviente')) {
+    const n = 5 + Math.max(0, abilityMod(ch.abilities.con));
+    d.damage(t, -n);
+    d.say({ text: `${t.name} recupera ${n} PG (superviviente).` }, t.hidden);
+  }
+  if (t.conditions.includes('Confundido')) {
+    const n = d.rng(10);
+    if (n <= 6 && limited(c, t)) touch(t).action = true;
+    d.say({ text: `❓ ${t.name} está confundido (${n}): ${n === 1 ? 'camina en una dirección al azar y no actúa' : n <= 6 ? 'no hace nada este turno' : n <= 8 ? 'ataca a alguien al azar que tenga al lado' : 'actúa con normalidad'}.` }, t.hidden);
   }
   if (t.conditions.includes('Acelerado')) t.turn = { ...t.turn!, extraActions: 1, haste: true };
   // Acciones de monstruo que se recargan
@@ -220,9 +239,9 @@ export function useEffect(c: Campaign, e: ActiveEffect, t: Token, action: Extrac
   let targets = ids.map(String).map(seen).filter((x): x is Token => !!x);
   let cells: [number, number][] | undefined;
   if (area && at) {
-    cells = areaCells(area, null, at, c.map);
+    cells = areaCells(area, area.from === 'yo' ? t : null, at, c.map);
     targets = tokensIn(cells, targets);
-    reach({ x: Math.floor(at.x), y: Math.floor(at.y), size: 1 }, t, 'Ese punto');
+    if (area.from === 'punto') reach({ x: Math.floor(at.x), y: Math.floor(at.y), size: 1 }, t, 'Ese punto');
   } else {
     if (!targets.length) return d.fail('Elige un objetivo');
     targets = targets.slice(0, 1);

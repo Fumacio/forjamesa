@@ -221,27 +221,48 @@ function auraBonus(c: Campaign, t: Token): number {
   return best;
 }
 
+/** Rasgos que dan ventaja en una salvación. */
+function featureEdge(ch: Character, ability: Ability, magic: boolean, against: string, t: Token): boolean {
+  const ids = new Set(featuresOf(ch).map((f) => f.id));
+  const awake = !['Cegado', 'Ensordecido', 'Incapacitado', 'Inconsciente'].some((x) => t.conditions.includes(x));
+  return (
+    (ability === 'dex' && awake && ids.has('sentir el peligro')) ||
+    (magic && (ids.has('resistencia magica') || (['int', 'wis', 'cha'].includes(ability) && ids.has('astucia gnoma')))) ||
+    (against === 'Hechizado' && ids.has('ancestro feerico')) || (against === 'Asustado' && ids.has('valiente')) ||
+    (against === 'Envenenado' && (ids.has('resistencia enana') || ids.has('resistencia construida'))) ||
+    (ability === 'con' && against === 'Concentración' && ids.has('conjurador de guerra'))
+  );
+}
+
 export interface SaveResult {
   ok: boolean;
   text: string;
 }
 
 /** Salvación de una ficha: bonificador, estados que la afectan y lo que se puede hacer si falla. */
-export function rollSave(c: Campaign, t: Token, ability: Ability, dc: number, rng: Rng, o: { magic?: boolean; d?: TurnDeps; why?: string } = {}): SaveResult {
+export function rollSave(c: Campaign, t: Token, ability: Ability, dc: number, rng: Rng, o: { magic?: boolean; d?: TurnDeps; why?: string; against?: string } = {}): SaveResult {
   const ch = characterOf(c, t);
   const mon = monsterOf(c, t);
   const has = (...names: string[]) => names.some((n) => t.conditions.includes(n));
   let mod = 0;
   if (ch) mod = abilityMod(ch.abilities[ability]) + (ch.saveProficiencies.includes(ability) ? proficiencyBonus(ch.level) : 0);
   else if (mon) mod = mon.saves?.[ability] ?? abilityMod(mon.abilities[ability]);
+  if (ch && !ch.saveProficiencies.includes(ability) && hasFeature(c, t, 'alma de diamante')) mod += proficiencyBonus(ch.level);
   mod += auraBonus(c, t);
   if (has('Ralentizado') && ability === 'dex') mod -= 2;
   let total = NaN;
   if (!((ability === 'str' || ability === 'dex') && has('Aturdido', 'Paralizado', 'Inconsciente', 'Petrificado'))) {
-    const up = (ability === 'dex' && has('Esquivando', 'Acelerado')) || (o.magic && /resistencia m[aá]gica/i.test(mon?.traits ?? '')) || (ability === 'str' && has('Furia'));
+    const up = (ability === 'dex' && has('Esquivando', 'Acelerado')) || (o.magic && /resistencia m[aá]gica/i.test(mon?.traits ?? '')) || (ability === 'str' && has('Furia')) ||
+      has('Previsión') || (ability === 'wis' && has('Esperanzado')) || (!!ch && featureEdge(ch, ability, !!o.magic, o.against ?? '', t));
     const down = ability === 'dex' && has('Apresado');
-    const a = rng(20);
-    const b = up !== down ? rng(20) : a;
+    // «Afortunado» de los medianos: los 1 naturales se repiten
+    const lucky = !!ch && featuresOf(ch).some((f) => f.id === 'afortunado (mediano)');
+    const d20 = () => {
+      const n = rng(20);
+      return n === 1 && lucky ? rng(20) : n;
+    };
+    const a = d20();
+    const b = up !== down ? d20() : a;
     total = (up ? Math.max(a, b) : Math.min(a, b)) + mod;
     if (has('Bendecido')) total += rng(4);
     if (has('Perdición')) total -= rng(4);
@@ -257,6 +278,16 @@ export function rollSave(c: Campaign, t: Token, ability: Ability, dc: number, rn
       t.spent = { ...t.spent, legendaria: (t.spent?.legendaria ?? 0) + 1 };
       return done(true, ' (resistencia legendaria)');
     }
+  }
+  // Indómito y Alma de diamante: repetir la salvación
+  for (const [id, res, name] of [['indomito', 'indomito', 'Indómito'], ['alma de diamante', 'ki', 'Alma de diamante']] as const) {
+    if (!ch || Number.isNaN(total) || !limited(c, t) || !hasFeature(c, t, id) || !resourceLeft(ch, res) || 20 + mod < dc) continue;
+    if (!d.ask({ t, key: res, title: 'Fallaste la salvación', text: label, free: true, options: [{ id: 'si', name, text: `Tiras otra vez (quedan ${resourceLeft(ch, res)})` }] })) continue;
+    useResource(ch, res);
+    const again = rng(20) + mod + (has('Bendecido') ? rng(4) : 0) - (has('Perdición') ? rng(4) : 0);
+    total = again;
+    if (again >= dc) return done(true, ` (${name.toLowerCase()})`);
+    break;
   }
   if (!Number.isNaN(total))
     for (const ally of [t, ...others(c, t)]) {
@@ -290,7 +321,7 @@ const RACE_RESIST: [RegExp, string][] = [[/tiefling|tiflin/, 'fuego'], [/enano/,
 /** Resistencia, vulnerabilidad o inmunidad a un tipo de daño. */
 export function resist(c: Campaign, t: Token, type: string, magic: boolean): { k: number; why: string } {
   if (!type) return { k: 1, why: '' };
-  if (t.conditions.includes('Petrificado') || (t.conditions.includes('Furia') && PHYSICAL.includes(type))) return { k: 0.5, why: 'resiste' };
+  if (t.conditions.includes('Petrificado') || ((t.conditions.includes('Furia') || t.conditions.includes('Piel pétrea')) && PHYSICAL.includes(type))) return { k: 0.5, why: 'resiste' };
   const ch = characterOf(c, t);
   if (ch) return RACE_RESIST.some(([re, x]) => x === type && re.test(norm(ch.race))) ? { k: 0.5, why: 'resiste' } : { k: 1, why: '' };
   const traits = monsterOf(c, t)?.traits ?? '';
@@ -307,7 +338,14 @@ export function resist(c: Campaign, t: Token, type: string, magic: boolean): { k
 
 /** ¿Es inmune a ese estado? */
 export const immuneTo = (c: Campaign, t: Token, condition: string) => {
-  if (condition === 'Asustado' && t.conditions.includes('Heroico')) return true;
+  const on = (x: string) => t.conditions.includes(x);
+  if (condition === 'Asustado' && on('Heroico')) return true;
+  if (['Asustado', 'Hechizado'].includes(condition) && (on('Resguardado') || (on('Furia') && hasFeature(c, t, 'furia irreflexiva')))) return true;
+  if (['Apresado', 'Paralizado', 'Frenado', 'Ralentizado'].includes(condition) && on('Libre')) return true;
+  if (condition === 'Envenenado' && hasFeature(c, t, 'pureza de cuerpo')) return true;
+  // Auras de paladín: valen para él y sus aliados a 10 pies
+  const aura = { Asustado: 'aura de coraje', Hechizado: 'aura de devocion' }[condition];
+  if (aura && c.tokens.some((o) => o.kind === 'pc' && o.hp > 0 && !o.conditions.includes('Inconsciente') && sideOf(o) === sideOf(t) && (o === t || (o.onMap && t.onMap && feet(c, o, t) <= 10)) && hasFeature(c, o, aura))) return true;
   const list = /inmunidad a estados: ([^.\n]*)/i.exec(monsterOf(c, t)?.traits ?? '')?.[1];
   return !!list && norm(list).includes(norm(condition));
 };
@@ -337,10 +375,11 @@ export interface SaveCase {
   name: string;
   by?: Token;
   magic?: boolean;
+  against?: string; // estado que pondría
 }
 /** Salvación contra daño, con Evasión. */
 export function saveOrHarm(c: Campaign, t: Token, s: SaveCase, d: TurnDeps): { failed: boolean; n: number; text: string } {
-  const r = rollSave(c, t, s.ability, s.dc, d.rng, { magic: s.magic, d, why: s.name });
+  const r = rollSave(c, t, s.ability, s.dc, d.rng, { magic: s.magic, d, why: s.name, against: s.against });
   const evades = s.ability === 'dex' && s.onSave === 'mitad' && hasFeature(c, t, 'evasion') && !t.conditions.includes('Inconsciente');
   const base = r.ok ? (s.onSave === 'igual' ? s.dmg : s.onSave === 'mitad' && !evades ? Math.floor(s.dmg / 2) : 0) : evades ? Math.floor(s.dmg / 2) : s.dmg;
   const h = base ? harm(c, t, base, s.type, d, { magic: s.magic, by: s.by, name: s.name }) : { n: 0, note: '' };

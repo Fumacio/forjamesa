@@ -226,7 +226,7 @@ export function FeatureTab({ state, character, features, token, whisper, dispatc
     const r = f.resource ? res.find((x) => x.id === f.resource) : undefined;
     if (f.resource && !r) return 'Todavía no tiene ese recurso';
     if (r && r.left < (f.use ?? 1)) return `No queda ${r.name.toLowerCase()}`;
-    if (token && limited(state, token) && PROMPTED_FEATURES.includes(f.id)) return 'La mesa te la ofrece sola cuando toca';
+    if (token && limited(state, token) && PROMPTED_FEATURES.includes(f.id)) return 'La mesa lo ofrece o lo aplica sola cuando toca';
     return token && f.cost ? whyNot(state, token, f.cost) : null;
   };
   if (open) return <FeatureUse key={open.id} {...{ state, character, token, whisper, dispatch }} feature={open} why={open.cost ? blocked(open) : null} onBack={() => setOpenId(null)} />;

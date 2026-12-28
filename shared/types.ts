@@ -148,6 +148,7 @@ export interface TurnState {
   legend?: number; // acciones legendarias gastadas desde su turno
   aided?: boolean; // ya usó su golpe extra de este turno
   sneak?: boolean; // ya hizo su ataque furtivo
+  once?: string[]; // otros rasgos de una vez por turno ya usados
   bonusSpell?: boolean; // lanzó un conjuro como acción adicional: con la acción, solo trucos
   leveledSpell?: boolean;
   undo?: { x: number; y: number; moved: number }; // último movimiento, mientras no haga nada más

@@ -27,6 +27,9 @@ const AREAS: Record<string, Area> = {
   'nube-de-dagas': { shape: 'cuadrado', feet: 5, from: 'punto' },
   'esfera-flamigera': { shape: 'cuadrado', feet: 15, from: 'punto' },
   'muro-de-fuego': { shape: 'muro', feet: 60, from: 'punto' },
+  'muro-de-viento': { shape: 'muro', feet: 50, from: 'punto' },
+  'muro-de-hielo': { shape: 'muro', feet: 60, from: 'punto' },
+  'barrera-de-cuchillas': { shape: 'muro', feet: 100, from: 'punto' },
 };
 
 /** Área de un conjuro que alcanza a «todos los que estén dentro». null = se eligen objetivos sueltos. */

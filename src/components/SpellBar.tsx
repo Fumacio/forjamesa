@@ -21,6 +21,7 @@ function factsOf(s: Spell, slot: number, ch: Character): string[] {
   const area = areaOf(s);
   return [
     dice && (s.heal ? `cura ${dice}` : `${dice} ${s.damageType ?? ''}`.trim()),
+    s.temp && `${s.temp} PG temporales`,
     s.attack && `ataque ${formatMod(spellAttack(ch))}`,
     s.save && `${ABILITY_LABEL[s.save]} CD ${spellDc(ch)}`,
     s.zone?.follow ? `aura de ${area?.feet ?? s.radius} pies` : area && !s.summon && !s.teleport ? `${AREA_LABEL[area.shape]} ${area.feet} pies` : s.target === 'self' ? 'sobre vos' : `${s.range} pies`,

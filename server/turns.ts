@@ -3,21 +3,21 @@
 import type { Action, Campaign, Character, RollMode, SpellFx, Token } from '../shared/types.ts';
 import { critDamage, formatMod } from '../shared/dice.ts';
 import { ABILITY_LABEL, abilityMod, skillBonus } from '../shared/rules.ts';
-import { norm } from '../shared/classes.ts';
+import { levelIn, norm } from '../shared/classes.ts';
 import { featuresOf, PROMPTED_FEATURES, resourcesOf } from '../shared/features.ts';
 import { areaCells, tokensIn } from '../shared/areas.ts';
 import { casterOf } from '../shared/casters.ts';
 import { isMultiattack, readAction, type MoveInfo } from '../shared/monsterActions.ts';
-import { pathCost, stepsTo } from '../shared/zones.ts';
+import { pathCost, ruleOf, stepsTo } from '../shared/zones.ts';
 import {
   acOf, attackEdge, attacksOf, attacksPerAction, BASIC_ACTIONS, characterOf, COST_LABEL, distanceFeet, freshTurn, isLight, legendLeft, limited, monsterOf, movementLeft, moveFactor,
   sideOf, speedOf, turnOf, whyNotAttack, type AttackOption, type Cost,
 } from '../shared/turns.ts';
 import {
-  addCondition, center, cuttingWords, defend, dropCondition, harm, hasFeature, immuneTo, notes, reactionSlot, rollSave, saveOrHarm, spend, touch, useResource, resourceLeft, ready, sees,
+  addCondition, center, cuttingWords, defend, dropCondition, harm, hasFeature, immuneTo, notes, reactionSlot, rollSave, saveOrHarm, spend, touch, useResource, useSlot, resourceLeft, ready, sees,
   type Hit, type TurnDeps,
 } from './combat.ts';
-import { crossZones, mark, newEffect } from './effects.ts';
+import { crossZones, endEffect, mark, newEffect } from './effects.ts';
 import { blessing, castSpell, hexDice } from './spells.ts';
 import { pop } from './pops.ts';
 import { inSight, pathBlocked } from '../shared/vision.ts';
@@ -118,8 +118,12 @@ export function strike(c: Campaign, t: Token, a: AttackOption, b: Token | undefi
       : undefined;
   d.say({ text: `⚔ ${t.name} ataca${b ? ` a ${b.name}` : ''} con ${a.name} (${o.how})${why ? ` — ${why}` : ''}.`, fx }, whisper);
 
-  const r = d.roll(expr + formatMod(a.toHit) + blessing(t), `${t.name}: ${a.name} — ataque`, whisper);
   const ch = characterOf(c, t);
+  const sword = t.conditions.includes('Arma mágica') ? (c.effects?.find((e) => e.spell === 'arma-magica' && e.marks?.some(([id]) => id === t.id))?.level ?? 2) : 0;
+  const magic = sword ? (sword >= 6 ? 3 : sword >= 4 ? 2 : 1) : 0;
+  const roll = (why = '') => d.roll(expr + formatMod(a.toHit + magic) + blessing(t), `${t.name}: ${a.name} — ataque${why}`, whisper);
+  let r = roll();
+  if (r.crit === 'miss' && hasFeature(c, t, 'afortunado (mediano)')) r = roll(' (afortunado)');
   const feats = ch ? featuresOf(ch).map((f) => f.name) : [];
   const critFrom = feats.includes('Crítico superior') ? 18 : feats.includes('Crítico mejorado') ? 19 : 20;
   const natural = r.crit === 'hit' || (r.crit !== 'miss' && r.terms[0].kept[0] >= critFrom);
@@ -152,7 +156,36 @@ export function strike(c: Campaign, t: Token, a: AttackOption, b: Token | undefi
     parts.push(dice);
     more.push(name);
   };
-  if (ch && t.conditions.includes('Furia') && melee) parts.push(String(ch.level >= 16 ? 4 : ch.level >= 9 ? 3 : 2));
+  const rage = ch ? levelIn(ch, 'barbaro') || ch.level : 0;
+  if (ch && t.conditions.includes('Furia') && melee) parts.push(String(rage >= 16 ? 4 : rage >= 9 ? 3 : 2));
+  if (magic) parts.push(String(magic));
+  if (t.conditions.includes('Favor divino')) add('1d4', 'favor divino');
+  // Rasgos que solo valen una vez por turno
+  const once = (id: string, dice: string) => {
+    if (!ch || t.turn?.once?.includes(id) || !hasFeature(c, t, id)) return;
+    add(dice, id);
+    if (limited(c, t)) t.turn = { ...turnOf(t), once: [...(t.turn?.once ?? []), id] };
+  };
+  const charged = b && c.effects?.find((e) => e.caster === t.id && ruleOf(e)?.smite && (melee || ruleOf(e)!.smite!.any));
+  if (charged?.dice) add(charged.dice, charged.name.toLowerCase());
+  if (b && ch) {
+    if (b.hp < b.maxHp) once('presa del cazador', '1d8');
+    once('golpe divino', levelIn(ch, 'clerigo') >= 14 ? '2d8' : '1d8');
+    if (melee && hasFeature(c, t, 'castigo divino mejorado')) add('1d8', 'castigo mejorado');
+    // Castigo divino: se decide al ver que el golpe entró
+    if (melee && limited(c, t) && hasFeature(c, t, 'castigo divino')) {
+      const left = [1, 2, 3, 4, 5].filter((n) => (ch.slots?.[n - 1] ?? 0) > (ch.slotsUsed?.[n - 1] ?? 0));
+      const holy = /no.?muert|infernal|demonio|diablo/i.test(monsterOf(c, b)?.type ?? '') ? 1 : 0;
+      const dice = (n: number) => `${Math.min(5, n + 1) + holy}d8`;
+      const pick = left.length
+        ? d.ask({ t, key: 'castigo', free: true, title: `¿Castigo divino contra ${b.name}?`, text: `El golpe${natural || edge.autoCrit ? ' crítico' : ''} entra. Gasta un espacio para sumar daño radiante.`, options: left.slice(0, 4).map((n) => ({ id: String(n), name: `Con nivel ${n}`, text: `+${dice(n)} radiante` })) })
+        : null;
+      if (pick) {
+        useSlot(ch, t, 'castigo-divino', Number(pick));
+        add(dice(Number(pick)), `castigo divino nv. ${pick}`);
+      }
+    }
+  }
   if (b) {
     const hex = hexDice(c, t, b, true);
     if (hex) add(hex, 'marca');
@@ -170,11 +203,17 @@ export function strike(c: Campaign, t: Token, a: AttackOption, b: Token | undefi
   }
   const dice = parts.join('+').replace(/\+-/g, '-');
   const applies = !!b && d.canControl(b);
-  let n = Math.max(0, d.roll(crit ? critDamage(dice) : dice, `${t.name}: ${a.name} — ${a.damageType || 'daño'}${crit ? ' (crítico)' : ''}`, whisper, applies).total);
+  const brutal = crit && melee && rage && hasFeature(c, t, 'critico brutal') ? `+${rage >= 17 ? 3 : rage >= 13 ? 2 : 1}d${/d(\d+)/.exec(a.damage)?.[1] ?? 6}` : '';
+  if (brutal) more.push('crítico brutal');
+  let n = Math.max(0, d.roll(crit ? critDamage(dice) + brutal : dice, `${t.name}: ${a.name} — ${a.damageType || 'daño'}${crit ? ' (crítico)' : ''}`, whisper, applies).total);
   if (!b) return true;
   n = Math.max(0, Math.floor(n / (def.half ? 2 : 1)) - def.less);
+  if (t.conditions.includes('Debilitado')) {
+    n = Math.floor(n / 2);
+    more.push('debilitado');
+  }
   if (crit) pop(b, 'critico', '¡Crítico!', whisper);
-  const h = harm(c, b, n, a.damageType, d, { asked: true, by: t, name: a.name });
+  const h = harm(c, b, n, a.damageType, d, { asked: true, by: t, name: a.name, magic: magic > 0 });
   const cut = [def.half && 'mitad', def.less > 0 && `−${def.less}`, h.note, ...more].filter(Boolean).join(', ');
   // Lo que trae el golpe: «deberá superar una salvación o será derribado»
   let rider = '';
@@ -183,6 +222,15 @@ export function strike(c: Campaign, t: Token, a: AttackOption, b: Token | undefi
     const s = rollSave(c, b, act.save.ability, act.save.dc, d.rng, { d, why: a.name });
     if (!s.ok && applies) afflict(c, t, b, act, a.name, d);
     rider = ` · salvación CD ${act.save.dc} ${s.text}${s.ok ? '' : `, ${act.condition.toLowerCase()}`}`;
+  }
+  if (charged) {
+    const s = ruleOf(charged)!.smite!;
+    if (s.condition && b.hp > 0 && (!s.limit || b.hp <= s.limit) && !immuneTo(c, b, s.condition)) {
+      const r = s.save ? rollSave(c, b, s.save, charged.dc, d.rng, { magic: true, d, why: charged.name, against: s.condition }) : null;
+      if (!r?.ok && applies) afflict(c, t, b, { condition: s.condition, rounds: s.rounds, range: 5, save: s.save ? { ability: s.save, dc: charged.dc, again: s.again } : undefined } as MoveInfo, charged.name, d);
+      rider += ` · ${charged.name}${r ? `: ${r.text}` : ''}${r?.ok ? '' : `, ${s.condition.toLowerCase()}`}`;
+    }
+    endEffect(c, charged);
   }
   d.say({ text: `${b.name}: ${crit ? '¡crítico!' : `impacta (${total})`}, ${h.n} de ${a.damageType || 'daño'}${cut ? ` (${cut})` : ''}${b.hp === 0 ? ' y cae' : ''}${applies ? '' : ' (lo aplica el DM)'}${rider}` }, whisper);
   if (applies) afterHit(c, t, b, h.n, melee, d);
@@ -214,6 +262,15 @@ function offerSwing(c: Campaign, o: Token, t: Token, q: { key: string; title: st
 
 /** Después de recibir daño: represalia, reprensión infernal y escudo de repulsión. */
 export function afterHit(c: Campaign, a: Token, b: Token, dmg: number, melee: boolean, d: TurnDeps) {
+  // Armadura de Agathys y Escudo de fuego: devuelven el golpe sin gastar nada
+  const skin = melee && a.hp > 0 && distanceFeet(a, b, c.map.feetPerCell) <= 5 && c.effects?.find((e) => e.caster === b.id && ruleOf(e)?.thorns);
+  if (skin) {
+    const rule = ruleOf(skin)!;
+    const by = d.as(b);
+    const back = /d/.test(rule.thorns!) ? by.roll(rule.thorns!, `${skin.name} → ${a.name}`, a.hidden || b.hidden, true).total : Number(rule.thorns) + (rule.thornsUp ?? 0) * (skin.level - rule.level);
+    const h = harm(c, a, back, rule.damageType ?? '', { ...by, canControl: () => true }, { magic: true, by: b, name: skin.name });
+    d.say({ text: `${skin.name} le devuelve ${h.n} de ${rule.damageType} a ${a.name}.` }, a.hidden || b.hidden);
+  }
   if (dmg <= 0 || b.hp <= 0 || a.hp <= 0 || !ready(c, b) || !sees(c, b, a) || sideOf(a) === sideOf(b)) return;
   const far = distanceFeet(a, b, c.map.feetPerCell);
   const ch = characterOf(c, b);
@@ -445,7 +502,7 @@ export function useFeature(c: Campaign, ch: Character, action: Extract<Action, {
   const me = c.tokens.find((t) => t.kind === 'pc' && t.refId === ch.id);
   const e = f.effect;
   const strict = !!me && limited(c, me);
-  if (strict && PROMPTED_FEATURES.includes(f.id)) return d.fail(`${f.name} es una reacción: la mesa te la ofrece sola cuando la puedes usar`);
+  if (strict && PROMPTED_FEATURES.includes(f.id)) return d.fail(`${f.name}: la mesa lo ofrece o lo aplica sola cuando toca`);
   if (strict && f.id === 'ataque furtivo' && me.turn?.sneak) return d.fail('Ya hizo su ataque furtivo este turno');
 
   // Objetivos

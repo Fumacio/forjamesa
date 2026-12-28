@@ -4,12 +4,13 @@ import { critDamage, formatMod } from '../shared/dice.ts';
 import { ABILITY_LABEL } from '../shared/rules.ts';
 import { maxTargets, PROMPTED, spellAttack, spellDc, spellDice, spellMod, spellOf, SPELL_BY_ID, type Spell } from '../shared/spells.ts';
 import { acOf, attackEdge, distanceFeet, isFoe, limited, sideOf, turnOf, whyNot, type Cost } from '../shared/turns.ts';
+import { featuresOf } from '../shared/features.ts';
 import { areaCells, areaOf, tokensIn } from '../shared/areas.ts';
 import { casterOf } from '../shared/casters.ts';
 import { affectedBy, inZone, ruleOf, silenced } from '../shared/zones.ts';
 import { inSight } from '../shared/vision.ts';
 import { pop } from './pops.ts';
-import { addCondition, center, dropCondition, harm, immuneTo, notes, reactionSlot, saveOrHarm, spend, useSlot, type TurnDeps } from './combat.ts';
+import { addCondition, center, dropCondition, harm, immuneTo, notes, reactionSlot, rollSave, saveOrHarm, spend, useSlot, type TurnDeps } from './combat.ts';
 import { endEffect, mark, newEffect } from './effects.ts';
 import { afterHit, guard, rollExpr } from './turns.ts';
 
@@ -81,7 +82,7 @@ export function castSpell(c: Campaign, ch: Character, action: Omit<Extract<Actio
       const cell = { x: Math.floor(spot.x), y: Math.floor(spot.y), size: 1 };
       const dist = distanceFeet(caster, cell, c.map.feetPerCell);
       if (dist > spell.range) return d.fail(`Ese punto está a ${dist} pies y ${spell.name} llega a ${spell.range}`);
-      if (spell.teleport && !inSight(c.map, caster, cell)) return d.fail('Tienes que ver el lugar al que vas');
+      if (spell.teleport && !spell.unseen && !inSight(c.map, caster, cell)) return d.fail('Tienes que ver el lugar al que vas');
     } else if (spell.target !== 'self' && !spot)
       for (const t of targets) {
         const dist = distanceFeet(caster, t, c.map.feetPerCell);
@@ -136,7 +137,7 @@ export function castSpell(c: Campaign, ch: Character, action: Omit<Extract<Actio
 
   const dice = spellDice(spell, slot, ch);
   let effect: ActiveEffect | undefined;
-  if (caster && (spell.concentration || spell.zone || spell.use || spell.summon || spell.again || ['imagen-multiple', 'santuario'].includes(spell.id))) {
+  if (caster && (spell.concentration || spell.zone || spell.use || spell.summon || spell.again || spell.thorns || ['imagen-multiple', 'santuario'].includes(spell.id))) {
     for (const e of [...(c.effects ?? [])]) if (e.caster === caster.id && e.spell === spell.id && !spell.summon) endEffect(c, e);
     effect = newEffect(spell, caster, { level: slot, atk: spellAttack(ch), dc, dice, own: !SPELL_BY_ID.has(spell.id) });
     if (spell.id === 'imagen-multiple') effect.n = 3;
@@ -203,7 +204,9 @@ export interface SpellCase {
 
 /** Lo que hace el conjuro sobre sus objetivos: ataque, salvaciones, daño, curación y estados. */
 export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
-  const { spell, ch, caster, slot, dice, targets, whisper, effect } = s;
+  const { spell, ch, caster, slot, targets, whisper, effect } = s;
+  let { dice } = s;
+  const feat = (id: string) => !ch.fixed && featuresOf(ch).some((f) => f.id === id);
   const label = `${ch.name}: ${spell.name}`;
   const lines: string[] = [];
   const type = spell.damageType ?? '';
@@ -222,6 +225,30 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
   const finish = () => {
     if (lines.length) d.say({ text: lines.join(' · ') }, whisper);
   };
+
+  // Castigos: la carga queda en el arma hasta el próximo golpe
+  if (spell.smite) {
+    for (const t of targets) affect(t);
+    lines.push(`El próximo golpe de ${ch.name} descarga ${spell.name}${dice ? ` (${dice} de ${type})` : ''}`);
+    return finish();
+  }
+  if (spell.limit) {
+    for (const t of targets) {
+      if (t.hp > spell.limit) lines.push(`${t.name} tiene más de ${spell.limit} PG: no le afecta`);
+      else if (spell.kills) {
+        if (d.canControl(t)) d.damage(t, t.hp + t.tempHp);
+        if (t.kind === 'pc' && t.hp === 0) t.deathSaves = { success: 0, fail: 3 };
+        lines.push(t.hp > 0 ? `${t.name} se aferra a la vida` : `${t.name} muere al instante`);
+      } else if (immune(t)) lines.push(`${t.name}: inmune`);
+      else {
+        affect(t);
+        lines.push(`${t.name}: ${spell.condition!.toLowerCase()}`);
+      }
+    }
+    return finish();
+  }
+  if (spell.hurtDie && targets[0] && targets[0].hp < targets[0].maxHp) dice = dice.replace(/d\d+/, spell.hurtDie);
+  if (spell.id === 'descarga-sobrenatural' && feat('descarga agonica')) dice += `+${Number(/^\d+/.exec(dice)?.[0] ?? 1) * Math.max(0, spellMod(ch))}`;
 
   if (spell.special === 'disipar') {
     const t = targets[0];
@@ -270,7 +297,12 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
     return finish();
   }
 
-  if (spell.attack) {
+  if (s.again && spell.use?.sure && targets[0]) {
+    const t = targets[0];
+    const dmg = d.roll(dice, `${label} — ${type}`, whisper, d.canControl(t)).total;
+    lines.push(`${t.name}: ${hurt(t, dmg)}`);
+    if (caster) afterHit(c, caster, t, dmg, false, d);
+  } else if (spell.attack) {
     const bonus = formatMod(spellAttack(ch));
     const t = targets[0];
     const edge = caster && t ? attackEdge(c, caster, t, spell.range) : { adv: [], dis: [], autoCrit: false };
@@ -288,14 +320,15 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
     if (hit) {
       const crit = r.crit === 'hit' || edge.autoCrit;
       const extra = caster && t ? hexDice(c, caster, t, false) : '';
-      let dmg = d.roll((crit ? critDamage(dice) : dice) + (extra ? `+${crit ? critDamage(extra) : extra}` : ''), `${label} — ${type}`, whisper, !!t && d.canControl(t)).total;
+      let dmg = !dice ? 0 : d.roll((crit ? critDamage(dice) : dice) + (extra ? `+${crit ? critDamage(extra) : extra}` : ''), `${label} — ${type}`, whisper, !!t && d.canControl(t)).total;
       dmg = Math.max(0, Math.floor(dmg / (def.half ? 2 : 1)) - def.less);
       if (t) {
         if (crit) pop(t, 'critico', '¡Crítico!', whisper);
-        const said = hurt(t, dmg, true);
-        affect(t);
+        const said = dmg ? hurt(t, dmg, true) : '';
+        const saved = spell.hitSave && t.hp > 0 ? rollSave(c, t, spell.hitSave, spellDc(ch), d.rng, { magic: true, d, why: spell.name, against: spell.condition }) : null;
+        if (!saved?.ok) affect(t);
         if (spell.drain && caster) heal(caster, Math.floor(dmg / 2));
-        lines.push(`${t.name}: impacta (${total}), ${notes(said, spell.fail, spell.drain && `${ch.name} recupera ${Math.floor(dmg / 2)} PG`)}`);
+        lines.push(`${t.name}: impacta (${total}), ${notes(said, saved && `salvación ${saved.text}`, !saved?.ok && !immune(t) && spell.condition?.toLowerCase(), spell.fail, spell.drain && `${ch.name} recupera ${Math.floor(dmg / 2)} PG`)}`);
         if (caster) afterHit(c, caster, t, dmg, spell.range <= 5, d);
       }
     } else if (t) {
@@ -317,11 +350,31 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
         if (caster) afterHit(c, caster, t, dmg, false, d);
       }
     });
-  } else if (spell.heal) {
-    const n = d.roll(dice, `${label} — curación`, whisper, true).total;
+  } else if (spell.temp) {
+    const up = (spell.tempUp ?? 0) * Math.max(0, slot - spell.level);
+    const n = (/d/.test(spell.temp) ? d.roll(spell.temp, `${label} — PG temporales`, whisper, true).total : Number(spell.temp)) + up;
     for (const t of targets) {
+      if (d.canControl(t)) t.tempHp = Math.max(t.tempHp, n);
+      affect(t);
+      lines.push(`${t.name} gana ${n} PG temporales`);
+    }
+  } else if (spell.heal) {
+    // Discípulo de la vida suma 2 + nivel; Curación suprema y Baliza de esperanza dan el máximo de los dados
+    const plus = slot > 0 && feat('discipulo de la vida') ? 2 + slot : 0;
+    const top = (x: string) => x.replace(/(\d+)d(\d+)/g, (_, a, b) => String(a * b)).match(/[+-]?\d+/g)!.reduce((a, b) => a + Number(b), 0);
+    const flat = !/d/.test(dice) || feat('curacion suprema');
+    const best = targets.length > 0 && targets.every((t) => t.conditions.includes('Esperanzado'));
+    const rolled = flat || best ? top(dice) : d.roll(dice, `${label} — curación`, whisper, true).total;
+    for (const t of targets) {
+      const n = (t.conditions.includes('Esperanzado') ? top(dice) : rolled) + plus;
+      const got = Math.min(n, Math.max(0, t.maxHp - t.hp));
       heal(t, n);
-      lines.push(`${t.name} recupera ${n} PG`);
+      if (spell.id === 'curar' && d.canControl(t)) dropCondition(t, 'Cegado', 'Ensordecido');
+      lines.push(`${t.name} recupera ${n >= 999 ? got : n} PG`);
+    }
+    if (caster && slot > 0 && feat('sanador bendecido') && targets.some((t) => t !== caster)) {
+      heal(caster, 2 + slot);
+      lines.push(`${caster.name} recupera ${2 + slot} PG (sanador bendecido)`);
     }
   } else if (spell.aid) {
     const n = spell.aid * (1 + slot - spell.level);
@@ -334,7 +387,13 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
     }
   } else {
     const dmg = dice ? d.roll(dice, `${label} — ${type}`, whisper, targets.length > 0).total : 0;
+    // Esculpir conjuros: un hueco seguro para los aliados dentro del área
+    const safe = new Set(s.cells && caster && dmg && spell.save && slot > 0 && !effect?.zone && feat('esculpir conjuros') ? targets.filter((t) => t !== caster && sideOf(t) === sideOf(caster)).slice(0, 1 + slot) : []);
     for (const t of targets) {
+      if (safe.has(t)) {
+        lines.push(`${t.name}: a salvo (esculpir conjuros)`);
+        continue;
+      }
       if (!spell.save) {
         const said = dmg ? hurt(t, dmg) : '';
         affect(t);
@@ -345,7 +404,7 @@ export function resolveSpell(c: Campaign, s: SpellCase, d: TurnDeps) {
         lines.push(`${t.name}: inmune`);
         continue;
       }
-      const r = saveOrHarm(c, t, { ability: spell.save, dc: effect?.dc ?? spellDc(ch), dmg, type, onSave: spell.onSave, name: `${spell.name} de ${ch.name}`, by: caster, magic: true }, d);
+      const r = saveOrHarm(c, t, { ability: spell.save, dc: effect?.dc ?? spellDc(ch), dmg, type, onSave: spell.level === 0 && dmg && feat('truco potente') ? 'mitad' : spell.onSave, name: `${spell.name} de ${ch.name}`, by: caster, magic: true, against: spell.condition }, d);
       if (r.failed) affect(t);
       if (r.failed && spell.id === 'orden-imperiosa' && limited(c, t) && d.canControl(t)) addCondition(t, 'Incapacitado', 1);
       lines.push(`${t.name}: ${notes(r.text, r.failed && spell.fail, r.failed && !immune(t) && spell.condition)}`);

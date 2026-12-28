@@ -137,6 +137,15 @@
 .levelup { display: flex; flex-direction: column; gap: 10px; min-width: min(460px, 80vw); }
 .levelup h4 { margin: 0 0 4px; }
 .levelup section { padding: 8px; border: 1px solid var(--rule); border-radius: 6px; }
+.levelup { min-width: 0; }
+.lv-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px; }
+.lv-spells { max-height: 260px; overflow: auto; margin-top: 6px; }
+.levelup .lv-pick { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; margin: 0; padding: 7px 6px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.levelup .lv-pick.on { border-color: var(--gilt-2); }
+.lv-warn { font-weight: 600; }
+.levelup p { margin: 0 0 6px; }
+.levelup ul { margin: 0; padding-left: 18px; }
+.lv-foot { align-items: center; position: sticky; bottom: 0; padding: 8px 0; background: var(--vellum); }
 .amb-anchor { position: relative; }
 .icon-btn.playing { color: var(--gilt-2); }
 .ambience { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 320px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 8px; color: var(--ink); text-align: left; }

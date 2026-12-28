@@ -42,6 +42,7 @@ export function speedOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token):
   if (firstOf(t, IMMOBILE) || (t.maxHp > 0 && t.hp <= 0)) return 0;
   const has = (n: string) => t.conditions.includes(n);
   let n = Math.max(baseSpeed(c, t), has('Volando') ? 60 : 0);
+  if (has('Veloz')) n += 10;
   if (has('Acelerado')) n *= 2;
   if (has('Ralentizado')) n = Math.floor(n / 10) * 5;
   if (has('Frenado')) n = Math.max(0, n - 10);
@@ -200,6 +201,13 @@ export interface AttackOption {
   legend?: number; // acciones legendarias que cuesta
 }
 
+/** Tipo de daño por el nombre del arma, para los ataques que no lo dicen. */
+const weaponType = (name: string) => {
+  const n = norm(name);
+  if (/clava|garrote|maza|martillo|punetazo|puno|golpe|pisoton|embestida|cola|bast|roca|coz|casco|constri|aplast/.test(n)) return 'contundente';
+  if (/mordisco|lanza|flecha|arco|ballesta|daga|pica|tridente|aguij|cuerno|jabalina|estoque|picotazo|pico|colmillo/.test(n)) return 'perforante';
+  return /espada|hacha|cimitarra|garra|sable|alfanje|guja|alabarda|guadana|hoja|zarpa/.test(n) ? 'cortante' : '';
+};
 const damageTypeOf = (text: string) => /(contundente|cortante|perforante|fuego|frío|relámpago|trueno|ácido|veneno|necrótico|radiante|psíquico|fuerza)/i.exec(text)?.[1].toLowerCase() ?? '';
 
 /** Ataques que puede hacer una ficha: los de su hoja (más el golpe desarmado) o los del monstruo. */
@@ -219,7 +227,7 @@ export function attacksOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token
   }
   return (monsterOf(c, t)?.actions ?? [])
     .filter((a) => a.toHit !== undefined)
-    .map((a) => ({ bonus: readAction(a).cost === 'adicional' || undefined, legend: readAction(a).legend || undefined, id: a.name, name: a.name, toHit: a.toHit!, damage: a.damage ?? '', damageType: damageTypeOf(a.text), text: a.text, ...attackRange({ text: a.text || 'cuerpo a cuerpo' }) }));
+    .map((a) => ({ bonus: readAction(a).cost === 'adicional' || undefined, legend: readAction(a).legend || undefined, id: a.name, name: a.name, toHit: a.toHit!, damage: a.damage ?? '', damageType: damageTypeOf(a.text) || weaponType(a.name), text: a.text, ...attackRange({ text: a.text || 'cuerpo a cuerpo' }) }));
 }
 
 /** Ventaja y desventaja que salen de los estados, la distancia y el alcance. */
@@ -232,9 +240,10 @@ export function attackEdge(c: Table, a: Token, b: Token, reach: number): { adv: 
   if (!ranged && has(a, 'Temerario')) adv.push('ataque temerario');
   if (has(b, 'Temerario')) adv.push(`${b.name} atacó temerario`);
   for (const n of ['Cegado', 'Envenenado', 'Asustado', 'Apresado', 'Derribado']) if (has(a, n)) dis.push(`${a.name} ${n.toLowerCase()}`);
-  for (const n of ['Invisible', 'Escondido', 'Ayudado']) if (has(a, n)) adv.push(`${a.name} ${n.toLowerCase()}`);
+  for (const n of ['Invisible', 'Escondido', 'Ayudado', 'Previsión']) if (has(a, n)) adv.push(`${a.name} ${n.toLowerCase()}`);
   for (const n of ['Cegado', 'Aturdido', 'Paralizado', 'Inconsciente', 'Petrificado', 'Apresado', 'Iluminado']) if (has(b, n)) adv.push(`${b.name} ${n.toLowerCase()}`);
-  for (const n of ['Invisible', 'Esquivando', 'Borroso']) if (has(b, n)) dis.push(`${b.name} ${n.toLowerCase()}`);
+  for (const n of ['Invisible', 'Esquivando', 'Borroso', 'Previsión']) if (has(b, n)) dis.push(`${b.name} ${n.toLowerCase()}`);
+  if (has(b, 'Resguardado') && /aberraci|celestial|elemental|fe[eé]ric|\bhada|infernal|demonio|diablo|no.?muert|muerto/i.test(monsterOf(c, a)?.type ?? '')) dis.push(`${b.name} resguardado`);
   if (has(b, 'Derribado')) (d <= 5 ? adv : dis).push(`${b.name} derribado`);
   if (ranged && d > reach) dis.push('alcance largo');
   if (ranged && c.tokens.some((t) => t.id !== a.id && t.onMap && !t.prop && t.kind !== 'object' && t.hp > 0 && sideOf(t) !== sideOf(a) && !firstOf(t, INCAPACITATED) && distanceFeet(a, t, c.map.feetPerCell) <= 5)) dis.push('enemigo pegado');
@@ -247,7 +256,8 @@ export const canReact = (c: Pick<Campaign, 'combat'>, t: Token) => t.hp > 0 && !
 export function acOf(c: Pick<Campaign, 'characters'>, t: Token): number {
   const has = (n: string) => t.conditions.includes(n);
   const ch = characterOf(c, t);
-  const base = has('Armadura de mago') && ch ? Math.max(t.ac, 13 + abilityMod(ch.abilities.dex)) : t.ac;
+  const own = has('Armadura de mago') && ch ? Math.max(t.ac, 13 + abilityMod(ch.abilities.dex)) : t.ac;
+  const base = has('Piel robliza') ? Math.max(16, own) : own;
   return base + (has('Escudo') ? 5 : 0) + (has('Protegido') ? 2 : 0) + (has('Acelerado') ? 2 : 0) - (has('Ralentizado') ? 2 : 0);
 }
 

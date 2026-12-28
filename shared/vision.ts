@@ -36,11 +36,12 @@ export const pathBlocked = (map: Pick<MapState, 'walls'>, a: Box, x: number, y: 
 
 /** Pies de visión en la oscuridad: lo que diga la ficha, o lo que le toca por raza. */
 export function darkvisionOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): number {
+  const night = t.conditions.includes('Visión nocturna') ? 60 : 0;
   const ch = characterOf(c, t);
-  if (ch) return charDarkvision(ch);
+  if (ch) return Math.max(night, charDarkvision(ch));
   const m = monsterOf(c, t);
   const found = /visi[oó]n en la oscuridad[^.]*?(\d+)\s*(m|pies)/i.exec(m?.traits ?? '');
-  return found ? (found[2] === 'm' ? Math.round(Number(found[1]) / 1.5) * 5 : Number(found[1])) : m ? 60 : 0;
+  return found ? (found[2] === 'm' ? Math.round(Number(found[1]) / 1.5) * 5 : Number(found[1])) : m ? 60 : night;
 }
 export function charDarkvision(ch: Pick<Character, 'darkvision' | 'race' | 'features'>): number {
   if (ch.darkvision !== undefined) return ch.darkvision;
