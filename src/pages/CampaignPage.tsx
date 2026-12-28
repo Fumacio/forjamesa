@@ -7,6 +7,7 @@ import { Icon, Logo, Modal } from '../components/ui.tsx';
 import MapBoard from '../components/MapBoard.tsx';
 import CombatPanel from '../components/CombatPanel.tsx';
 import ChatPanel from '../components/ChatPanel.tsx';
+import { isSheet, pasteOf, type Paste } from '../components/ImportWizard.tsx';
 import CharactersTab from '../components/CharactersTab.tsx';
 import BestiaryTab from '../components/BestiaryTab.tsx';
 import JournalPanel from '../components/JournalPanel.tsx';
@@ -110,6 +111,21 @@ export default function CampaignPage() {
     setSelected(tokenId);
     setFocus({ id: tokenId, n: Date.now() });
   };
+
+  // Pegar una ficha de Nivel20 en cualquier parte de la mesa abre el asistente con ella ya leída
+  const [pasted, setPasted] = useState<Paste | null>(null);
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const p = pasteOf(e);
+      if (document.querySelector('.wiz-body') || !isSheet(p)) return;
+      e.preventDefault();
+      setPasted(p);
+      setPanel('personajes');
+      setDock({ panelMin: false });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "?" abre la ayuda de atajos
   useEffect(() => {
@@ -280,7 +296,7 @@ export default function CampaignPage() {
                 </div>
               </div>
               <div className="side-panel-body">
-                {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} />}
+                {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} pasted={pasted} onPasted={() => setPasted(null)} />}
                 {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
                 {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
                 {panel === 'botin' && <LootPanel state={state} dispatch={dispatch} />}

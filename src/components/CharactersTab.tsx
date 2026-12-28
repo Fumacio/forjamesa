@@ -32,7 +32,7 @@ import { FeatureEditor, SkillEditor, SlotEditor } from "./SheetSections.tsx";
 import SpellBook from "./SpellBook.tsx";
 import { Resources } from "./TurnTrack.tsx";
 import { startTokenDrag } from "../lib/tokenDrag.ts";
-import ImportWizard from "./ImportWizard.tsx";
+import ImportWizard, { type Paste } from "./ImportWizard.tsx";
 import OtherCampaigns from "./OtherCampaigns.tsx";
 import { Inventory, LevelUp } from "./Inventory.tsx";
 import { charDarkvision } from "../../shared/vision.ts";
@@ -68,10 +68,15 @@ export default function CharactersTab({
   state,
   dispatch,
   campaignId,
+  pasted,
+  onPasted,
 }: {
   state: CampaignView;
   dispatch: Dispatch;
   campaignId: string;
+  /** Ficha de Nivel20 pegada en la mesa: abre el asistente ya leída. */
+  pasted?: Paste | null;
+  onPasted?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(
     () =>
@@ -228,12 +233,14 @@ export default function CharactersTab({
           </Suspense>,
           document.body,
         )}
-      {importing &&
+      {(importing || pasted) &&
         createPortal(
           <ImportWizard
             {...{ state, dispatch, campaignId }}
+            initial={pasted}
             onClose={(updated, created) => {
               setImporting(false);
+              onPasted?.();
               if (updated) setSelectedId(updated);
               // El id del nuevo lo pone el servidor: se selecciona cuando llegue
               if (created) {

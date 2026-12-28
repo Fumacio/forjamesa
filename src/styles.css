@@ -903,21 +903,20 @@ details.sheet-section > summary { cursor: pointer; }
 details.sheet-section > summary h4 { display: inline; }
 
 /* ---------- Importar de Nivel20 ---------- */
-.wiz-steps { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 12px; padding: 0; counter-reset: paso; }
-.wiz-steps li { flex: 1; counter-increment: paso; }
-.wiz-steps button { width: 100%; border: 0; border-bottom: 3px solid var(--rule); background: none; padding: 5px 4px; font: 15px var(--ui); color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
-.wiz-steps button::before { content: counter(paso) '. '; }
-.wiz-steps button:disabled { cursor: default; }
-.wiz-steps .done button { border-color: color-mix(in srgb, var(--verdigris) 55%, var(--rule)); }
-.wiz-steps .on button { border-color: var(--verdigris); color: var(--ink); font-weight: 700; }
-.wiz-body { display: flex; flex-direction: column; gap: 10px; min-height: 260px; }
-.wiz-how { margin: 0; padding-left: 24px; font-size: 17px; line-height: 1.9; }
-.wiz-paste { min-height: 110px; border: 2px dashed var(--rule); text-align: center; padding-top: 40px; resize: none; }
-.wiz-paste.small { min-height: 52px; padding-top: 14px; }
-.wiz-paste:focus { border-color: var(--verdigris); }
+.wiz-tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.wiz-tabs button { flex: 1; border: 0; border-bottom: 3px solid transparent; background: none; padding: 7px 10px; font: 16px var(--ui); color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+.wiz-tabs .on { border-color: var(--verdigris); color: var(--ink); font-weight: 700; }
+.wiz-body { display: flex; flex-direction: column; gap: 12px; min-height: 260px; }
+.wiz-how { margin: 0; padding-left: 24px; font-size: 17px; line-height: 1.8; }
+.wiz-drop { display: flex; gap: 10px; padding: 16px; border: 2px dashed var(--rule); border-radius: 8px; }
+.wiz-drop .btn { font-size: 18px; padding-inline: 26px; }
+.wiz-paste { flex: 1; min-width: 0; height: 46px; resize: none; }
+.wiz-fav { padding: 12px 14px; background: var(--vellum-3); border-radius: 8px; }
+.wiz-fav h4, .wiz-fav p { margin: 0 0 6px; }
+.wiz-fav a.btn { cursor: grab; display: inline-block; }
+@media (pointer: coarse) { .wiz-fav { display: none; } }
 .wiz-read { padding: 8px 12px; background: var(--vellum-3); }
-.wiz-read strong { font: 18px var(--display); }
-.wiz-read ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.wiz-read ul { margin: 0 0 8px; padding: 0; list-style: none; }
 .wiz-read .done { color: var(--verdigris); font-weight: 700; }
 .wiz-warn { margin: 0; padding: 8px 10px 8px 26px; border-left: 4px solid var(--gilt); background: var(--vellum-3); font-size: 14px; }
 .wiz-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -929,7 +928,7 @@ details.sheet-section > summary h4 { display: inline; }
 .wiz-summary dt { font: 17px var(--display); }
 .wiz-summary dd { margin: 0; align-self: center; }
 .wiz-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
-@media (max-width: 620px) { .wiz-abilities { grid-template-columns: repeat(3, 1fr); } .wiz-steps li { flex: none; } .wiz-big { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .wiz-abilities { grid-template-columns: repeat(3, 1fr); } .wiz-big { grid-template-columns: 1fr; } }
 
 /* ---------- Charlotte ---------- */
 .mascota { position: absolute; left: 10px; bottom: calc(6px + var(--lift, 0px)); z-index: 5; width: clamp(64px, 8cqw, 104px); pointer-events: none; filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45)); }

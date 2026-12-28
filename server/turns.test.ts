@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyAction, newCampaign, ActionError } from './reducer.ts';
-import { importFromHtml, sheetUrl } from './nivel20.ts';
-import { readPasted, sheetPart } from '../shared/nivel20.ts';
+import { COPY_BOOKMARK, readPage } from '../shared/nivel20Page.ts';
+import { attackWarnings, readPasted, sheetLink, sheetPart, sheetPortrait } from '../shared/nivel20.ts';
 import type { Action, Character } from '../shared/types.ts';
 import { defaultAbilities } from '../shared/rules.ts';
 import { attacksPerAction, monsterOf } from '../shared/turns.ts';
@@ -156,24 +156,29 @@ const edit = (cat: string, f: string, v: string, title = '') => `<a href="/x/edi
 const row = (id: number, name: string, lv: string, button: string, tail = '') =>
   `<a data-floating="true" data-floating-title="${name}" data-spell-id="${id}" class="spell-row"><button class='btn btn-toggle button-prepare${button}'></button><div class='xcol-md-1 xhidden-sm-down'>${lv}</div><div class='row xhidden-sm-down'><div class='a'>Evocación</div><div>1 acción</div><div>Concentración 1 minuto</div><div>60 pies</div><div>V</div></div><div class='row xhidden-md-up'></div><div style='padding-top: 5px'>Cada criatura en un radio de 10 pies hace una salvación de Destreza; recibe 3d6 puntos de daño por frío, o la mitad.</div>${tail}</a>`;
 
-test('importar de Nivel20: solo fichas de ese sitio y lectura de la hoja', () => {
-  assert.equal(sheetUrl('nivel20.com/games/dnd-5/characters/123-sara?x=1'), 'https://nivel20.com/games/dnd-5/characters/123-sara');
-  for (const bad of ['http://localhost:3001/', 'https://nivel20.com.malo.com/games/dnd-5/characters/1', 'https://nivel20.com/games/dnd-5/characters/1@otro.com']) assert.throws(() => sheetUrl(bad));
-  assert.throws(() => importFromHtml('<html>verificación</html>'), /privada/);
+test('importar de Nivel20: la página completa que copia el favorito', () => {
+  assert.equal(readPage('<html>verificación</html>'), null);
+  assert.doesNotThrow(() => new Function(decodeURIComponent(COPY_BOOKMARK.slice('javascript:'.length))));
+  const copied = '<a href="https://nivel20.com/games/dnd-5/characters/123-vera/edit"><img src="https://nivel20.com/images/5/medium-9ec.png?179"></a>';
+  assert.deepEqual([sheetLink(copied), sheetPortrait(copied)], ['https://nivel20.com/games/dnd-5/characters/123-vera', 'https://nivel20.com/images/5/medium-9ec.png?179']);
+  const abilities = { str: 8, dex: 18, con: 10, int: 10, wis: 10, cha: 10 };
+  const atk = (toHit: number) => [{ id: 'a', name: 'Daga', toHit, damage: '1d4', damageType: '' }];
+  assert.match(attackWarnings(atk(2), abilities, 3)[0], /Daga \(\+2\).*\+7/);
+  assert.deepEqual(attackWarnings(atk(7), abilities, 3), []);
   const html = `<h1 class='content-header-title mb-0'>Vera &amp; Co</h1>${edit('abilities', 'fue', '8')}${edit('abilities', 'int', '18')}${edit('info', 'race', 'Alto+elfo')}
 ${edit('static', 'hit_points', '38')}${edit('static', 'armor_normal', '15')}${edit('static', 'speed', '%3Cspan+data-value%3D%2235%22%3E35%3C%2Fspan%3E')}${edit('saving_throws', 'int', '7', 'Competencia')}${edit('saving_throws', 'fue', '-1', 'Sin competencia')}
-${edit('skills', 'arcanos', '10', 'Pericia')}
+${edit('skills', 'arcanos', '10', 'Pericia')}${edit('skills', 'historia', '7').replace('<i ', '<i class="proficiency-icon fa fa-circle" ')}${edit('skills', 'sigilo', '2').replace('<i ', '<i class="proficiency-icon fa fa-circle-o" ')}
 <span>Ataques</span><table><tbody><tr><td>Daga</td><td><span>+5</span></td><td><span>1d4 +2 perforante</span></td></tr></tbody></table>
 <div class='feats-group'><a href="/games/dnd-5/races/alto-elfo">Alto elfo</a><div data-static-floating="true" data-floating-title="Trance" data-floating-content="x"></div></div>
 <div class='feats-group'><a href="/games/dnd-5/professions/mago"><div><img/></div>Mago</a>Nivel 5 <a data-floating="true" data-floating-title="Recuperación arcana" href="/games/dnd-5/profession_traits/1"></a></div>
 ${row(1, 'Bola de fuego', 'Nv. 3', ' active')}${row(2, 'Aguanieve rara', 'Nv. 2', '')}${row(3, 'Escudo', 'Nv. 1', '', '<p>Mago: Conjuros de escuela</p>')}`;
   // Al guardar la «página completa» el navegador pone comillas dobles en todo
-  assert.deepEqual(importFromHtml(html.replace(/='([^']*)'/g, '="$1"')), importFromHtml(html));
-  const { character: p } = importFromHtml(html);
+  assert.deepEqual(readPage(html.replace(/='([^']*)'/g, '="$1"')), readPage(html));
+  const { character: p } = readPage(html + row(1, 'Bola de fuego', 'Nv. 3', ' active'))!;
   assert.equal(p.name, 'Vera & Co');
   assert.deepEqual([p.race, p.className, p.level, p.maxHp, p.ac, p.speed, p.abilities.int], ['Alto elfo', 'Mago', 5, 38, 15, 35, 18]);
   assert.deepEqual(p.saveProficiencies, ['int']);
-  assert.equal(p.skills!.arcanos, 2);
+  assert.deepEqual(p.skills, { arcanos: 2, historia: 1 });
   assert.deepEqual([p.attacks[0].toHit, p.attacks[0].damage, p.attacks[0].damageType], [5, '1d4+2', 'perforante']);
   assert.deepEqual(p.features!.map((f) => f.name), ['Trance', 'Recuperación arcana']);
   assert.deepEqual(p.slots!.slice(0, 3), [4, 3, 2]);

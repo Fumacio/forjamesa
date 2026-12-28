@@ -6,29 +6,42 @@ import { ABILITY_LABEL, abilityMod, TOKEN_COLORS } from '../../shared/rules.ts';
 import { norm, preparedLimit } from '../../shared/classes.ts';
 import { featuresOf, resourcesOf } from '../../shared/features.ts';
 import { formatMod } from '../../shared/dice.ts';
-import { header, readPasted, sheetPart, type SheetPart } from '../../shared/nivel20.ts';
+import { header, readPasted, sheetLink, sheetPart, sheetPortrait, type SheetPart } from '../../shared/nivel20.ts';
+import { COPY_BOOKMARK, isPage, readPage } from '../../shared/nivel20Page.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { FeatureEditor, SkillEditor, SlotEditor } from './SheetSections.tsx';
 import SpellBook, { knownSpells } from './SpellBook.tsx';
 import { Modal, NumberField } from './ui.tsx';
+import { notify } from '../lib/dialogs.tsx';
 
 const PARTS: [SheetPart, string, string][] = [
   ['info', 'Información', 'es la primera pestaña de la ficha'],
-  ['magic', 'Conjuros', 'opcional: en esa pestaña elige «Mi lista», pulsa «Ver más» hasta el final y copia igual'],
+  ['magic', 'Conjuros', 'opcional: en esa pestaña elige «Mi lista», pulsa «Ver más» hasta el final y cópiala igual'],
   ['feats', 'Rasgos', 'opcional: si no la pegas, se ponen los de su clase y raza'],
 ];
 
-const STEPS = ['Ficha', 'Datos', 'Vida y combate', 'Conjuros', 'Rasgos', 'Confirmar'];
+const STEPS = ['Resumen', 'Datos', 'Vida y combate', 'Conjuros', 'Rasgos'];
 
-async function post<T>(campaignId: string, body: object): Promise<T> {
-  const res = await fetch(`${API_URL}/api/campaigns/${campaignId}/nivel20`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? 'No se pudo leer la ficha');
-  return data as T;
+/** Lo copiado: el texto y, si el navegador lo da, su versión con enlaces e imágenes. */
+export interface Paste {
+  text: string;
+  html: string;
+}
+export const pasteOf = (e: ClipboardEvent): Paste => ({ text: e.clipboardData?.getData('text/plain') ?? '', html: e.clipboardData?.getData('text/html') ?? '' });
+export const isSheet = (p: Paste) => isPage(p.text) || !!sheetPart(p.text);
+
+async function fromClipboard(): Promise<Paste> {
+  try {
+    const [item] = await navigator.clipboard.read();
+    const get = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+    return { text: await get('text/plain'), html: await get('text/html') };
+  } catch {
+    return { text: await navigator.clipboard.readText(), html: '' };
+  }
 }
 
-/** Trae un personaje de Nivel20 y deja revisar cada parte antes de guardarlo. */
-export default function ImportWizard({ state, dispatch, campaignId, onClose }: { state: CampaignView; dispatch: Dispatch; campaignId: string; onClose: (updated?: string, createdAmong?: Set<string>) => void }) {
+/** Trae un personaje de Nivel20 copiado y pegado. Se puede crear al momento o revisar antes cada parte. */
+export default function ImportWizard({ state, dispatch, campaignId, initial, onClose }: { state: CampaignView; dispatch: Dispatch; campaignId: string; initial?: Paste | null; onClose: (updated?: string, createdAmong?: Set<string>) => void }) {
   const { isGm, name: me } = state.me;
   const [step, setStep] = useState(0);
   const [typed, setTyped] = useState('');
@@ -64,57 +77,87 @@ export default function ImportWizard({ state, dispatch, campaignId, onClose }: {
     setWarnings(p.warnings);
   };
 
-  /** Lo que se pegó: una pestaña de la ficha, su enlace o el código de la página. */
-  const take = (text: string) => {
-    const t = text.trim();
-    if (!t || busy) return;
+  /** Lo que se pegó: la página entera (con el favorito) o una pestaña de la ficha. */
+  const take = ({ text, html }: Paste) => {
+    if (!text.trim() || busy) return;
     setTyped('');
     setError('');
-    if (/^\S+$/.test(t) && /nivel20\.com|^https?:/i.test(t)) return void read({ url: t });
-    if (/category=abilities/.test(t)) return void read({ html: t });
-    if (!sheetPart(text)) return setError('Eso no es una ficha de Nivel20. Ábrela en la pestaña Información, haz clic en una zona vacía y pulsa Ctrl+A y Ctrl+C.');
+    if (isPage(text)) {
+      const p = readPage(text);
+      if (!p) return setError('No se pudo leer esa página. Recarga la ficha en Nivel20 y cópiala otra vez.');
+      setParts([]);
+      setStep(0);
+      return load(p);
+    }
+    if (/^\s*(https?:\/\/)?\S*nivel20\.com\S*\s*$/i.test(text)) return setError('Eso es solo el enlace. Abre la ficha y copia su contenido con Ctrl + A y Ctrl + C.');
+    const part = sheetPart(text);
+    if (!part) return setError('Eso no es una ficha de Nivel20. Ábrela en la pestaña Información, haz clic en una zona vacía y pulsa Ctrl + A y Ctrl + C.');
     const who = header(text)?.name;
     const next = [...parts.filter((p) => header(p)?.name === who), text];
     setParts(next);
     const p = readPasted(next);
-    if (p) load(p);
-    else setC(null);
+    if (!p) return setC(null);
+    // Otra pestaña del mismo personaje: se suma sin perder lo que ya se corrigió
+    if (c && part !== 'info' && norm(header(next[0])?.name ?? '') === norm(who ?? '')) {
+      const { spells, slots, preparedMax, features, subclass } = p.character;
+      return set(part === 'magic' ? { spells, slots, preparedMax } : { features, subclass: subclass ?? c.subclass });
+    }
+    setStep(0);
+    load({ ...p, portrait: sheetPortrait(html), character: { ...p.character, sourceUrl: sheetLink(html) } });
   };
   const takeRef = useRef(take);
   takeRef.current = take;
   useEffect(() => {
-    if (step !== 0) return;
-    // Se puede pegar sin hacer clic antes en el cuadro
+    if (initial) takeRef.current(initial);
+    // Se puede pegar en cualquier momento, sin hacer clic antes en ningún lado
     const onPaste = (e: ClipboardEvent) => {
-      const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (!text.trim()) return;
+      const p = pasteOf(e);
+      const typing = (e.target as HTMLElement).matches?.('input, textarea') && !(e.target as HTMLElement).matches('.wiz-paste');
+      if (!p.text.trim() || (typing && !isSheet(p))) return;
       e.preventDefault();
-      takeRef.current(text);
+      takeRef.current(p);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [step]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const read = async (body: object) => {
-    setBusy('Leyendo la ficha y sus conjuros…');
-    setError('');
-    try {
-      const p = await post<Nivel20Preview>(campaignId, body);
-      load(p);
-      setParts([]);
-      setStep(1);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy('');
-  };
+  const pasteButton = (label: string) => (
+    <button
+      className="btn primary"
+      disabled={!!busy}
+      onClick={() => fromClipboard().then((p) => (p.text.trim() ? take(p) : setError('No hay nada copiado todavía.')), () => setError('El navegador no dejó leer lo copiado: pulsa Ctrl + V, o mantén el dedo en el cuadro y elige Pegar.'))}
+    >
+      {label}
+    </button>
+  );
+  const pasteBox = (
+    <textarea
+      className="wiz-paste"
+      value={typed}
+      disabled={!!busy}
+      aria-label="Pegar la ficha"
+      placeholder="o pega aquí con Ctrl + V"
+      onChange={(e) => {
+        const text = e.target.value;
+        // En el celular, pegar llega como texto escrito
+        if (text.length > typed.length + 40) take({ text, html: '' });
+        else setTyped(text);
+      }}
+    />
+  );
 
   const save = async () => {
     if (!c) return;
     setBusy('Guardando…');
     setError('');
     try {
-      const imageUrl = usePortrait && portrait ? (await post<{ url: string }>(campaignId, { portrait })).url : (old?.imageUrl ?? '');
+      let imageUrl = old?.imageUrl ?? '';
+      if (usePortrait && portrait) {
+        // Sin retrato el personaje se crea igual
+        const res = await fetch(`${API_URL}/api/campaigns/${campaignId}/nivel20/portrait`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: portrait }) }).catch(() => null);
+        imageUrl = res?.ok ? ((await res.json()) as { url: string }).url : imageUrl;
+        if (!res?.ok) notify('No se pudo traer el retrato. El personaje se guarda igual: puedes subir la imagen desde su ficha.');
+      }
       const before = new Set(state.characters.map((x) => x.id));
       const next: Character = old
         ? {
@@ -145,44 +188,74 @@ export default function ImportWizard({ state, dispatch, campaignId, onClose }: {
 
   return (
     <Modal title="Importar de Nivel20" onClose={() => !busy && onClose()} wide>
-      <ol className="wiz-steps">
-        {STEPS.map((s, i) => (
-          <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-            <button disabled={!c || !!busy} onClick={() => setStep(i)}>
-              {s}
+      {c && (
+        <div className="wiz-tabs" role="tablist">
+          {STEPS.map((t, i) => (
+            <button key={t} role="tab" aria-selected={i === step} className={i === step ? 'on' : ''} disabled={!!busy} onClick={() => setStep(i)}>
+              {t}
             </button>
-          </li>
-        ))}
-      </ol>
+          ))}
+        </div>
+      )}
 
       <div className="wiz-body">
-        {step === 0 && (
+        {!c && (
           <>
             <ol className="wiz-how">
               <li>
-                Abre tu ficha en Nivel20 y pulsa <kbd>Ctrl</kbd> + <kbd>A</kbd> y <kbd>Ctrl</kbd> + <kbd>C</kbd>.
+                Abre tu ficha en Nivel20 y copia todo: <kbd>Ctrl</kbd> + <kbd>A</kbd> y <kbd>Ctrl</kbd> + <kbd>C</kbd>. En el celular, mantén el dedo sobre un texto, «Seleccionar todo» y «Copiar».
               </li>
-              <li>
-                Vuelve aquí y pulsa <kbd>Ctrl</kbd> + <kbd>V</kbd>.
-              </li>
+              <li>Vuelve aquí y pégala:</li>
             </ol>
-            <textarea
-              className={`wiz-paste${parts.length ? ' small' : ''}`}
-              autoFocus
-              value={typed}
-              disabled={!!busy}
-              aria-label="Pegar la ficha"
-              placeholder={parts.length ? 'Pega aquí otra pestaña' : 'Pega aquí la ficha'}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-            {typed.trim() && (
-              <button className="btn primary" disabled={!!busy} onClick={() => take(typed)}>
-                Leer
-              </button>
-            )}
+            <div className="wiz-drop">
+              {pasteButton('Pegar')}
+              {pasteBox}
+            </div>
             {parts.length > 0 && (
-              <div className="wiz-read" role="status">
-                <strong>{c ? `${c.name}: ${c.race}, ${c.className} ${c.level}` : 'Falta la pestaña Información'}</strong>
+              <p role="status">
+                Leí {parts.map((p) => PARTS.find(([id]) => id === sheetPart(p))![1]).join(' y ')}. Falta la pestaña <strong>Información</strong>: cópiala y pégala igual.
+              </p>
+            )}
+            <div className="wiz-fav">
+              <h4>Con todas las pestañas en un clic</h4>
+              <p>
+                Arrastra este botón a la barra de favoritos del navegador:{' '}
+                <a className="btn small" ref={(el) => el?.setAttribute('href', COPY_BOOKMARK)} onClick={(e) => (e.preventDefault(), notify('Arrástralo a la barra de favoritos. Si no la ves, pulsa Ctrl + Mayús + B.'))}>
+                  Copiar ficha
+                </a>
+              </p>
+              <p className="muted small">Después, con tu ficha abierta en Nivel20, toca ese favorito y pega aquí. Copia también conjuros, rasgos y retrato, y no envía nada a ningún sitio.</p>
+            </div>
+          </>
+        )}
+
+        {c && step === 0 && (
+          <>
+            <dl className="wiz-summary">
+              <dt>{c.name}</dt>
+              <dd>
+                {c.race} · {c.className} {c.level}
+                {c.subclass ? ` · ${c.subclass}` : ''}
+              </dd>
+              <dt>Combate</dt>
+              <dd>
+                {c.maxHp} PG · CA {c.ac}
+                {old && old.ac !== c.ac ? ` (en la mesa tiene ${old.ac})` : ''} · {c.speed} pies · {c.attacks.length} ataques
+              </dd>
+              <dt>Conjuros</dt>
+              <dd>{known.length ? `${known.filter((k) => k.ready).length} listos y ${known.filter((k) => !k.ready).length} sin preparar${preparedLimit(c) ? ` · prepara ${preparedLimit(c)}` : ''}` : 'Ninguno'}</dd>
+              <dt>Rasgos</dt>
+              <dd>{feats.length}</dd>
+            </dl>
+            {warnings.length > 0 && (
+              <ul className="wiz-warn">
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            {parts.length > 0 && parts.length < PARTS.length && (
+              <div className="wiz-read">
                 <ul>
                   {PARTS.map(([id, label, hint]) => {
                     const done = parts.some((p) => sheetPart(p) === id);
@@ -194,34 +267,39 @@ export default function ImportWizard({ state, dispatch, campaignId, onClose }: {
                     );
                   })}
                 </ul>
+                {pasteButton('Pegar otra pestaña')}
               </div>
             )}
-            <details>
-              <summary>Otras formas</summary>
-              <p className="small">
-                También puedes pegar arriba el enlace de una ficha pública. Trae todo de una vez, pero a veces Nivel20 lo bloquea. Si la guardaste con Ctrl + S, elige el archivo:
-              </p>
-              <input
-                type="file"
-                accept=".html,.htm,text/html"
-                disabled={!!busy}
-                aria-label="Archivo HTML de la ficha"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (f) read({ html: await f.text() });
-                }}
-              />
-            </details>
+            <label>
+              Guardar como
+              <select value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Personaje nuevo</option>
+                {mine.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    Actualizar a {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {old && <p className="muted small">Se reemplazan sus datos, ataques, conjuros y rasgos. Conserva sus PG actuales ({Math.min(old.hp, c.maxHp)}), notas, color y lo que lleva gastado.</p>}
+            {extras.length > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={keepExtra} onChange={(e) => setKeepExtra(e.target.checked)} />
+                <span>Conservar lo que ya tenía y no vino en la ficha: {extras.join(', ')}</span>
+              </label>
+            )}
+            {isGm && !old && (
+              <label>
+                Jugador que lo controla
+                <input value={c.player} onChange={(e) => set({ player: e.target.value })} placeholder="(vacío = PNJ del DM)" />
+              </label>
+            )}
+            {portrait && (
+              <label className="check">
+                <input type="checkbox" checked={usePortrait} onChange={(e) => setUsePortrait(e.target.checked)} /> Usar el retrato de Nivel20
+              </label>
+            )}
           </>
-        )}
-
-        {c && step > 0 && warnings.length > 0 && (
-          <ul className="wiz-warn">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
         )}
 
         {c && step === 1 && (
@@ -335,55 +413,6 @@ export default function ImportWizard({ state, dispatch, campaignId, onClose }: {
           </>
         )}
 
-        {c && step === 5 && (
-          <>
-            <label>
-              Guardar como
-              <select value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">Personaje nuevo</option>
-                {mine.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    Actualizar a {x.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {old && <p className="muted small">Se reemplazan sus datos, ataques, conjuros y rasgos. Conserva sus PG actuales ({Math.min(old.hp, c.maxHp)}), notas, color y lo que lleva gastado.</p>}
-            {extras.length > 0 && (
-              <label className="check">
-                <input type="checkbox" checked={keepExtra} onChange={(e) => setKeepExtra(e.target.checked)} />
-                <span>Conservar lo que ya tenía y no vino en la ficha: {extras.join(', ')}</span>
-              </label>
-            )}
-            {isGm && !old && (
-              <label>
-                Jugador que lo controla
-                <input value={c.player} onChange={(e) => set({ player: e.target.value })} placeholder="(vacío = PNJ del DM)" />
-              </label>
-            )}
-            {portrait && (
-              <label className="check">
-                <input type="checkbox" checked={usePortrait} onChange={(e) => setUsePortrait(e.target.checked)} /> Usar el retrato de Nivel20
-              </label>
-            )}
-            <dl className="wiz-summary">
-              <dt>{c.name}</dt>
-              <dd>
-                {c.race} · {c.className} {c.level}
-                {c.subclass ? ` · ${c.subclass}` : ''}
-              </dd>
-              <dt>Combate</dt>
-              <dd>
-                {c.maxHp} PG · CA {c.ac}
-                {old && old.ac !== c.ac ? ` (en la mesa tiene ${old.ac})` : ''} · {c.speed} pies · {c.attacks.length} ataques
-              </dd>
-              <dt>Conjuros</dt>
-              <dd>{known.length ? `${known.filter((k) => k.ready).length} listos y ${known.filter((k) => !k.ready).length} sin preparar${preparedLimit(c) ? ` · prepara ${preparedLimit(c)}` : ''}` : 'Ninguno'}</dd>
-              <dt>Rasgos</dt>
-              <dd>{feats.length}</dd>
-            </dl>
-          </>
-        )}
       </div>
 
       {error && (
@@ -391,25 +420,18 @@ export default function ImportWizard({ state, dispatch, campaignId, onClose }: {
           {error}
         </p>
       )}
-      <div className="wiz-foot">
-        {busy && <span className="muted">{busy}</span>}
-        <span className="spacer" />
-        {step > 0 && (
-          <button className="btn" disabled={!!busy} onClick={() => setStep(step - 1)}>
-            Atrás
+      {c && (
+        <div className="wiz-foot">
+          <button className="btn ghost" disabled={!!busy} onClick={() => (setC(null), setParts([]), setStep(0))}>
+            Pegar otra ficha
           </button>
-        )}
-        {c && step < 5 && (
-          <button className="btn primary" disabled={!!busy} onClick={() => setStep(step + 1)}>
-            Siguiente
-          </button>
-        )}
-        {c && step === 5 && (
+          <span className="spacer" />
+          {busy && <span className="muted">{busy}</span>}
           <button className="btn primary" disabled={!!busy || !c.name.trim()} onClick={save}>
             {old ? `Actualizar a ${old.name}` : 'Crear personaje'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </Modal>
   );
 }

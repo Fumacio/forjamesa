@@ -16,7 +16,7 @@ import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './re
 import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
 import { forgetHistory, historyOf, remember, travel } from './history.ts';
 import { takePops } from './pops.ts';
-import { fetchPortrait, importFromHtml, importFromUrl, ImportError } from './nivel20.ts';
+import { fetchPortrait, ImportError } from './nivel20.ts';
 import type { Action, CampaignSummary, ChatMessage, DiceEvent, Ping } from '../shared/types.ts';
 import type { Rng } from '../shared/dice.ts';
 
@@ -75,7 +75,6 @@ const demoLimit = new RateLimit(20, 60 * 60_000).middleware('Abriste muchas demo
 const uploadLimit = new RateLimit(40, 10 * 60_000).middleware('Subiste muchos archivos seguidos: espera unos minutos');
 const audioLimit = new RateLimit(10, 60 * 60_000).middleware('Subiste mucha música seguida: espera un rato');
 const importLimit = new RateLimit(30, 10 * 60_000).middleware(tooMany);
-app.use('/api/campaigns/:id/nivel20', express.json({ limit: '5mb' })); // admite la página guardada
 app.use('/api/restore', express.json({ limit: '150mb' })); // trae las imágenes dentro
 app.use(express.json({ limit: '200kb' }));
 
@@ -211,27 +210,17 @@ app.post('/api/campaigns/:id/audio', audioLimit, (req, res, next) => {
   res.json({ url: `/uploads/${file}` });
 });
 
-// Importar una ficha de Nivel20: devuelve los datos para revisarlos; no guarda nada
-const importing = new Set<string>();
-app.post('/api/campaigns/:id/nivel20', importLimit, async (req, res) => {
-  const id = req.params.id;
-  if (!store.get(id)) return res.status(404).json({ error: 'Campaña no encontrada' });
-  if (importing.has(id)) return res.status(429).json({ error: 'Ya hay una importación en marcha: espera unos segundos' });
-  importing.add(id);
+// Retrato de una ficha de Nivel20: es lo único que se pide allá; la ficha llega pegada por el jugador
+app.post('/api/campaigns/:id/nivel20/portrait', importLimit, async (req, res) => {
+  if (!store.get(req.params.id)) return res.status(404).json({ error: 'Campaña no encontrada' });
   try {
-    const { url, html, portrait } = req.body ?? {};
-    if (portrait) {
-      const img = await fetchPortrait(String(portrait));
-      const file = `${nanoid(12)}${img.ext}`;
-      await fs.promises.writeFile(path.join(UPLOAD_DIR, file), img.data);
-      return res.json({ url: `/uploads/${file}` });
-    }
-    res.json(html ? importFromHtml(String(html)) : await importFromUrl(String(url ?? '')));
+    const img = await fetchPortrait(String(req.body?.url ?? ''));
+    const file = `${nanoid(12)}${img.ext}`;
+    await fs.promises.writeFile(path.join(UPLOAD_DIR, file), img.data);
+    res.json({ url: `/uploads/${file}` });
   } catch (e) {
-    if (!(e instanceof ImportError)) console.error('Importación de Nivel20:', e);
-    res.status(400).json({ error: e instanceof ImportError ? e.message : 'No se pudo leer esa ficha' });
-  } finally {
-    importing.delete(id);
+    if (!(e instanceof ImportError)) console.error('Retrato de Nivel20:', e);
+    res.status(400).json({ error: e instanceof ImportError ? e.message : 'No se pudo traer el retrato' });
   }
 });
 

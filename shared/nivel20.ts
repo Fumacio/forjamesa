@@ -45,6 +45,21 @@ export function guessSpell(id: string, name: string, level: number, time: string
   };
 }
 
+/** Dirección de la ficha y su retrato, si vienen en lo copiado. */
+export function sheetLink(html: string): string | undefined {
+  const m = /\/games\/dnd-5\/characters\/(\d{1,12}(?:-[\w-]{0,80})?)/.exec(html);
+  return m ? `https://nivel20.com/games/dnd-5/characters/${m[1]}` : undefined;
+}
+export const sheetPortrait = (html: string) => /https:\/\/nivel20\.com\/images\/\d+\/[\w.-]+\.(?:png|jpe?g|webp|gif)(?:\?\d+)?/i.exec(html)?.[0] ?? '';
+
+/** Avisos sobre los ataques: si faltan, o si el bonificador no cuadra con las características. */
+export function attackWarnings(attacks: Attack[], abilities: Record<Ability, number>, pb: number): string[] {
+  if (!attacks.length) return ['La ficha no tiene ataques cargados: el golpe desarmado se agrega solo y puedes sumar armas después.'];
+  const best = pb + Math.max(abilityMod(abilities.str), abilityMod(abilities.dex));
+  const low = attacks.filter((a) => a.toHit <= best - 3);
+  return low.length ? [`Bonificador bajo en ${low.map((a) => `${a.name} (${a.toHit >= 0 ? '+' : ''}${a.toHit})`).join(', ')}: con tus características suele ser +${best}. Si no es a propósito, corrígelo en «Vida y combate».`] : [];
+}
+
 /** Pestañas de la ficha que se pueden pegar. */
 export type SheetPart = 'info' | 'magic' | 'feats';
 
@@ -189,7 +204,7 @@ export function readPasted(texts: string[]): (Nivel20Preview & { missing: SheetP
   if (a0 > 0)
     for (const m of rows.matchAll(/^(.{1,60}?)\s+([+-]\d+)\s+(\d+(?:d\d+)?(?: ?[+-] ?\d+(?:d\d+)?)*)[ \t]*(.*)$/gim))
       attacks.push({ id: `n20-${attacks.length}`, name: clean(m[1]), toHit: Number(m[2]), damage: m[3].replace(/\s/g, ''), damageType: clean(m[4]) });
-  if (!attacks.length) warnings.push('La ficha no tiene ataques cargados: el golpe desarmado se agrega solo y puedes sumar armas después.');
+  warnings.push(...attackWarnings(attacks, abilities, pb));
 
   const value = (label: string, what: string, fallback: number) => {
     const v = after(label, top);
