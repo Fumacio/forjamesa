@@ -1,0 +1,80 @@
+/* ---------- Celular: una vista por vez (src/lib/usePhone.ts) ---------- */
+.app.phone { height: 100dvh; overflow: hidden; }
+.phone .topbar { flex-wrap: nowrap; gap: 8px; padding: 4px 6px 4px 10px; }
+.phone .topbar .logo span, .phone .topbar > .tabs, .phone .online, .phone .me { display: none; }
+.phone .campaign-title { flex: 1; min-width: 0; }
+.phone .campaign-title strong { max-width: none; font-size: 18px; }
+.phone .topbar-right { flex-wrap: nowrap; }
+.phone .topbar .popover-box { color: var(--ink); width: 236px; gap: 4px; align-items: stretch; z-index: 60; }
+.phone .topbar .popover-box .btn { width: 100%; justify-content: flex-start; min-height: 42px; color: var(--ink); text-align: left; }
+.phone .amb-anchor { position: static; display: block; }
+.phone .ambience { position: fixed; top: 50px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 120px); overflow: auto; }
+.phone .content { overflow: hidden; }
+.phone .table-layout.docked { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.phone .map-area { flex: 1; min-height: 0; display: block; }
+.phone .map-area > .map-viewport { position: absolute; inset: 0; height: auto; }
+.phone .map-area > .quickbar, .phone .map-area > .quickbar-tab { display: none; }
+.phone .sidebar, .phone .side-panel { display: none; }
+
+/* Mapa: la barra de acciones asoma solo mientras se apunta */
+.phone.view-mapa.aiming .map-viewport ~ .quickbar { display: flex; position: absolute; inset: auto 0 0; width: auto; max-width: none; margin: 0; max-height: 46%; overflow: auto; border-radius: 12px 12px 0 0; transform: none; }
+.phone.view-mapa.aiming .qb-tabs, .phone.view-mapa.aiming .qb-top { display: none; }
+.phone.view-mapa.aiming .cam-dial { display: none; }
+
+/* Turno: acciones de la ficha arriba, iniciativa abajo */
+.phone.view-turno .map-area { container-type: normal; flex: 0 1 auto; max-height: 64%; overflow: auto; }
+.phone.view-turno .map-area > :not(.quickbar, .quickbar-tab) { visibility: hidden; pointer-events: none; }
+.phone.view-turno .map-area > .map-viewport { position: fixed; inset: 50px 0 60px; }
+.phone.view-turno .map-area > .map-ui { position: fixed; }
+.phone.view-turno .map-area > .quickbar { display: flex; position: relative; inset: 0; width: auto; max-width: none; margin: 0; border-width: 0 0 1px; border-radius: 0; transform: none; }
+.phone.view-turno .map-area > .quickbar-tab { display: flex; }
+.phone.view-turno .qb-body { max-height: none; }
+.phone.view-turno .qb-close { display: none; }
+.phone.view-turno .sidebar { display: flex; flex: 1 1 0; min-height: 190px; border: 0; }
+.phone.view-turno .sidebar > :not(.combat) { display: none; }
+.phone .panel.combat, .phone .panel.chat { min-height: 0; flex: 1; }
+
+/* Eligiendo objetivo, la lista de enemigos usa toda la pantalla */
+.phone.view-turno.aiming .map-area { flex: 1; max-height: none; }
+.phone.view-turno.aiming .sidebar { display: none; }
+
+/* Dados: solo el chat, a pantalla completa */
+.phone.view-dados .map-area, .phone.view-fichas .map-area { position: fixed; inset: 50px 0 60px; visibility: hidden; pointer-events: none; }
+.phone.view-dados .sidebar { display: flex; flex: 1; min-height: 0; border: 0; }
+.phone.view-dados .sidebar > :not(.chat) { display: none; }
+
+/* Fichas: personajes, bestiario, diario y botín a pantalla completa */
+.phone.view-fichas .side-panel { display: flex; position: static; flex: 1; width: 100%; min-height: 0; z-index: auto; }
+.phone .side-panel-head { display: none; }
+.phone-tabs.tabs { order: 0; width: 100%; background: #1c140f; }
+.phone-tabs .tab { flex: 1; justify-content: center; padding: 10px 8px; }
+.phone .list-pane { max-height: 34dvh; }
+
+.phone-bar { display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #2b2018, #1c140f); border-top: 1px solid #000; z-index: 30; }
+.phone-bar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: #cdbb95; font: 500 13px var(--ui); cursor: pointer; }
+.phone-bar button.on { background: var(--walnut-3); color: var(--gilt-2); }
+.phone-bar i { position: absolute; top: 4px; left: calc(50% + 10px); font: 600 11px/17px var(--ui); }
+.phone-bar .count { min-width: 17px; padding: 0 4px; border-radius: 9px; background: var(--rubric); color: #fff; text-align: center; }
+.phone-bar .mine { width: 10px; height: 10px; border-radius: 50%; background: var(--gilt-2); box-shadow: 0 0 0 2px #1c140f; }
+.phone .toast { bottom: 76px; }
+.phone .mascota-show, .phone .chat-big-btn { display: none; }
+.phone .qb-tabs [role='tab'] { padding: 6px 6px 7px; font-size: 16px; white-space: nowrap; }
+.phone .qb-tabs > [role='tablist'] { width: 100%; justify-content: space-between; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.phone .aim-go { position: sticky; bottom: -8px; padding: 6px 0; background: var(--vellum); }
+
+/* ---------- Guía de la primera partida ---------- */
+.guide { position: absolute; top: 66px; left: 12px; z-index: 6; width: min(330px, calc(100% - 24px)); max-height: calc(100% - 90px); overflow: auto; padding: 10px 12px 12px; border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--lift); }
+.guide header { display: flex; align-items: center; gap: 6px; }
+.guide h4 { flex: 1; margin: 0; font: 19px var(--display); }
+.guide ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.guide li { border-top: 1px dotted var(--rule); }
+.guide li > div { padding: 0 0 10px 32px; }
+.guide li p { margin: 0 0 8px; font: 14px/1.4 var(--ui); color: var(--ink-soft); }
+.guide-step { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 0; border: 0; background: none; color: var(--ink); font: 16px var(--ui); text-align: left; cursor: pointer; }
+.guide-step i { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid var(--ink-soft); border-radius: 50%; font: 600 12px var(--ui); }
+.guide li.open .guide-step span { font-weight: 600; }
+.guide li.done .guide-step { color: var(--ink-soft); }
+.guide li.done i { background: var(--verdigris); border-color: var(--verdigris); color: #f3ead2; }
+.guide-pill { position: absolute; top: 66px; left: 12px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--lift); color: var(--ink); font: 600 14px var(--ui); cursor: pointer; }
+@media (pointer: coarse) { .guide-step { padding: 10px 0; } }

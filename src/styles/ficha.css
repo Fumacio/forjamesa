@@ -1,0 +1,72 @@
+/* ---------- Ficha: miniatura, habilidades y rasgos ---------- */
+.mini-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mini-box > div:last-child { flex: 1; min-width: 170px; }
+.mini-box strong { font: 19px var(--display); font-weight: 400; }
+.mini-box p { margin: 2px 0 6px; }
+.mini-preview { width: 170px; height: 200px; border: 1px solid var(--rule); border-radius: var(--radius); background: radial-gradient(circle at 50% 62%, #7d8a72, #3d4438); overflow: hidden; cursor: grab; touch-action: pan-y; }
+.mini-preview:active { cursor: grabbing; }
+.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 14px; }
+.skill { display: flex; align-items: center; gap: 2px; border-bottom: 1px dotted var(--rule-soft); }
+.skill-mark { width: 24px; height: 26px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.skill-mark::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--ink-soft); }
+.skill-mark.p1::before { background: var(--verdigris); border-color: var(--verdigris); }
+.skill-mark.p2::before { background: var(--verdigris); border-color: var(--verdigris); box-shadow: 0 0 0 2px var(--vellum), 0 0 0 3.5px var(--verdigris); }
+.skill-name { flex: 1; display: flex; align-items: baseline; gap: 6px; border: 0; background: none; padding: 3px 2px; font: 15px var(--ui); color: var(--ink); cursor: pointer; text-align: left; }
+.skill-name:disabled, .skill-mark:disabled { cursor: default; }
+.skill-name small { color: var(--ink-soft); font-size: 12px; }
+.skill-name b { margin-left: auto; font: 16px var(--display); }
+.skill.on .skill-name { font-weight: 600; }
+.feat-editor { display: flex; flex-direction: column; gap: 8px; }
+.feat-editor h5 { margin: 6px 0 2px; font: 17px var(--display); border-bottom: 1px solid var(--rule); }
+.feat { border-bottom: 1px dotted var(--rule-soft); padding: 4px 2px; }
+.feat summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.feat summary::-webkit-details-marker { display: none; }
+.feat summary strong { font: 16px var(--display); font-weight: 400; }
+.feat summary .muted { margin-left: auto; font-size: 13px; }
+.feat p { margin: 4px 0 6px 19px; }
+.feat-dot { width: 11px; height: 11px; flex-shrink: 0; display: grid; place-items: center; }
+.feat-dot::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-soft); }
+.feat-own { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.feat-own .btn { align-self: flex-start; }
+.feat-results { display: flex; flex-direction: column; gap: 3px; max-height: 320px; overflow-y: auto; margin-top: 6px; }
+.feat-results .pick { text-align: left; }
+.feat-results .pick > span:nth-child(2) { display: flex; flex-direction: column; }
+.link { border: 0; background: none; padding: 0; font: inherit; color: var(--verdigris); text-decoration: underline; cursor: pointer; text-align: left; }
+details.sheet-section > summary { cursor: pointer; }
+details.sheet-section > summary h4 { display: inline; }
+
+/* ---------- Importar de Nivel20 ---------- */
+.wiz-tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.wiz-tabs button { flex: 1; border: 0; border-bottom: 3px solid transparent; background: none; padding: 7px 10px; font: 16px var(--ui); color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+.wiz-tabs .on { border-color: var(--verdigris); color: var(--ink); font-weight: 700; }
+.wiz-body { display: flex; flex-direction: column; gap: 12px; min-height: 260px; }
+.wiz-how { margin: 0; padding-left: 24px; font-size: 17px; line-height: 1.8; }
+.wiz-drop { display: flex; gap: 10px; padding: 16px; border: 2px dashed var(--rule); border-radius: 8px; }
+.wiz-drop .btn { font-size: 18px; padding-inline: 26px; }
+.wiz-paste { flex: 1; min-width: 0; height: 46px; resize: none; }
+.wiz-fav { padding: 12px 14px; background: var(--vellum-3); border-radius: 8px; }
+.wiz-fav h4, .wiz-fav p { margin: 0 0 6px; }
+.wiz-fav a.btn { cursor: grab; display: inline-block; }
+@media (pointer: coarse) { .wiz-fav { display: none; } }
+.wiz-read { padding: 8px 12px; background: var(--vellum-3); }
+.wiz-read ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.wiz-read .done { color: var(--verdigris); font-weight: 700; }
+.wiz-warn { margin: 0; padding: 8px 10px 8px 26px; border-left: 4px solid var(--gilt); background: var(--vellum-3); font-size: 14px; }
+.wiz-abilities { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.wiz-abilities label, .wiz-big label { align-items: center; text-align: center; }
+.wiz-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.wiz-big input.num { font-size: 26px; width: 90px; text-align: center; }
+.wiz-big .link { text-align: center; font-size: 14px; }
+.wiz-summary { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 4px 0; }
+.wiz-summary dt { font: 17px var(--display); }
+.wiz-summary dd { margin: 0; align-self: center; }
+.wiz-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+@media (max-width: 620px) { .wiz-abilities { grid-template-columns: repeat(3, 1fr); } .wiz-big { grid-template-columns: 1fr; } }
+
+/* ---------- Charlotte ---------- */
+.mascota { position: absolute; left: 10px; bottom: calc(6px + var(--lift, 0px)); z-index: 5; width: clamp(64px, 8cqw, 104px); pointer-events: none; filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45)); }
+.mascota video, .mascota img { display: block; width: 100%; height: auto; user-select: none; }
+.mascota button { position: absolute; top: 0; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--rule); background: var(--vellum); color: var(--ink); cursor: pointer; pointer-events: auto; opacity: 0.35; padding: 0; line-height: 1; }
+.mascota button:hover, .mascota button:focus-visible { opacity: 1; }
+.mascota-show { position: absolute; left: 10px; bottom: 10px; z-index: 5; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rule); background: var(--vellum); cursor: pointer; }
+@media (max-width: 1000px) { .mascota { width: 60px; left: 4px; bottom: auto; top: calc(58vh - 120px); } .mascota-show { bottom: auto; top: calc(58vh - 44px); } }
