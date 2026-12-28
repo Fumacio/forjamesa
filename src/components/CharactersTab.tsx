@@ -7,7 +7,7 @@ import type { Dispatch } from "../lib/useCampaign.ts";
 import { createPortal } from "react-dom";
 import { Avatar, classIcon } from "./ui.tsx";
 import { startTokenDrag } from "../lib/tokenDrag.ts";
-import ImportWizard,{ type Paste } from "./ImportWizard.tsx";
+import ImportWizard, { type Paste } from "./ImportWizard.tsx";
 import OtherCampaigns from "./OtherCampaigns.tsx";
 import CharacterSheet from "./CharacterSheet.tsx";
 

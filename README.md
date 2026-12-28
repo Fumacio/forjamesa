@@ -6,6 +6,8 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 
 - **Demo**: el botón *Probar la demo* del inicio abre un combate ya armado, con nueve personajes. Cada visita recibe su propia mesa; no se guarda y se borra tras 12 horas sin uso.
 - **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran con su nombre y pueden protegerlo con un PIN desde *Invitar*; el DM puede quitar un PIN olvidado.
+- **Guía de la primera partida**: en una campaña vacía, el DM ve los pasos para prepararla (escenario, personajes, invitación, enemigos, combate). Se marcan solos y la guía se reabre desde `?`.
+- **En el celular** se muestra una vista por vez, con una barra abajo: *Mapa*, *Turno*, *Dados* y *Ficha*. Al apuntar un conjuro de área salta al mapa y después vuelve.
 - **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
 - **Vista 3D** (botón `3D` del tablero, con [three.js](https://threejs.org)): el mapa como losa sobre una mesa de madera, miniaturas con peana y medallón, sombras, niebla en bloques y cámara orbital (arrastrar para mover, clic derecho para girar, rueda para acercar, o los botones de giro). Funcionan mover fichas, regla, señales y pincel de niebla. Se descarga solo al activarla.
 - **Miniaturas 3D animadas**: cada una de las 33 razas tiene su propio cuerpo (en ropa interior mientras no hay clase) y cada clase le pone su ropa y su equipo, armados sobre los modelos y las animaciones de **KayKit Adventurers** (CC0). La ficha muestra la miniatura y permite usar el retrato en su lugar. Caen tumbadas al llegar a 0 PG. Los enemigos humanoides y no muertos usan las figuras de KayKit teñidas; lobos, osos, ratas, arañas, lechuzoso, dragón y cubo gelatinoso usan un modelo propio porque la librería no los incluye.
@@ -19,13 +21,13 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 - **Bestiario**: las 317 criaturas del SRD 5.1 en español, con buscador por nombre, tipo y valor de desafío, y criaturas propias. Al añadirlas se tiran sus PG.
 - **Conjuros**: la barra del mapa los muestra por nivel, separados en preparados y sin preparar, con los espacios que quedan. Al lanzar uno se eligen los objetivos y el servidor gasta la acción y el espacio, tira ataque, salvaciones y daño, aplica el resultado (si lanza el DM) y se ve el efecto en el mapa. El libro de conjuros permite prepararlos, filtrarlos y buscarlos.
 - **Chat y dados**: `/r 2d20kh1+5 # sigilo`, `/gr` (tirada secreta del DM), `/w` (mensaje privado al DM; el DM usa `/w Nombre: texto` para escribirle solo a un jugador), bandeja de dados con ventaja/desventaja. Las tiradas se hacen en el servidor con un generador criptográfico. Pueden ser públicas o privadas: todos oyen los dados, y en las públicas caen dados 3D numerados sobre el mapa (o sobre la mesa en 3D) mostrando arriba el resultado real. Cada jugador elige la skin de sus dados (marfil, obsidiana, rubí, zafiro, esmeralda, amatista, hueso u oro) y los demás la ven igual.
-- **Diario**: un único documento por campaña; se abre al costado con el botón Diario, se escribe directamente y se guarda solo. El DM decide si los jugadores pueden leerlo. (Las notas sueltas de versiones anteriores se fusionan en él.)
+- **Diario**: un único documento por campaña; se abre al costado con el botón Diario, se escribe directamente y se guarda solo. El DM decide si los jugadores pueden leerlo.
 - **Paneles laterales**: Personajes, Bestiario y Diario se abren al costado del tablero, que siempre queda visible.
 - **Vaciar el mapa** (Editor de mapas → Ajustes): quita fichas, atrezo y terreno pintado, conservando hojas de personaje y bestiario.
 - **Comodidad en partida** (ideas tomadas de Foundry VTT, Roll20, Owlbear Rodeo y Fantasy Grounds):
   - Los personajes y las criaturas se arrastran desde su lista al mapa, en 2D y en 3D, y caen en la casilla donde se sueltan.
   - Barra de acciones sobre el tablero con lo que le queda del turno, sus recursos y pestañas de acciones, conjuros, rasgos y pruebas, más un interruptor de ventaja/desventaja.
-  - Charlotte, la mascota de la mesa, baila abajo a la izquierda. Se puede ocultar.
+  - Charlotte, la mascota de la mesa, baila abajo a la izquierda. Viene oculta; se muestra con el botón de la patita.
   - La cámara sigue el turno; un clic en la iniciativa centra la ficha. Atajo `C` para centrar.
   - Aviso de "¡Es tu turno!" con sonido opcional y título de pestaña parpadeante.
   - Con una ficha seleccionada, cada tirada de daño del chat ofrece *Daño*, *½*, *×2* y *Curar* para aplicarla.
@@ -36,7 +38,7 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
   - *Ver como jugador*: el DM abre la mesa tal como la ve cada jugador (`/c/<id>?jugador=Nombre`).
 - Barra de combate: eliges un ataque, conjuro o rasgo y haces clic en el enemigo en el mapa. Muestra quién está al alcance y por qué no se llega a los demás. Las áreas de conjuro se ven sobre el mapa antes de lanzarlas.
 - Deshacer y rehacer del DM (`Ctrl+Z` / `Ctrl+Y`), menú con clic derecho en cada ficha y selección múltiple (`Ctrl+clic` o `Ctrl+arrastrar`) para mover o dañar varias a la vez.
-- Paredes (`W`), puertas (`D`) y visión: los jugadores solo ven lo que ven sus personajes, y lo ya explorado queda en penumbra. Las puertas pueden cerrarse con llave o ser secretas.
+- Paredes (`W`), puertas (`D`) y visión (pestaña *Paredes y niebla* del editor): los jugadores solo ven lo que ven sus personajes, y lo ya explorado queda en penumbra. Las puertas pueden cerrarse con llave o ser secretas.
 - Varios mapas por campaña: el DM prepara uno mientras el grupo juega en otro y lo lleva cuando quiere.
 - Encuentros guardados en el bestiario, para ponerlos en la mesa con un clic.
 - Inventario con peso y monedas en cada ficha, botín del grupo para repartir y asistente para subir de nivel.
@@ -90,9 +92,9 @@ server/   Express + Socket.IO; reducer de acciones con permisos y guardado en JS
 src/      React + Vite: inicio, mesa (tablero, iniciativa, chat), personajes, bestiario y diario
 ```
 
-El servidor es la fuente de verdad: los clientes envían acciones (`token/move`, `combat/next`, `chat/roll`…), el servidor las valida según el rol (DM o jugador), las aplica y manda a cada cliente su vista filtrada. Las campañas se guardan en `DATA_DIR/campaigns/<id>.json`.
+El servidor es la fuente de verdad: los clientes envían acciones (`token/move`, `combat/next`, `chat/roll`…), el servidor las valida según el rol (DM o jugador), las aplica y manda a cada cliente su vista filtrada: entera al entrar y después solo lo que cambió (`shared/patch.ts`). Las campañas se guardan en `DATA_DIR/campaigns/<id>.json`.
 
-**Acceso de DM**: al crear la campaña, el navegador guarda una clave secreta. Para abrir la campaña como DM en otro dispositivo, usa el *enlace secreto de DM* del botón «Invitar».
+**Acceso de DM**: al crear la campaña, el navegador guarda una clave secreta. Para abrir la campaña como DM en otro dispositivo, usa el *enlace secreto de DM* del botón «Invitar». Ahí también se crea un *código de recuperación*, que devuelve el acceso desde «Recuperar una campaña que dirijo» en el inicio si se borran los datos del navegador.
 
 ## Licencia del contenido y créditos
 

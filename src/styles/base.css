@@ -139,7 +139,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .card h2 { color: var(--ink); }
 .card p { margin: 0; }
 .card.narrow { width: min(400px, 92vw); }
-.code-input { font: 30px/1 var(--display-sc); letter-spacing: 0.32em; text-transform: uppercase; text-align: center; padding: 10px; }
+.code-input { font: 500 28px/1 var(--ui); font-variant-numeric: lining-nums; letter-spacing: 0.32em; text-transform: uppercase; text-align: center; padding: 10px; }
 .banner { width: min(1060px, calc(100% - 32px)); margin: 16px auto; padding: 10px 14px; border-radius: 4px; }
 .banner.error { background: #f3d9cf; border: 1px solid var(--rubric); color: var(--rubric); }
 .known { width: min(1060px, calc(100% - 32px)); margin: 40px auto 0; }
@@ -175,7 +175,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .topbar .btn { background: transparent; color: #eadcbd; border-color: #5a4633; }
 .topbar .btn:hover { background: var(--walnut-3); border-color: var(--gilt); }
-.topbar .code { font: 16px var(--display-sc); letter-spacing: 0.12em; color: var(--gilt-2); font-weight: 400; }
+.topbar .code { font: 700 15px var(--ui); font-variant-numeric: lining-nums; letter-spacing: 0.12em; color: var(--gilt-2); font-weight: 400; }
 .online { display: flex; }
 .dot-user { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 14px var(--display-sc); background: var(--sky); color: #eef2f6; border: 2px solid var(--walnut); margin-left: -6px; }
 .dot-user.gm { background: var(--rubric); }
@@ -199,7 +199,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .copy-row { display: flex; gap: 8px; }
 .copy-row input { flex: 1; }
-.big-code { text-align: center; font: 46px var(--display-sc); letter-spacing: 0.3em; color: var(--rubric); margin: 14px 0 4px; }
+.big-code { text-align: center; font: 700 42px var(--ui); font-variant-numeric: lining-nums; letter-spacing: 0.3em; color: var(--rubric); margin: 14px 0 4px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-grid.four { grid-template-columns: repeat(4, 1fr); }
 .span2 { grid-column: span 2; }

@@ -225,3 +225,12 @@
 @media (max-width: 700px) {
   .mascota { display: none; }
 }
+/* Barra angosta: las marcas del turno y «Terminar turno» comparten renglones */
+@container (max-width: 720px) { .qb-top { justify-content: flex-start; gap: 5px 6px; } .qb-top .qb-who { flex: 1 1 100%; } .qb-top .turn-track { display: contents; } .qb-top .tt-pip { padding: 2px 8px; } .qb-end { margin-left: auto; padding: 5px 12px; } }
+/* Con los dos paneles abiertos en una pantalla chica queda una franja: la barra la usa entera y el mando de cámara se esconde */
+@container (max-width: 460px) {
+  .map-viewport ~ .quickbar, .map-viewport.is-3d ~ .quickbar { left: 6px; right: 6px; max-height: 58%; overflow: auto; }
+  .map-viewport:has(~ .quickbar) .cam-dial { display: none; }
+  .qb-top .qb-who { min-width: 0; }
+  .qb-tabs > [role='tablist'] { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+}

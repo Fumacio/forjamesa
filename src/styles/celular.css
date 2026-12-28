@@ -78,3 +78,9 @@
 .guide li.done i { background: var(--verdigris); border-color: var(--verdigris); color: #f3ead2; }
 .guide-pill { position: absolute; top: 66px; left: 12px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--lift); color: var(--ink); font: 600 14px var(--ui); cursor: pointer; }
 @media (pointer: coarse) { .guide-step { padding: 10px 0; } }
+/* En «Turno» la barra no está dentro del contenedor del mapa: mismas reglas que la barra angosta */
+.phone .qb-top { justify-content: flex-start; gap: 5px 6px; }
+.phone .qb-top .qb-who { flex: 1 1 100%; }
+.phone .qb-top .turn-track { display: contents; }
+.phone .qb-end { margin-left: auto; padding: 7px 12px; }
+.phone.view-mapa:not(.aiming) .cam-dial { display: flex; }

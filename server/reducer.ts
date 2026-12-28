@@ -1,4 +1,4 @@
-import { nanoid } from 'nanoid';
+import { customAlphabet, nanoid } from 'nanoid';
 import type { Action, Campaign, ChatMessage, Journal, Token, CampaignView } from '../shared/types.ts';
 import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice.ts';
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
@@ -30,13 +30,16 @@ export class ActionError extends Error {}
 const MAX_CHAT = 300;
 const MAX_LOG = 100;
 
+/** Sin letras ni números que se confundan al dictarlo (0 y O, 1 e I). */
+const joinCode = customAlphabet('23456789ABCDEFGHJKLMNPQRSTUVWXYZ', 6);
+
 export function newCampaign(name: string, description: string): Campaign {
   const now = Date.now();
   return {
     id: nanoid(10),
     name: name.trim().slice(0, 80) || 'Nueva campaña',
     description: description.trim().slice(0, 500),
-    joinCode: nanoid(6).toUpperCase().replace(/[-_]/g, 'X'),
+    joinCode: joinCode(),
     createdAt: now,
     updatedAt: now,
     characters: [],
