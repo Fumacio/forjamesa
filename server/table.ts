@@ -160,7 +160,7 @@ export function tableAction(c: Campaign, a: Action, d: TableDeps): boolean {
     case 'walls/update': {
       d.requireGm();
       const flag = (w: Wall, k: 'door' | 'open' | 'locked' | 'secret') => (a.patch[k] === undefined ? w[k] : !!a.patch[k]) || undefined;
-      c.map.walls = (c.map.walls ?? []).map((w) => (w.id === a.id ? { ...w, door: flag(w, 'door'), open: flag(w, 'open'), locked: flag(w, 'locked'), secret: flag(w, 'secret') } : w));
+      c.map.walls = (c.map.walls ?? []).map((w) => (w.id === a.id ? { ...w, door: flag(w, 'door'), open: flag(w, 'open'), locked: flag(w, 'locked'), secret: flag(w, 'secret'), dc: a.patch.dc === undefined ? w.dc : int(a.patch.dc, 1, 40) } : w));
       return true;
     }
     case 'walls/remove': {
@@ -177,7 +177,7 @@ export function tableAction(c: Campaign, a: Action, d: TableDeps): boolean {
       const w = c.map.walls?.find((x) => x.id === a.id);
       if (!w?.door || (w.secret && !d.gm)) return d.fail('Ahí no hay ninguna puerta');
       if (!d.gm) {
-        if (w.locked) return d.fail('Está cerrada con llave');
+        if (w.locked) return d.fail('Está cerrada con llave: tócala para forzarla o usar una ganzúa');
         if (!c.tokens.some((t) => t.onMap && d.canControl(t) && doorDistance(c, t, w) <= c.map.feetPerCell)) return d.fail('Acerca tu ficha a la puerta para abrirla');
       }
       c.map.walls = c.map.walls!.map((x) => (x === w ? { ...w, open: !w.open || undefined } : x));

@@ -7,14 +7,17 @@ import { uploadImage } from '../lib/useCampaign.ts';
 import { Icon, NumberField } from './ui.tsx';
 import { detectGrid } from '../lib/gridDetect.ts';
 import { ask } from '../lib/dialogs.tsx';
+import { TrapsTab, type TrapModel } from './Traps.tsx';
 
-type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'paredes' | 'ajustes';
+type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'paredes' | 'trampas' | 'ajustes';
 
-export type EditTool = 'reveal' | 'hide' | 'paint' | 'erase' | 'wall' | 'door';
+export type EditTool = 'reveal' | 'hide' | 'paint' | 'erase' | 'wall' | 'door' | 'trap' | 'room';
 /** Herramientas que se usan sobre el mapa desde el editor. */
 export const EDIT_TOOLS: { id: EditTool; icon: string; name: string; key?: string; hint: string; brush?: boolean }[] = [
   { id: 'wall', icon: 'prop-muro', name: 'Paredes', key: 'W', hint: 'Arrastra de esquina a esquina. Clic derecho en una para borrarla.' },
   { id: 'door', icon: 'prop-puerta', name: 'Puertas', key: 'D', hint: 'Arrastra de esquina a esquina. Un clic la abre o la cierra.' },
+  { id: 'trap', icon: 'trampa', name: 'Trampas', hint: 'Toca una casilla para colocar la trampa elegida.' },
+  { id: 'room', icon: 'sala', name: 'Destapar sala', hint: 'Toca una sala: se destapa entera, hasta sus paredes y puertas cerradas.' },
   { id: 'reveal', icon: 'revelar', name: 'Revelar', key: 'F', hint: 'Pinta las casillas que los jugadores pueden ver.', brush: true },
   { id: 'hide', icon: 'niebla', name: 'Cubrir', key: 'H', hint: 'Vuelve a tapar casillas con niebla.', brush: true },
   { id: 'paint', icon: 'pincel', name: 'Pintar terreno', key: 'T', hint: 'Pinta otro suelo por encima.', brush: true },
@@ -48,6 +51,8 @@ export default function MapEditor({
   onPaintPick,
   onStopPaint,
   startTab,
+  trap,
+  onTrap,
 }: {
   state: CampaignView;
   dispatch: Dispatch;
@@ -64,6 +69,8 @@ export default function MapEditor({
   onPaintPick: (id: string) => void;
   onStopPaint: () => void;
   startTab?: string;
+  trap: TrapModel;
+  onTrap: (t: TrapModel) => void;
 }) {
   const [tab, setTab] = useState<Tab>('terrenos');
   useEffect(() => {
@@ -74,6 +81,7 @@ export default function MapEditor({
     { id: 'escenas', label: 'Escenas' },
     { id: 'atrezo', label: 'Atrezo' },
     { id: 'paredes', label: 'Paredes y niebla' },
+    { id: 'trampas', label: 'Trampas' },
     { id: 'ajustes', label: 'Ajustes' },
   ];
   return (
@@ -98,6 +106,7 @@ export default function MapEditor({
         {tab === 'escenas' && <ScenesTab state={state} dispatch={dispatch} />}
         {tab === 'atrezo' && <PropsTab state={state} dispatch={dispatch} onPlace={onPlaceProp} />}
         {tab === 'paredes' && <WallsTab state={state} dispatch={dispatch} tool={tool} onTool={onTool} brush={brush} onBrush={onBrush} />}
+        {tab === 'trampas' && <TrapsTab state={state} trap={trap} onTrap={onTrap} active={tool === 'trap'} onActive={(on) => onTool(on ? 'trap' : null)} />}
         {tab === 'ajustes' && <SettingsTab state={state} dispatch={dispatch} />}
       </div>
     </aside>
@@ -353,13 +362,21 @@ function WallsTab({ state, dispatch, tool, onTool, brush, onBrush }: { state: Ca
         </span>
       </label>
       {m.vision && (
-        <label className="check">
-          <input type="checkbox" checked={m.light === 'oscuridad'} onChange={(e) => set({ light: e.target.checked ? 'oscuridad' : 'dia' })} />
-          <span>
-            Está oscuro
-            <small className="muted">Hace falta una luz o visión en la oscuridad.</small>
-          </span>
-        </label>
+        <>
+          <div className="me-mode" role="radiogroup" aria-label="Luz del lugar">
+            {([['dia', 'Con luz'], ['penumbra', 'Penumbra'], ['oscuridad', 'A oscuras']] as const).map(([id, name]) => (
+              <button key={id} role="radio" aria-checked={(m.light ?? 'dia') === id} className={(m.light ?? 'dia') === id ? 'on' : ''} onClick={() => set({ light: id })}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {(m.light ?? 'dia') !== 'dia' && <p className="muted small">Las antorchas, velas, faroles y hogueras del atrezo alumbran solas. Con clic derecho en una ficha cambias o apagas su luz.</p>}
+          {!!m.explored?.length && (
+            <button className="btn small" onClick={async () => (await ask('¿Que los jugadores olviden lo que ya exploraron de este mapa?', { confirm: 'Olvidar' })) && set({ explored: [] })}>
+              Olvidar lo explorado
+            </button>
+          )}
+        </>
       )}
       <label className="check">
         <input type="checkbox" checked={m.fogEnabled} onChange={(e) => set({ fogEnabled: e.target.checked })} />
@@ -370,7 +387,7 @@ function WallsTab({ state, dispatch, tool, onTool, brush, onBrush }: { state: Ca
       </label>
       {m.fogEnabled && (
         <>
-          <ToolButtons ids={['reveal', 'hide']} tool={tool} onTool={onTool} />
+          <ToolButtons ids={['room', 'reveal', 'hide']} tool={tool} onTool={onTool} />
           <div className="row gap wrap">
             <span className="small">Pincel</span>
             <BrushSize value={brush} onChange={onBrush} />

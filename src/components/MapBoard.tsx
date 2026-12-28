@@ -16,6 +16,8 @@ import { areaCells } from '../../shared/areas.ts';
 import { darkness, hasFog } from '../lib/fogCells.ts';
 import { CellsLayer, PopsLayer, WallsLayer } from './MapOverlays.tsx';
 import { DoorMenu, GroupBar, TokenMenu } from './TokenMenu.tsx';
+import { TrapMenu, TrapsLayer, type TrapModel } from './Traps.tsx';
+import { lightOf, TRAP_MODELS } from '../../shared/traps.ts';
 import TokenView,{ RulerView } from './TokenView.tsx';
 import MapsMenu from './MapsMenu.tsx';
 import type { LivePop } from '../lib/useCampaign.ts';
@@ -133,7 +135,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   // En combate la ficha no abre sus controles sola (tapan el mapa): se piden con clic derecho
   const [card, setCard] = useState<string | null>(null);
   useEffect(() => setCard(state.combat.active ? null : selected), [selected]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [menu, setMenu] = useState<{ kind: 'token' | 'wall'; id: string; x: number; y: number } | null>(null);
+  const [trapModel, setTrapModel] = useState<TrapModel>(TRAP_MODELS[0]);
+  const [menu, setMenu] = useState<{ kind: 'token' | 'wall' | 'trap'; id: string; x: number; y: number } | null>(null);
   const [mode3d, setMode3d] = useState(readMode3d);
   const [paintTerrain, setPaintTerrain] = useState('mazmorra');
   // Cambios de pintura aún no confirmados por el servidor (se ven al instante)
@@ -328,6 +331,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     was3d.current = mode3d;
   }, [mode3d, fit]);
 
+  const dim = useMemo(() => new Set(state.dim), [state.dim]);
   const dark = useMemo(() => darkness(map, state.seen, isGm), [map.fogEnabled, map.revealed, map.vision, map.explored, state.seen, isGm]); // eslint-disable-line react-hooks/exhaustive-deps
   const fogOn = hasFog(map);
   const pendingFog = drag?.kind === 'fog' ? drag : null;
@@ -344,11 +348,19 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     for (let y = 0; y < map.rows; y++)
       for (let x = 0; x < map.cols; x++) {
         const d = dark(`${x},${y}`, pendingFog);
-        if (!d) continue;
-        ctx.fillStyle = d === 2 ? '#07060c' : isGm ? 'rgba(7,6,12,0.45)' : 'rgba(7,6,12,0.62)';
+        if (!d && !dim.has(`${x},${y}`)) continue;
+        ctx.fillStyle = !d ? 'rgba(10,8,24,0.27)' : d === 2 ? '#07060c' : isGm ? 'rgba(7,6,12,0.45)' : 'rgba(7,6,12,0.62)';
         ctx.fillRect(x, y, 1, 1);
       }
-  }, [fogOn, map.cols, map.rows, dark, pendingFog, mode3d, isGm]);
+  }, [fogOn, map.cols, map.rows, dark, dim, pendingFog, mode3d, isGm]);
+
+  /** Tocar una puerta la abre; si un jugador la encuentra con llave, elige cómo pasar. */
+  const touchDoor = (id: string, x: number, y: number) => {
+    if (!isGm && map.walls?.find((w) => w.id === id)?.locked) setMenu({ kind: 'wall', id, x, y });
+    else dispatch({ type: 'door/toggle', id });
+  };
+  /** Herramientas que actúan con un toque en una casilla. */
+  const stamp = (x: number, y: number) => dispatch(tool === 'trap' ? { type: 'traps/add', trap: { ...trapModel, x, y } } : { type: 'fog/room', x, y });
 
   const toWorld = (clientX: number, clientY: number) => {
     const r = viewportRef.current!.getBoundingClientRect();
@@ -478,9 +490,15 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     // Puertas: un clic las abre o cierra
     const doorId = (target.closest('[data-door]') as HTMLElement | null)?.dataset.door;
     if (doorId && e.button === 0 && tool === 'select') {
-      dispatch({ type: 'door/toggle', id: doorId });
+      touchDoor(doorId, e.clientX, e.clientY);
       return;
     }
+    const trapId = (target.closest('[data-trap]') as HTMLElement | null)?.dataset.trap;
+    if (trapId && !e.shiftKey && !e.altKey && ((tool === 'select' && e.button === 0) || e.button === 2)) {
+      setMenu({ kind: 'trap', id: trapId, x: e.clientX, y: e.clientY });
+      return;
+    }
+    if ((tool === 'trap' || tool === 'room') && isGm && e.button === 0) return void stamp(cx, cy);
     if ((tool === 'wall' || tool === 'door') && isGm && e.button === 0) {
       const w = toWorld(e.clientX, e.clientY);
       const p: [number, number] = [Math.max(0, Math.min(map.cols, Math.round(w.x / cell))), Math.max(0, Math.min(map.rows, Math.round(w.y / cell)))];
@@ -737,7 +755,9 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             dropRef={drop3d}
             dark={dark}
             pops={pops}
-            onDoor={(id) => dispatch({ type: 'door/toggle', id })}
+            dim={dim}
+            onStamp={stamp}
+            onDoor={touchDoor}
             onWall={(a, b, door) => dispatch({ type: 'walls/add', walls: [{ x1: a[0], y1: a[1], x2: b[0], y2: b[1], door: door || undefined }] })}
             onMenu={(kind, id, x, y) => {
               const t = kind === 'token' ? state.tokens.find((k) => k.id === id) : undefined;
@@ -760,6 +780,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         <canvas ref={paintRef} className="map-paint" style={{ width: W, height: H, display: paint.canvas ? undefined : 'none' }} />
         <div className="map-vignette" />
         {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px`, ['--w' as string]: `${Math.max(1.4, 1.1 / view.scale)}px` }} />}
+        {map.light && map.light !== 'dia' && visibleTokens.filter((t) => lightOf(t)).map((t) => {
+          const r = (lightOf(t) * 2 * cell) / map.feetPerCell;
+          return <div key={t.id} className="map-glow" style={{ left: (t.x + t.size / 2) * cell - r, top: (t.y + t.size / 2) * cell - r, width: 2 * r, height: 2 * r }} />;
+        })}
+        {map.traps?.length ? <TrapsLayer traps={map.traps} cell={cell} /> : null}
         <ZonesLayer effects={state.effects} cell={cell} />
         {reach && <div className="map-reach" style={{ left: reach.x * cell, top: reach.y * cell, width: reach.w * cell, height: reach.h * cell }} />}
 
@@ -895,6 +920,8 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
             setEditorTab(undefined);
           }}
           startTab={editorTab}
+          trap={trapModel}
+          onTrap={setTrapModel}
           tool={editing?.id ?? null}
           onTool={(t) => setTool(t ?? 'select')}
           brush={brush}
@@ -965,7 +992,12 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       })()}
       {menu?.kind === 'wall' && (() => {
         const w = map.walls?.find((x) => x.id === menu.id);
-        return w ? <DoorMenu wall={w} x={menu.x} y={menu.y} dispatch={dispatch} onClose={() => setMenu(null)} /> : null;
+        return w ? <DoorMenu wall={w} isGm={isGm} x={menu.x} y={menu.y} dispatch={dispatch} onClose={() => setMenu(null)} /> : null;
+      })()}
+
+      {menu?.kind === 'trap' && (() => {
+        const t = map.traps?.find((x) => x.id === menu.id);
+        return t ? <TrapMenu trap={t} isGm={isGm} x={menu.x} y={menu.y} dispatch={dispatch} onClose={() => setMenu(null)} /> : null;
       })()}
 
       {!mode3d && throws.length > 0 && (

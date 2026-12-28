@@ -1,13 +1,11 @@
 // Asistente de subida de nivel: solo pregunta lo que toca en ese nivel y muestra cómo queda la ficha antes de confirmar.
 import { useState, type ReactNode } from 'react';
 import type { Ability, Character } from '../../shared/types.ts';
-import { ABILITY_LABEL, SKILLS } from '../../shared/rules.ts';
+import { ABILITY_IDS, ABILITY_LABEL, SKILLS } from '../../shared/rules.ts';
 import { CLASS_BY_ID, classLevels } from '../../shared/classes.ts';
 import { applyLevel, classChoices, FEATS, freshFeatures, HALF_FEATS, INVOCATIONS, learnable, METAMAGIC, PACTS, planLevel, type LevelChoice, type Option } from '../../shared/leveling.ts';
 import { SPELL_BY_ID } from '../../shared/spells.ts';
 import { Modal } from './ui.tsx';
-
-const ABILITY_IDS: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 function Picks({ options, picked, max, onChange }: { options: Option[]; picked: string[]; max: number; onChange: (v: string[]) => void }) {
   return (

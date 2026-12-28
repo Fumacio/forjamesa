@@ -13,12 +13,13 @@ import { dragLimit, moveCost } from '../../shared/turns.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
 import { aimPick, aimPlace, getAim, useAim } from '../lib/aim.ts';
 import { areaCells } from '../../shared/areas.ts';
+import { lightOf } from '../../shared/traps.ts';
 import type { Dark, FogStroke } from '../lib/fogCells.ts';
 import type { LivePop } from '../lib/useCampaign.ts';
 
 import { brokenPortraits, createToken, disposeObject, disposeToken, drawMedallion, loadImage, type MedallionSpec, modelFor, numberSprite, specKey, type TokenObj } from '../three/tokens.ts';
 
-export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door';
+export type Tool3D = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door' | 'trap' | 'room';
 
 export interface Board3DProps {
   state: CampaignView;
@@ -49,9 +50,39 @@ export interface Board3DProps {
   /** Qué tan oscura se ve cada casilla. */
   dark: (key: string, stroke?: FogStroke | null) => Dark;
   pops: LivePop[];
-  onDoor: (id: string) => void;
+  /** Casillas en penumbra, de las que están a la vista. */
+  dim: Set<string>;
+  onStamp: (x: number, y: number) => void;
+  onDoor: (id: string, x: number, y: number) => void;
   onWall: (from: [number, number], to: [number, number], door: boolean) => void;
-  onMenu: (kind: 'token' | 'wall', id: string, x: number, y: number) => void;
+  onMenu: (kind: 'token' | 'wall' | 'trap', id: string, x: number, y: number) => void;
+}
+
+const trapTextures = new Map<string, THREE.CanvasTexture>();
+/** Marca de trampa en el suelo: marco a trazos y tres púas. */
+function trapTexture(color: string): THREE.CanvasTexture {
+  const old = trapTextures.get(color);
+  if (old) return old;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  g.fillRect(4, 4, 120, 120);
+  g.strokeStyle = g.fillStyle = color;
+  g.lineWidth = 6;
+  g.setLineDash([16, 10]);
+  g.strokeRect(7, 7, 114, 114);
+  for (const x of [38, 64, 90]) {
+    g.beginPath();
+    g.moveTo(x - 13, 92);
+    g.lineTo(x, x === 64 ? 30 : 46);
+    g.lineTo(x + 13, 92);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  trapTextures.set(color, tex);
+  return tex;
 }
 export interface DropApi {
   cellAt: (clientX: number, clientY: number) => [number, number] | null;
@@ -82,8 +113,11 @@ export default function Board3D(props: Board3DProps) {
     boardGroup: THREE.Group;
     tokenGroup: THREE.Group;
     fogMesh: THREE.InstancedMesh | null;
-    dimMesh: THREE.InstancedMesh | null;
+    dimMesh: THREE.Group | null;
     wallGroup: THREE.Group;
+    trapGroup: THREE.Group;
+    lamps: THREE.PointLight[];
+    sky: THREE.HemisphereLight;
     areaMesh: THREE.Mesh;
     hover: { x: number; y: number } | null;
     rightDown: { x: number; y: number } | null;
@@ -124,7 +158,8 @@ export default function Board3D(props: Board3DProps) {
 
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
 
-    scene.add(new THREE.HemisphereLight('#ffeed8', '#3a2a1e', 1.25));
+    const sky = new THREE.HemisphereLight('#ffeed8', '#3a2a1e', 1.25);
+    scene.add(sky);
     const sun = new THREE.DirectionalLight('#ffe0b0', 2.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -160,6 +195,8 @@ export default function Board3D(props: Board3DProps) {
     scene.add(turnRing, selRing, brushMesh, rulerLine);
     const wallGroup = new THREE.Group();
     scene.add(wallGroup);
+    const trapGroup = new THREE.Group();
+    scene.add(trapGroup);
     // Área del conjuro que se está apuntando
     const areaMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff9a3c', transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }));
     areaMesh.renderOrder = 9;
@@ -176,7 +213,7 @@ export default function Board3D(props: Board3DProps) {
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
     world.current = {
-      renderer, scene, camera, controls, ground, boardGroup, tokenGroup, fogMesh: null, dimMesh: null, wallGroup, areaMesh, hover: null, rightDown: null, tokens: new Map(),
+      renderer, scene, camera, controls, ground, boardGroup, tokenGroup, fogMesh: null, dimMesh: null, wallGroup, trapGroup, lamps: [], sky, areaMesh, hover: null, rightDown: null, tokens: new Map(),
       turnRing, selRing, brushMesh, rulerLine, pingObjs: new Map(), sun, panAnim: null, drag: null, ruler: null, labels: [],
     };
 
@@ -278,6 +315,11 @@ export default function Board3D(props: Board3DProps) {
         }
         if (!id) return;
       }
+      if ((p.tool === 'trap' || p.tool === 'room') && p.state.me.isGm && cell) {
+        controls.enabled = false;
+        p.onStamp(cell[0], cell[1]);
+        return;
+      }
       if ((p.tool === 'wall' || p.tool === 'door') && p.state.me.isGm && gp) {
         controls.enabled = false;
         const c: [number, number] = [Math.max(0, Math.min(p.state.map.cols, Math.round(gp.x))), Math.max(0, Math.min(p.state.map.rows, Math.round(gp.z)))];
@@ -288,7 +330,13 @@ export default function Board3D(props: Board3DProps) {
         const door = raycaster.intersectObjects(w.wallGroup.children, false).find((h) => h.object.userData.door)?.object.userData.wallId as string | undefined;
         if (door && !tokenUnder()) {
           controls.enabled = false;
-          p.onDoor(door);
+          p.onDoor(door, e.clientX, e.clientY);
+          return;
+        }
+        const trap = raycaster.intersectObjects(w.trapGroup.children, false)[0]?.object.userData.trapId as string | undefined;
+        if (trap && !e.altKey && !tokenUnder()) {
+          controls.enabled = false;
+          p.onMenu('trap', trap, e.clientX, e.clientY);
           return;
         }
       }
@@ -875,28 +923,33 @@ export default function Board3D(props: Board3DProps) {
     }
     if (w.dimMesh) {
       w.scene.remove(w.dimMesh);
-      w.dimMesh.geometry.dispose();
-      (w.dimMesh.material as THREE.Material).dispose();
+      disposeObject(w.dimMesh);
       w.dimMesh = null;
     }
     const m = p.state.map;
     if (!m.fogEnabled && !m.vision) return;
     const hidden: [number, number][] = [];
     const dim: [number, number][] = [];
+    const dusk: [number, number][] = [];
     for (let y = 0; y < m.rows; y++)
       for (let x = 0; x < m.cols; x++) {
         const d = p.dark(`${x},${y}`, pending);
         if (d === 2) hidden.push([x, y]);
         else if (d === 1) dim.push([x, y]);
+        else if (p.dim.has(`${x},${y}`)) dusk.push([x, y]);
       }
-    if (dim.length) {
-      // Penumbra: lo ya explorado que ahora no se ve
-      const dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#07060c', transparent: true, opacity: p.state.me.isGm ? 0.3 : 0.55, depthWrite: false }), dim.length);
+    // Lo ya explorado que ahora no se ve, más oscuro que la penumbra a la vista
+    if (dim.length || dusk.length) {
+      w.dimMesh = new THREE.Group();
       const mt = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-      dim.forEach(([x, y], i) => dm.setMatrixAt(i, mt.clone().setPosition(x + 0.5, 0.04, y + 0.5)));
-      dm.renderOrder = 8;
-      w.scene.add(dm);
-      w.dimMesh = dm;
+      for (const [cells, opacity] of [[dim, p.state.me.isGm ? 0.3 : 0.55], [dusk, 0.26]] as const) {
+        if (!cells.length) continue;
+        const dm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#07060c', transparent: true, opacity, depthWrite: false }), cells.length);
+        cells.forEach(([x, y], i) => dm.setMatrixAt(i, mt.clone().setPosition(x + 0.5, 0.04, y + 0.5)));
+        dm.renderOrder = 8;
+        w.dimMesh.add(dm);
+      }
+      w.scene.add(w.dimMesh);
     }
     if (!hidden.length) return;
     const gm = p.state.me.isGm;
@@ -908,7 +961,7 @@ export default function Board3D(props: Board3DProps) {
     w.scene.add(mesh);
     w.fogMesh = mesh;
   };
-  useEffect(() => rebuildFog(), [props.dark, map.cols, map.rows, props.state.me.isGm]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => rebuildFog(), [props.dark, props.dim, map.cols, map.rows, props.state.me.isGm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- Paredes y puertas ----------
   useEffect(() => {
@@ -941,6 +994,45 @@ export default function Board3D(props: Board3DProps) {
       w.wallGroup.add(mesh);
     }
   }, [map.walls, props.state.me.isGm]);
+
+  // ---------- Trampas ----------
+  useEffect(() => {
+    const w = world.current!;
+    for (const child of [...w.trapGroup.children]) {
+      w.trapGroup.remove(child);
+      disposeObject(child);
+    }
+    for (const t of map.traps ?? []) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(t.size * 0.94, t.size * 0.94), new THREE.MeshBasicMaterial({ map: trapTexture(t.spent ? '#9a917f' : t.seen ? '#e0573f' : '#b48ae0'), transparent: true, opacity: t.spent ? 0.55 : 0.9, depthWrite: false }));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(t.x + t.size / 2, 0.05, t.y + t.size / 2);
+      mesh.userData.trapId = t.id;
+      w.trapGroup.add(mesh);
+    }
+  }, [map.traps]);
+
+  // ---------- Luz del lugar ----------
+  useEffect(() => {
+    const w = world.current!;
+    const light = map.light ?? 'dia';
+    w.sun.intensity = light === 'dia' ? 2.5 : light === 'penumbra' ? 1.5 : 1;
+    w.sky.intensity = light === 'dia' ? 1.25 : light === 'penumbra' ? 0.95 : 0.75;
+    const lit = light === 'dia' ? [] : props.tokens.filter((t) => lightOf(t));
+    // Siempre el mismo número de luces: cambiarlo obliga a recompilar los materiales
+    if (lit.length && !w.lamps.length)
+      for (let i = 0; i < (window.innerWidth < 800 ? 4 : 8); i++) {
+        const lamp = new THREE.PointLight('#ff9b45', 0, 10, 1.4);
+        w.lamps.push(lamp);
+        w.scene.add(lamp);
+      }
+    w.lamps.forEach((lamp, i) => {
+      const t = lit[i];
+      lamp.intensity = t ? 9 : 0;
+      if (!t) return;
+      lamp.distance = (lightOf(t) * 2) / map.feetPerCell + 1;
+      lamp.position.set(t.x + t.size / 2, 1.5, t.y + t.size / 2);
+    });
+  }, [props.tokens, map.light, map.feetPerCell]);
 
   // ---------- Puntería: área y objetivos resaltados ----------
   useEffect(() => {

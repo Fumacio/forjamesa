@@ -275,6 +275,31 @@ export interface Wall {
   open?: boolean;
   locked?: boolean; // solo la abre el DM; los jugadores la ven como pared si además es secreta
   secret?: boolean;
+  dc?: number; // dificultad de la cerradura, y de encontrarla si es secreta (15 si no se dice)
+}
+
+/** Trampa colocada en el mapa. Los jugadores solo reciben las que ya descubrieron. */
+export interface Trap {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  size: number; // casillas de lado
+  spot: number; // Percepción para notarla
+  disarm: number; // CD para desactivarla
+  burst?: number; // pies a la redonda; sin valor, solo quien la pisa
+  atk?: number; // ataque contra CA, en vez de salvación
+  save?: Ability;
+  dc?: number;
+  onSave?: 'mitad' | 'nada';
+  damage?: string;
+  damageType?: string;
+  condition?: string;
+  rounds?: number;
+  note?: string;
+  again?: boolean; // vuelve a saltar
+  seen?: boolean;
+  spent?: boolean; // ya saltó o la desactivaron
 }
 
 export interface MapState {
@@ -293,7 +318,8 @@ export interface MapState {
   walls?: Wall[];
   /** Visión: cada jugador ve solo lo que ve su personaje, según paredes y luz. */
   vision?: boolean;
-  light?: 'dia' | 'oscuridad';
+  light?: 'dia' | 'penumbra' | 'oscuridad';
+  traps?: Trap[];
   explored?: string[]; // casillas que el grupo ya vio
 }
 
@@ -424,6 +450,7 @@ export interface CampaignView extends Campaign {
   redo?: string;
   ask?: ReactionAsk; // reacción por decidir
   seen?: string[]; // casillas que ve ahora este jugador (con la visión activada)
+  dim?: string[]; // de esas, las que están en penumbra
   pinned?: string[]; // jugadores con PIN, en minúsculas (solo DM)
   hasRecovery?: boolean; // solo DM: ya creó su código de recuperación
   demo?: boolean; // solo DM: mesa de prueba temporal
@@ -467,10 +494,17 @@ export type Action =
   | { type: 'tokens/move'; ids: string[]; dx: number; dy: number }
   | { type: 'tokens/bulk'; ids: string[]; op: 'damage' | 'hide' | 'show' | 'combat' | 'nocombat' | 'condition' | 'remove'; amount?: number; condition?: string }
   | { type: 'walls/add'; walls: Omit<Wall, 'id'>[] }
-  | { type: 'walls/update'; id: string; patch: Partial<Pick<Wall, 'door' | 'open' | 'locked' | 'secret'>> }
+  | { type: 'walls/update'; id: string; patch: Partial<Pick<Wall, 'door' | 'open' | 'locked' | 'secret' | 'dc'>> }
   | { type: 'walls/remove'; id: string }
   | { type: 'walls/clear' }
   | { type: 'door/toggle'; id: string }
+  | { type: 'door/force'; id: string; how: 'fuerza' | 'ganzua' }
+  | { type: 'traps/add'; trap: Omit<Trap, 'id'> }
+  | { type: 'traps/update'; id: string; patch: Partial<Omit<Trap, 'id'>> }
+  | { type: 'traps/remove'; id: string }
+  | { type: 'trap/trigger'; id: string }
+  | { type: 'trap/disarm'; id: string }
+  | { type: 'fog/room'; x: number; y: number }
   | { type: 'maps/add'; name: string; copy?: boolean }
   | { type: 'maps/switch'; id: string; bring: boolean }
   | { type: 'maps/rename'; id: string; name: string }

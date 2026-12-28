@@ -272,6 +272,7 @@ export const BASIC_ACTIONS: { id: string; name: string; text: string }[] = [
   { id: 'empujar', name: 'Empujar', text: 'Atletismo contra Atletismo o Acrobacias: la derribas o la alejas 5 pies.' },
   { id: 'preparar', name: 'Preparar', text: 'Dejas listo un ataque: hasta tu próximo turno puedes hacerlo con tu reacción.' },
   { id: 'zafarse', name: 'Zafarse', text: 'Fuerza o Destreza para soltarte si estás agarrado o apresado.' },
+  { id: 'buscar', name: 'Buscar', text: 'Tiras Percepción: encuentras trampas y puertas secretas a 30 pies.' },
   { id: 'usar', name: 'Usar objeto', text: 'Bebes una poción, abres un mecanismo, usas un objeto.' },
 ];
 

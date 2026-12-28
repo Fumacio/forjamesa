@@ -19,6 +19,7 @@ import {
 } from './combat.ts';
 import { crossZones, endEffect, mark, newEffect } from './effects.ts';
 import { blessing, castSpell, hexDice } from './spells.ts';
+import { search, trapPath } from './explore.ts';
 import { pop } from './pops.ts';
 import { inSight, pathBlocked } from '../shared/vision.ts';
 
@@ -341,6 +342,7 @@ function grantBasic(c: Campaign, t: Token, what: string, d: TurnDeps, whisper: b
     addCondition(t, 'Esquivando', 1);
     return 'lo atacan con desventaja hasta su próximo turno';
   }
+  if (what === 'buscar') return search(c, t, d, whisper);
   if (what === 'esconderse') {
     const ch = characterOf(c, t);
     const mon = monsterOf(c, t);
@@ -587,7 +589,14 @@ export function useFeature(c: Campaign, ch: Character, action: Extract<Action, {
 /** Mueve una ficha respetando turno, velocidad y casillas ocupadas, con los ataques de oportunidad y las zonas que cruza. */
 export function moveToken(c: Campaign, t: Token, x: number, y: number, d: TurnDeps) {
   if (d.walls && t.onMap && pathBlocked(c.map, t, x, y)) return d.fail('Hay una pared en el camino: rodéala en varios pasos');
-  if (!t.onMap || !c.combat.active || (x === t.x && y === t.y)) return void Object.assign(t, { x, y });
+  if (!t.onMap || (x === t.x && y === t.y)) return void Object.assign(t, { x, y });
+  if (!c.combat.active) {
+    const walk = stepsTo(t, x, y);
+    const trap = trapPath(c, t, walk, d);
+    const last = trap.path[trap.path.length - 1];
+    if (last) Object.assign(t, trap.path.length < walk.length ? last : { x, y });
+    return trap.fire?.();
+  }
   const strict = limited(c, t);
   const from = { x: t.x, y: t.y };
   let path = stepsTo(t, x, y);
@@ -630,14 +639,17 @@ export function moveToken(c: Campaign, t: Token, x: number, y: number, d: TurnDe
     }
     Object.assign(t, from);
   }
+  const trap = trapPath(c, t, path, d);
+  path = trap.path;
   const end = path[path.length - 1];
   if (!end) return void (t.turn && delete t.turn.undo);
   const cost = pathCost(c, t, end.x, end.y);
   const hurt = crossZones(c, t, path, d);
-  if (!strict) return;
+  if (!strict) return trap.fire?.();
   const turn = { ...freshTurn(), ...t.turn };
   turn.undo ??= { ...from, moved: turn.moved };
-  if (reacted || hurt) delete turn.undo;
+  if (reacted || hurt || trap.found || trap.fire) delete turn.undo;
   turn.moved += cost;
   t.turn = turn;
+  trap.fire?.();
 }

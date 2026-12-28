@@ -1,5 +1,6 @@
 import type { Abilities, Ability } from './types.ts';
 
+export const ABILITY_IDS: Ability[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABILITY_LABEL: Record<Ability, string> = {
   str: 'FUE',
   dex: 'DES',

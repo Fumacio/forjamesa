@@ -2,6 +2,7 @@
 import type { Campaign, Character, MapState, Token, Wall } from './types.ts';
 import { raceInfo } from './classes.ts';
 import { characterOf, monsterOf } from './turns.ts';
+import { lightOf } from './traps.ts';
 
 const solid = (w: Wall) => !(w.door && w.open);
 
@@ -69,19 +70,37 @@ function seenFrom(map: MapState, px: number, py: number, radius: number): Set<st
   return out;
 }
 
+type Seen = Pick<Campaign, 'characters' | 'monsters' | 'map' | 'tokens'>;
+const middle = (t: Token) => [t.x + t.size / 2, t.y + t.size / 2] as const;
+/** Casillas con luz brillante de antorchas, conjuros y demás. */
+function brightCells(c: Seen, times = 1): Set<string> {
+  const out = new Set<string>();
+  for (const t of c.tokens) if (t.onMap && lightOf(t)) for (const k of seenFrom(c.map, ...middle(t), (lightOf(t) * times) / c.map.feetPerCell)) out.add(k);
+  return out;
+}
+/** De las casillas que se ven, las que están en penumbra. */
+export function dimCells(c: Seen, seen: Set<string>): string[] {
+  if (!c.map.light || c.map.light === 'dia') return [];
+  const bright = brightCells(c);
+  return [...seen].filter((k) => !bright.has(k));
+}
+/** Luz de una casilla para esa ficha: 0 a oscuras, 1 penumbra, 2 buena luz. */
+export function lightLevel(c: Seen, x: number, y: number, t: Token): 0 | 1 | 2 {
+  if (!c.map.light || c.map.light === 'dia') return 2;
+  const k = `${x},${y}`;
+  if (brightCells(c).has(k)) return 2;
+  if (c.map.light === 'penumbra' || brightCells(c, 2).has(k)) return 1;
+  return Math.hypot(x + 0.5 - middle(t)[0], y + 0.5 - middle(t)[1]) * c.map.feetPerCell <= Math.max(darkvisionOf(c, t), c.map.feetPerCell) ? 1 : 0;
+}
+
 /** Casillas que ven ahora mismo esas fichas, con las paredes y la luz del mapa. */
-export function visibleCells(c: Pick<Campaign, 'characters' | 'monsters' | 'map' | 'tokens'>, viewers: Token[]): Set<string> {
+export function visibleCells(c: Seen, viewers: Token[]): Set<string> {
   const { map } = c;
   const out = new Set<string>();
-  const mid = (t: Token) => [t.x + t.size / 2, t.y + t.size / 2] as const;
+  const mid = middle;
   const dark = map.light === 'oscuridad';
-  const lit = new Set<string>();
-  if (dark)
-    for (const t of c.tokens) {
-      if (!t.onMap || !t.light) continue;
-      // Luz brillante y, otro tanto más allá, luz tenue
-      for (const k of seenFrom(map, ...mid(t), (t.light * 2) / map.feetPerCell)) lit.add(k);
-    }
+  // Luz brillante y, otro tanto más allá, luz tenue
+  const lit = dark ? brightCells(c, 2) : new Set<string>();
   for (const t of viewers) {
     if (!t.onMap || t.conditions.includes('Cegado')) continue;
     const all = seenFrom(map, ...mid(t), Infinity);

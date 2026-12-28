@@ -2,12 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CampaignView, Token, Wall } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
+import { isLamp, lightOf } from '../../shared/traps.ts';
 import { ask } from '../lib/dialogs.tsx';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon } from './ui.tsx';
 
 /** Ventanita en la posición del ratón, sin salirse de la pantalla. Se cierra con Escape o al hacer clic fuera. */
-function Popup({ x, y, onClose, children, label }: { x: number; y: number; onClose: () => void; children: ReactNode; label: string }) {
+export function Popup({ x, y, onClose, children, label }: { x: number; y: number; onClose: () => void; children: ReactNode; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   useLayoutEffect(() => {
@@ -107,12 +108,12 @@ export function TokenMenu({ state, token: t, x, y, dispatch, onClose, onOpen, on
         </>
       )}
       <button role="menuitem" aria-expanded={sub === 'luz'} onClick={() => setSub(sub === 'luz' ? null : 'luz')}>
-        Luz{t.light ? `: ${t.light} pies` : ''} <i>{sub === 'luz' ? '▾' : '▸'}</i>
+        Luz{lightOf(t) ? `: ${lightOf(t)} pies` : isLamp(t) ? ': apagada' : ''} <i>{sub === 'luz' ? '▾' : '▸'}</i>
       </button>
       {sub === 'luz' && (
         <div className="ctx-grid">
           {LIGHTS.map(([label, n]) => (
-            <button key={n} className={(t.light ?? 0) === n ? 'on' : ''} onClick={run(() => update({ light: n }))}>
+            <button key={n} className={lightOf(t) === n ? 'on' : ''} onClick={run(() => update({ light: n }))}>
               {label}
             </button>
           ))}
@@ -153,7 +154,7 @@ export function TokenMenu({ state, token: t, x, y, dispatch, onClose, onOpen, on
   );
 }
 
-export function DoorMenu({ wall: w, x, y, dispatch, onClose }: { wall: Wall; x: number; y: number; dispatch: Dispatch; onClose: () => void }) {
+export function DoorMenu({ wall: w, isGm, x, y, dispatch, onClose }: { wall: Wall; isGm: boolean; x: number; y: number; dispatch: Dispatch; onClose: () => void }) {
   const item = (label: string, f: () => unknown) => (
     <button
       role="menuitem"
@@ -166,11 +167,28 @@ export function DoorMenu({ wall: w, x, y, dispatch, onClose }: { wall: Wall; x: 
     </button>
   );
   const set = (patch: Partial<Wall>) => dispatch({ type: 'walls/update', id: w.id, patch });
+  if (!isGm)
+    return (
+      <Popup {...{ x, y, onClose }} label="Puerta cerrada con llave">
+        <div className="ctx-head">Cerrada con llave</div>
+        {item('Usar una ganzúa (Destreza)', () => dispatch({ type: 'door/force', id: w.id, how: 'ganzua' }))}
+        {item('Echarla abajo (Atletismo)', () => dispatch({ type: 'door/force', id: w.id, how: 'fuerza' }))}
+      </Popup>
+    );
   return (
     <Popup {...{ x, y, onClose }} label={w.door ? 'Puerta' : 'Pared'}>
       <div className="ctx-head">{w.door ? 'Puerta' : 'Pared'}</div>
       {w.door && item(w.open ? 'Cerrar' : 'Abrir', () => dispatch({ type: 'door/toggle', id: w.id }))}
       {w.door && item(w.locked ? 'Quitarle la llave' : 'Cerrar con llave', () => set({ locked: !w.locked }))}
+      {w.door && (w.locked || w.secret) && (
+        <div className="ctx-grid" role="group" aria-label="Dificultad de la puerta">
+          {[10, 13, 15, 18, 20, 25].map((n) => (
+            <button key={n} className={(w.dc ?? 15) === n ? 'on' : ''} aria-pressed={(w.dc ?? 15) === n} onClick={() => set({ dc: n })}>
+              CD {n}
+            </button>
+          ))}
+        </div>
+      )}
       {w.door && item(w.secret ? 'Que la vean los jugadores' : 'Hacerla secreta (parece pared)', () => set({ secret: !w.secret }))}
       {item(w.door ? 'Convertir en pared' : 'Convertir en puerta', () => set({ door: !w.door, open: false, locked: false, secret: false }))}
       {item('Borrar', () => dispatch({ type: 'walls/remove', id: w.id }))}

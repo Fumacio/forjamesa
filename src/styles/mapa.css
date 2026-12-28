@@ -243,3 +243,16 @@
   .qb-top .qb-who { min-width: 0; }
   .qb-tabs > [role='tablist'] { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
+
+/* Trampas y luces */
+.trap { position: absolute; display: grid; place-items: center; padding: 0; border: 2px dashed #b48ae0; border-radius: 4px; background: rgba(0, 0, 0, 0.4); color: #cdb0ee; cursor: pointer; }
+.trap.seen { border-color: #e0573f; color: #ff9a83; }
+.trap.spent { border-color: #9a917f; color: #c9c0ac; opacity: 0.6; }
+.map-viewport.tool-trap, .map-viewport.tool-room, .board3d.tool-trap, .board3d.tool-room { cursor: crosshair; }
+.map-viewport.tool-trap .trap, .map-viewport.tool-room .trap { pointer-events: none; }
+.map-glow { position: absolute; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(255, 176, 86, 0.3), rgba(255, 150, 60, 0.14) 50%, transparent 72%); mix-blend-mode: screen; }
+.ctx-note { margin: 0; padding: 2px 9px 6px; font: 13.5px var(--ui); color: var(--ink-soft); }
+.trap-form .span2 { grid-column: 1 / -1; }
+.form-grid.trap-form { margin-top: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trap-form input:not([type='checkbox']), .trap-form select { width: 100%; min-width: 0; }
+.trap-foot { margin-top: 14px; }

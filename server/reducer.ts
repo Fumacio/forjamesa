@@ -10,11 +10,12 @@ import { cleanSpell, SPELL_BY_ID } from '../shared/spells.ts';
 import { applyHomebrew, cleanEntry, emptyHomebrew, HB_KINDS } from '../shared/homebrew.ts';
 import { characterOf, freshTurn, isFoe, limited } from '../shared/turns.ts';
 import { cleanCoins, cleanItem } from '../shared/items.ts';
-import { inCells, visibleCells } from '../shared/vision.ts';
+import { dimCells, inCells, visibleCells } from '../shared/vision.ts';
 import { resourcesOf } from '../shared/features.ts';
 import { CLASS_BY_ID, classLevels, levelIn } from '../shared/classes.ts';
 import { casterOf } from '../shared/casters.ts';
 import { castSpell } from './spells.ts';
+import { exploreAction, publicTrap } from './explore.ts';
 import { hasFeature, mindSharpener, resourceLeft, rollSave, useResource, type TurnDeps } from './combat.ts';
 import { endEffect, endTurn, settle, startTurn, useEffect } from './effects.ts';
 import { askFor, askReaction, PAUSABLE, play } from './play.ts';
@@ -284,6 +285,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       c.map.tiles = {};
       c.map.revealed = [];
       c.map.walls = [];
+      c.map.traps = [];
       c.map.explored = [];
       c.combat = { active: false, round: 0, turnTokenId: null, log: [], free: c.combat.free, manual: c.combat.manual };
       break;
@@ -467,7 +469,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       const scene = SCENE_BY_ID.get(action.scene);
       if (!scene) throw new ActionError('Esa escena no existe');
       const terrain = TERRAINS.find((x) => x.id === scene.terrain)!;
-      Object.assign(c.map, { cols: scene.cols, rows: scene.rows, background: terrainUrl(terrain.id), bgTile: terrain.tile, revealed: [], tiles: {}, walls: [], explored: [] });
+      Object.assign(c.map, { cols: scene.cols, rows: scene.rows, background: terrainUrl(terrain.id), bgTile: terrain.tile, revealed: [], tiles: {}, walls: [], traps: [], explored: [] });
       // Sustituye el atrezo; las demás fichas se quedan dentro del nuevo mapa
       c.tokens = c.tokens.filter((t) => !t.prop);
       for (const t of c.tokens) {
@@ -673,7 +675,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (p.showGrid !== undefined) c.map.showGrid = !!p.showGrid;
       if (p.fogEnabled !== undefined) c.map.fogEnabled = !!p.fogEnabled;
       if (p.vision !== undefined) c.map.vision = !!p.vision;
-      if (p.light !== undefined) c.map.light = p.light === 'oscuridad' ? 'oscuridad' : 'dia';
+      if (p.light !== undefined) c.map.light = p.light === 'oscuridad' || p.light === 'penumbra' ? p.light : 'dia';
       if (p.explored !== undefined) c.map.explored = [];
       for (const t of c.tokens) {
         t.x = Math.min(t.x, c.map.cols - 1);
@@ -798,7 +800,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       break;
     }
     default: {
-      const known = tableAction(c, action, {
+      const known = exploreAction(c, action, turnDeps(c, actor, rng)) || tableAction(c, action, {
         gm: actor.isGm,
         canControl: (t) => canControlToken(t, actor),
         ownsCharacter: (id) => actor.isGm || c.characters.some((x) => x.id === id && x.player !== '' && x.player.toLowerCase() === actor.name.toLowerCase()),
@@ -926,6 +928,7 @@ function pruneOutside(c: Campaign) {
   c.map.revealed = c.map.revealed.filter(inside);
   if (c.map.explored) c.map.explored = c.map.explored.filter(inside);
   if (c.map.walls) c.map.walls = c.map.walls.filter((w) => Math.max(w.x1, w.x2) <= c.map.cols && Math.max(w.y1, w.y2) <= c.map.rows);
+  if (c.map.traps) c.map.traps = c.map.traps.filter((x) => x.x + x.size <= c.map.cols && x.y + x.size <= c.map.rows);
 }
 
 function advanceTurn(c: Campaign, dir: 1 | -1, d?: TurnDeps, gone?: Set<string>) {
@@ -1024,6 +1027,7 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
     pending: undefined,
     ask: askFor(c.pending, actor),
     seen: seen ? [...seen] : undefined,
+    dim: seen ? dimCells(c, seen) : undefined,
     me: { name: actor.name, isGm: actor.isGm },
     online: online.map((o) => ({ name: o.name, isGm: o.isGm })),
   };
@@ -1045,7 +1049,11 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
     loot: c.loot?.shown ? c.loot : undefined,
     sounds: c.sounds?.filter((s) => playing.has(s.id)),
     // Una puerta secreta es una pared más
-    map: c.map.walls?.some((w) => w.secret) ? { ...c.map, walls: c.map.walls.map((w) => (w.secret ? { ...w, door: undefined, secret: undefined, open: undefined, locked: undefined } : w)) } : c.map,
+    map: {
+      ...c.map,
+      walls: c.map.walls?.map((w) => (w.secret ? { ...w, door: undefined, secret: undefined, open: undefined, locked: undefined, dc: undefined } : w.dc ? { ...w, dc: undefined } : w)),
+      traps: c.map.traps?.filter((x) => x.seen).map(publicTrap),
+    },
     // Lo que lanzó alguien oculto no se anuncia, salvo la zona que queda a la vista
     effects: c.effects?.filter((e) => !e.caster || !hiddenIds.has(e.caster) || !!e.zone).map((e) => (e.caster && hiddenIds.has(e.caster) ? { ...e, by: '', caster: null, dc: 0, atk: 0 } : e)),
     tokens: c.tokens

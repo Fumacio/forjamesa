@@ -63,7 +63,9 @@ function describe(c: Campaign, a: Action): string {
     case 'scene/apply': return 'cargar la escena';
     case 'props/clear': return 'quitar el atrezo';
     case 'walls/add': case 'walls/update': case 'walls/remove': case 'walls/clear': return 'paredes';
-    case 'door/toggle': return 'puerta';
+    case 'door/toggle': case 'door/force': return 'puerta';
+    case 'traps/add': case 'traps/update': case 'traps/remove': case 'trap/trigger': case 'trap/disarm': return 'trampa';
+    case 'fog/room': return 'niebla';
     case 'maps/switch': return 'cambio de mapa';
     case 'maps/add': return 'mapa nuevo';
     case 'maps/remove': return 'eliminar un mapa';
