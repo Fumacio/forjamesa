@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CampaignView, Token } from '../../shared/types.ts';
 import { AREA_LABEL, areaCells, tokensIn, type Area, type Point } from '../../shared/areas.ts';
-import { distanceFeet, limited } from '../../shared/turns.ts';
+import { distanceFeet, limited, sideOf } from '../../shared/turns.ts';
 import { hitsWall, inSight } from '../../shared/vision.ts';
 import { setAim } from '../lib/aim.ts';
 
-const isEnemy = (a: Token | undefined, b: Token) => (b.kind === 'monster') !== (a?.kind === 'monster');
+const isEnemy = (a: Token | undefined, b: Token) => sideOf(b) !== (a ? sideOf(a) : 'aliado');
 
-export default function AimPanel({ state, token, title, facts, text, max, limit: limitProp, friendly = false, self = false, area = null, why, verb, hint, onGo, onBack, children, noTarget }: {
+export default function AimPanel({ state, token, title, facts, text, max, limit: limitProp, friendly = false, self = false, area = null, why, verb, hint, onGo, onBack, children, noTarget, origin, aura = false, spot: onlySpot = false }: {
   state: CampaignView;
   token?: Token;
   title: string;
@@ -28,6 +28,9 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
   onBack: () => void;
   children?: ReactNode; // controles extra (qué gasta, nivel del espacio…)
   noTarget?: ReactNode; // opciones secundarias
+  origin?: { x: number; y: number; size: number }; // desde dónde se mide, si no es la ficha
+  aura?: boolean; // sigue a quien la lanza: afecta a los enemigos, salvo los que se cambien a mano
+  spot?: boolean; // solo importa el lugar (invocar, teletransportarse)
 }) {
   const limit: number = limitProp ?? 1;
   const strict = !!token && limited(state, token);
@@ -64,13 +67,14 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
       (t) => !hitsWall(state.map.walls, from.x + 0.001, from.y + 0.001, t.x + t.size / 2, t.y + t.size / 2),
     );
   }, [area, at?.x, at?.y, state.tokens, state.map, token, onMe]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hit = inArea.filter((t) => !skip.includes(t.id));
-  const ids = area ? hit.map((t) => t.id) : picked.filter((id) => rows.some((r) => r.t.id === id && !r.no)).slice(-limit);
+  const inside = (t: Token) => (!aura || isEnemy(token, t)) !== skip.includes(t.id);
+  const hit = inArea.filter(inside);
+  const ids = onlySpot ? [] : area ? hit.map((t) => t.id) : picked.filter((id) => rows.some((r) => r.t.id === id && !r.no)).slice(-limit);
 
   const go = async (list: string[], where?: Point) => {
     if (busy || why) return;
     setBusy(true);
-    await onGo(list, where);
+    await onGo(aura ? skip.filter((id) => inArea.some((t) => t.id === id)) : list, where);
     setBusy(false);
   };
   const toggle = (id: string) => {
@@ -82,7 +86,7 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
   };
   const place = (p: Point) => {
     if (!area || onMe) return;
-    const tooFar = strict && area.from === 'punto' && !!token?.onMap && distanceFeet(token, { x: Math.floor(p.x), y: Math.floor(p.y), size: 1 }, state.map.feetPerCell) > max;
+    const tooFar = strict && area.from === 'punto' && !!token?.onMap && distanceFeet(origin ?? token, { x: Math.floor(p.x), y: Math.floor(p.y), size: 1 }, state.map.feetPerCell) > max;
     setFar(tooFar);
     if (tooFar) return;
     setSkip([]);
@@ -120,9 +124,9 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
     ? null
     : area
       ? onMe
-        ? `Alcanza ${area.feet} pies a tu alrededor`
+        ? aura ? `Te rodea a ${area.feet} pies y se mueve contigo. Afecta a los enemigos: toca a alguien para cambiarlo` : `Alcanza ${area.feet} pies a tu alrededor`
         : !at
-          ? `Hacé clic en el mapa para ${area.from === 'yo' ? 'apuntar' : 'colocar'} el ${area.shape === 'linea' ? 'trazo' : AREA_LABEL[area.shape]} de ${area.feet} pies`
+          ? onlySpot ? `Hacé clic en el mapa para elegir el lugar, hasta ${max} pies` : `Hacé clic en el mapa para ${area.from === 'yo' ? 'apuntar' : 'colocar'} el ${area.shape === 'linea' ? 'trazo' : AREA_LABEL[area.shape]} de ${area.feet} pies`
           : 'Hacé clic en otro lado para moverla'
       : limit === 0
         ? null
@@ -170,10 +174,10 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
           ))}
         </div>
       )}
-      {!why && area && at && (
+      {!why && area && at && !onlySpot && (
         <div className="aim-list">
           {inArea.map((t) => {
-            const out = skip.includes(t.id);
+            const out = !inside(t);
             return (
               <button key={t.id} className={`aim-card ${isEnemy(token, t) ? 'foe' : 'ally'} ${out ? '' : 'on'}`} aria-pressed={!out} title="Clic para incluirlo o dejarlo a salvo" onClick={() => toggle(t.id)}>
                 <b>{t.name}</b>
@@ -191,7 +195,7 @@ export default function AimPanel({ state, token, title, facts, text, max, limit:
         {!single && (
           <button className="btn primary" disabled={busy || !!why || (limit > 0 && (area ? !at : !ids.length))} onClick={() => go(ids, area && at ? at : undefined)}>
             {verb}
-            {limit > 0 && ids.length > 0 ? ` (${ids.length})` : ''}
+            {limit > 0 && ids.length > 0 && !aura ? ` (${ids.length})` : ''}
           </button>
         )}
       </div>

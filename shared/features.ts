@@ -105,7 +105,7 @@ f(9, 'Modificaciones de armadura', 'Cada pieza de tu armadura admite su propia i
 f = F('Bárbaro');
 f(1, 'Furia', 'Un minuto con ventaja en FUE, daño extra y resistencia a golpes, cortes y perforaciones.', { cost: B, resource: 'furia', effect: self('Furia', 10) });
 f(1, 'Defensa sin armadura', 'CA 10 + DES + CON sin armadura.');
-f(2, 'Ataque temerario', 'Ventaja en tus ataques de FUE este turno; a cambio, te atacan con ventaja.', { cost: L });
+f(2, 'Ataque temerario', 'Ventaja en tus ataques de FUE este turno; a cambio, te atacan con ventaja.', { cost: L, effect: self('Temerario', 1) });
 f(2, 'Sentir el peligro', 'Ventaja en salvaciones de DES contra lo que ves venir.');
 f(5, 'Ataque adicional', 'Dos ataques con la acción de atacar.');
 f(5, 'Movimiento rápido', '+10 pies de velocidad sin armadura pesada.');
@@ -426,3 +426,6 @@ export function resourcesOf(c: Character): ResourceState[] {
     return { ...r, total, used, left: total - used };
   }).filter((r) => r.total > 0);
 }
+
+/** Rasgos que la mesa ofrece sola en su momento. */
+export const PROMPTED_FEATURES = ['esquiva asombrosa', 'desviar proyectiles', 'resistencia de la piedra', 'duelista defensivo', 'represalia', 'escudo de repulsion', 'despejamentes'];

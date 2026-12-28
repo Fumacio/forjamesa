@@ -1,5 +1,5 @@
 import type { CampaignView, Character, Token } from '../../shared/types.ts';
-import { limited, movementLeft, speedOf, turnOf, type Cost } from '../../shared/turns.ts';
+import { legendLeft, limited, monsterOf, movementLeft, speedOf, turnOf, type Cost } from '../../shared/turns.ts';
 import { resourcesOf } from '../../shared/features.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { canControl } from './TokenCard.tsx';
@@ -27,6 +27,7 @@ export default function TurnTrack({ state, token, dispatch, compact }: { state: 
     bonus: turn.bonusAttacks > 0 ? `${turn.bonusAttacks} ${turn.bonusAttacks === 1 ? 'golpe' : 'golpes'}` : '',
     reaction: '',
   };
+  const legend = state.me.isGm ? legendLeft(monsterOf(state, token), token) : 0;
   return (
     <div className={`turn-track ${compact ? 'compact' : ''}`} role="group" aria-label={`Turno de ${token.name}`}>
       {ROWS.map(({ what, cost, label }) => {
@@ -45,7 +46,7 @@ export default function TurnTrack({ state, token, dispatch, compact }: { state: 
             {!compact && (
               <span>
                 {label}
-                {used[what] && <em> usada</em>}
+                {used[what] && <em className="sr-only"> usada</em>}
               </span>
             )}
             {extra[what] && <small>{extra[what]}</small>}
@@ -56,6 +57,11 @@ export default function TurnTrack({ state, token, dispatch, compact }: { state: 
         <i style={{ width: `${total ? (left / total) * 100 : 0}%` }} />
         <b>{compact ? `${left}/${total} pies` : left ? `${left} pies para moverte` : 'sin movimiento'}</b>
       </span>
+      {legend > 0 && !compact && (
+        <span className="tt-legend" title="Se usan al final del turno de otra criatura y vuelven al empezar el suyo">
+          Legendarias {legend}
+        </span>
+      )}
       {turn.undo && mine && !compact && (
         <button className="btn tiny ghost" onClick={() => dispatch({ type: 'turn/undoMove', tokenId: token.id })} title="Vuelve a la casilla anterior y recupera ese movimiento">
           ↶ Deshacer paso

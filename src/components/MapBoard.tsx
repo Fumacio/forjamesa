@@ -4,6 +4,7 @@ import { dragLimit, moveCost } from '../../shared/turns.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, tokenIcon } from './ui.tsx';
 import SpellEffects from './SpellEffects.tsx';
+import ZonesLayer from './ZonesLayer.tsx';
 import TokenCard,{ canControl } from './TokenCard.tsx';
 import MapEditor,{ BrushSize, EDIT_TOOLS, type EditTool } from './MapEditor.tsx';
 import { brushArea, lineCells, renderPaint } from '../lib/terrainPaint.ts';
@@ -660,6 +661,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     h: Math.min(map.rows, dragged.y + dragged.size + limit.cells) - Math.max(0, dragged.y - limit.cells),
   };
 
+  const cast = fx.filter((f) => !f.quiet).at(-1);
   const activeRuler = drag?.kind === 'ruler' ? drag : ruler;
   const visibleTokens = useMemo(
     () =>
@@ -758,6 +760,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
         <canvas ref={paintRef} className="map-paint" style={{ width: W, height: H, display: paint.canvas ? undefined : 'none' }} />
         <div className="map-vignette" />
         {map.showGrid && <div className="map-grid" style={{ backgroundSize: `${cell}px ${cell}px`, ['--w' as string]: `${Math.max(1.4, 1.1 / view.scale)}px` }} />}
+        <ZonesLayer effects={state.effects} cell={cell} />
         {reach && <div className="map-reach" style={{ left: reach.x * cell, top: reach.y * cell, width: reach.w * cell, height: reach.h * cell }} />}
 
         {aimFrom && aim && aim.max > 0 && !aim.area && (
@@ -970,9 +973,9 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           <DiceOverlay events={throws} onSettled={onDiceSettled} />
         </Suspense>
       )}
-      {fx.length > 0 && (
-        <div key={fx[fx.length - 1].id} className="spell-banner" role="status" style={{ ['--spell' as string]: fx[fx.length - 1].color }}>
-          {fx[fx.length - 1].by} lanza <b>{fx[fx.length - 1].name}</b>
+      {cast && (
+        <div key={cast.id} className="spell-banner" role="status" style={{ ['--spell' as string]: cast.color }}>
+          {cast.by} lanza <b>{cast.name}</b>
         </div>
       )}
       {banner && (

@@ -73,7 +73,21 @@ export const CONDITIONS: ConditionInfo[] = [
   { name: 'Escondido', icon: '🥷', desc: 'Su próximo ataque tiene ventaja; deja de estarlo al atacar.' },
   { name: 'Ayudado', icon: '🫱', desc: 'Ventaja en su próximo ataque o prueba.' },
   { name: 'Inspirado', icon: '🎵', desc: 'Puede sumar el dado de inspiración a una tirada.' },
-  { name: 'Marcado', icon: '🎯', desc: 'Marca del cazador / maldición: daño extra del lanzador.' },
+  { name: 'Marcado', icon: '🎯', desc: 'Marca del cazador / maldición: 1d6 más en cada golpe de quien lo marcó.' },
+  { name: 'Perdición', icon: '🥀', desc: '-1d4 a ataques y salvaciones.' },
+  { name: 'Escudo', icon: '🛡️', desc: '+5 a la CA hasta su próximo turno e inmune a proyectil mágico.' },
+  { name: 'Protegido', icon: '🔰', desc: '+2 a la CA.' },
+  { name: 'Armadura de mago', icon: '🧥', desc: 'CA 13 + DES si no lleva armadura mejor.' },
+  { name: 'Acelerado', icon: '⏩', desc: 'Doble velocidad, +2 a la CA, ventaja en salvaciones de DES y una acción más (un solo golpe, esprintar, retirarse…).' },
+  { name: 'Ralentizado', icon: '🐌', desc: 'Media velocidad, -2 a la CA y a DES, sin reacciones, y acción o adicional, no las dos.' },
+  { name: 'Frenado', icon: '❄️', desc: '10 pies menos de velocidad.' },
+  { name: 'Heroico', icon: '🦁', desc: 'No puede ser asustado y gana PG temporales al empezar cada turno.' },
+  { name: 'Temerario', icon: '💢', desc: 'Sus ataques cuerpo a cuerpo y los que recibe tienen ventaja.' },
+  { name: 'Quemado', icon: '🔥', desc: 'Calentar metal: quien lo lanzó puede volver a quemarlo como acción adicional.' },
+  { name: 'Preparado', icon: '⏱️', desc: 'Dejó lista una acción: puede hacerla con su reacción antes de su próximo turno.' },
+  { name: 'Carga elemental', icon: '⚡', desc: 'Su próximo golpe cuerpo a cuerpo suma 1d6 del elemento absorbido.' },
+  { name: 'Volando', icon: '🪽', desc: 'Vuela a 60 pies.' },
+  { name: 'Desterrado', icon: '🌀', desc: 'Está en otro plano: no actúa ni puede recibir ataques.' },
 ];
 
 // Umbrales de PX por personaje (fácil, medio, difícil, mortal) — reglas 5e 2014.

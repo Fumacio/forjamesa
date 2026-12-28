@@ -4,6 +4,8 @@ import type { Campaign, Character, Monster, Token, TurnState } from './types.ts'
 import { classLevels, levelIn, norm } from './classes.ts';
 import { abilityMod, proficiencyBonus } from './rules.ts';
 import { findMonster } from './srd.ts';
+import { pathCost } from './zones.ts';
+import { readAction } from './monsterActions.ts';
 
 export type Cost = 'accion' | 'adicional' | 'reaccion' | 'libre';
 export const COST_LABEL: Record<Cost, string> = { accion: 'Acción', adicional: 'Adicional', reaccion: 'Reacción', libre: 'Gratis' };
@@ -18,8 +20,8 @@ export const turnOf = (t: Token): TurnState => t.turn ?? freshTurn();
 /** ¿Se aplican los límites a esta ficha? Solo en combate y si el DM no activó el modo libre. */
 export const limited = (c: Pick<Campaign, 'combat'>, t: Token) => c.combat.active && t.inCombat && !c.combat.free;
 
-const INCAPACITATED = ['Incapacitado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente'];
-const IMMOBILE = ['Agarrado', 'Apresado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente'];
+export const INCAPACITATED = ['Incapacitado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente', 'Desterrado'];
+const IMMOBILE = ['Desterrado', 'Agarrado', 'Apresado', 'Aturdido', 'Paralizado', 'Petrificado', 'Inconsciente'];
 const firstOf = (t: Token, names: string[]) => names.find((n) => t.conditions.includes(n));
 
 export const monsterOf = (c: Pick<Campaign, 'monsters'>, t: Token): Monster | undefined =>
@@ -38,6 +40,15 @@ export function parseFeet(text: string | number | undefined, fallback = 30): num
 
 export function speedOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): number {
   if (firstOf(t, IMMOBILE) || (t.maxHp > 0 && t.hp <= 0)) return 0;
+  const has = (n: string) => t.conditions.includes(n);
+  let n = Math.max(baseSpeed(c, t), has('Volando') ? 60 : 0);
+  if (has('Acelerado')) n *= 2;
+  if (has('Ralentizado')) n = Math.floor(n / 10) * 5;
+  if (has('Frenado')) n = Math.max(0, n - 10);
+  return n;
+}
+
+function baseSpeed(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token): number {
   const ch = characterOf(c, t);
   if (ch) return ch.speed;
   const m = monsterOf(c, t);
@@ -65,7 +76,8 @@ export function distanceFeet(a: Pick<Token, 'x' | 'y' | 'size'>, b: Pick<Token, 
   return Math.max(gap(a.x, a.size, b.x, b.size), gap(a.y, a.size, b.y, b.size)) * feet;
 }
 
-export const sideOf = (t: Token) => (t.kind === 'monster' ? 'enemigo' : 'aliado');
+export const isFoe = (t: Pick<Token, 'kind' | 'ally'>) => t.kind === 'monster' && !t.ally;
+export const sideOf = (t: Pick<Token, 'kind' | 'ally'>) => (isFoe(t) ? 'enemigo' : 'aliado');
 
 /** Motivo por el que la ficha no puede gastar ese recurso ahora (null = puede). */
 export function whyNot(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost): string | null {
@@ -74,23 +86,49 @@ export function whyNot(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost): strin
   if (bad) return `${t.name} no puede actuar: está ${bad.toLowerCase()}`;
   if (t.maxHp > 0 && t.hp <= 0) return `${t.name} está a 0 PG`;
   const turn = turnOf(t);
-  if (cost === 'reaccion') return turn.reaction ? `${t.name} ya gastó su reacción (la recupera al empezar su turno)` : null;
+  const slow = t.conditions.includes('Ralentizado');
+  if (cost === 'reaccion') return turn.reaction ? `${t.name} ya gastó su reacción (la recupera al empezar su turno)` : slow ? `${t.name} está ralentizado: no tiene reacciones` : null;
   if (c.combat.turnTokenId !== t.id) return `No es el turno de ${t.name}`;
+  if (slow && (cost === 'accion' ? turn.bonus : turn.action)) return `${t.name} está ralentizado: acción o adicional, no las dos`;
   if (cost === 'adicional') return turn.bonus ? `${t.name} ya gastó su acción adicional este turno` : null;
   return turn.action && turn.extraActions <= 0 ? `${t.name} ya gastó su acción este turno` : null;
 }
 
+/** Armas con las que se puede pelear a dos manos. */
+const LIGHT = /\b(daga|espada corta|cimitarra|hacha de mano|martillo ligero|hoz|garrote|kukri|sai|kama|ligera|ligero)/;
+export const isLight = (a: Pick<AttackOption, 'name' | 'reach'>) => LIGHT.test(norm(a.name)) && !/ballesta/.test(norm(a.name));
+
+/** Acciones legendarias que le quedan hasta su próximo turno. */
+export function legendLeft(m: Monster | undefined, t: Token): number {
+  if (!m?.actions.some((a) => /legendaria/i.test(a.name))) return 0;
+  return Math.max(0, Number(/(\d) acciones legendarias/i.exec(m.traits)?.[1] ?? 3) - (t.turn?.legend ?? 0));
+}
+
 /** Como `whyNot`, pero para un ataque: cuentan los golpes que quedan de la acción de atacar. */
-export function whyNotAttack(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost): string | null {
+export function whyNotAttack(c: Pick<Campaign, 'combat' | 'monsters' | 'characters'>, t: Token, cost: Cost, a?: AttackOption): string | null {
+  if (t.summon?.calm) return `${t.name} no puede atacar`;
   if (!limited(c, t)) return null;
   const turn = turnOf(t);
+  if (a?.legend) {
+    if (c.combat.turnTokenId === t.id) return 'Las acciones legendarias se usan al final del turno de otra criatura';
+    if (firstOf(t, INCAPACITATED) || t.hp <= 0) return `${t.name} no puede actuar`;
+    return legendLeft(monsterOf(c, t), t) < a.legend ? `${t.name} no tiene acciones legendarias` : null;
+  }
+  if (a?.bonus && cost === 'accion') return `${a.name} se usa como acción adicional`;
   if (c.combat.turnTokenId === t.id && !firstOf(t, INCAPACITATED) && t.hp !== 0) {
     if (cost === 'accion' && turn.attacks > 0) return null;
     if (cost === 'adicional' && turn.bonusAttacks > 0) return null;
   }
   const why = whyNot(c, t, cost);
   if (why) return why;
-  return cost === 'adicional' && !turn.attacked ? 'El ataque adicional exige haber atacado antes con la acción' : null;
+  if (cost !== 'adicional' || a?.bonus) return null;
+  if (!turn.attacked) return 'El ataque adicional exige haber atacado antes con la acción';
+  if (!a) return null;
+  // Artes marciales, dos armas ligeras o el rasgo que lo dé (ráfaga, frenesí…)
+  const ch = characterOf(c, t);
+  if (ch && levelIn(ch, 'monje') && a.reach <= 5 && (a.id === 'desarmado' || /desarmad|puñ/i.test(a.name))) return null;
+  if (turn.light && isLight(a) && a.reach <= 10) return null;
+  return 'Como acción adicional solo van un arma ligera (tras atacar con otra ligera), el golpe desarmado de un monje o lo que dé un rasgo';
 }
 
 const NUM: Record<string, number> = { un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7 };
@@ -158,6 +196,8 @@ export interface AttackOption {
   reach: number;
   max: number;
   text: string;
+  bonus?: boolean; // se usa como acción adicional
+  legend?: number; // acciones legendarias que cuesta
 }
 
 const damageTypeOf = (text: string) => /(contundente|cortante|perforante|fuego|frío|relámpago|trueno|ácido|veneno|necrótico|radiante|psíquico|fuerza)/i.exec(text)?.[1].toLowerCase() ?? '';
@@ -179,7 +219,7 @@ export function attacksOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token
   }
   return (monsterOf(c, t)?.actions ?? [])
     .filter((a) => a.toHit !== undefined)
-    .map((a) => ({ id: a.name, name: a.name, toHit: a.toHit!, damage: a.damage ?? '', damageType: damageTypeOf(a.text), text: a.text, ...attackRange({ text: a.text || 'cuerpo a cuerpo' }) }));
+    .map((a) => ({ bonus: readAction(a).cost === 'adicional' || undefined, legend: readAction(a).legend || undefined, id: a.name, name: a.name, toHit: a.toHit!, damage: a.damage ?? '', damageType: damageTypeOf(a.text), text: a.text, ...attackRange({ text: a.text || 'cuerpo a cuerpo' }) }));
 }
 
 /** Ventaja y desventaja que salen de los estados, la distancia y el alcance. */
@@ -189,6 +229,8 @@ export function attackEdge(c: Table, a: Token, b: Token, reach: number): { adv: 
   const d = distanceFeet(a, b, c.map.feetPerCell);
   const ranged = reach > 10;
   const has = (t: Token, n: string) => t.conditions.includes(n);
+  if (!ranged && has(a, 'Temerario')) adv.push('ataque temerario');
+  if (has(b, 'Temerario')) adv.push(`${b.name} atacó temerario`);
   for (const n of ['Cegado', 'Envenenado', 'Asustado', 'Apresado', 'Derribado']) if (has(a, n)) dis.push(`${a.name} ${n.toLowerCase()}`);
   for (const n of ['Invisible', 'Escondido', 'Ayudado']) if (has(a, n)) adv.push(`${a.name} ${n.toLowerCase()}`);
   for (const n of ['Cegado', 'Aturdido', 'Paralizado', 'Inconsciente', 'Petrificado', 'Apresado', 'Iluminado']) if (has(b, n)) adv.push(`${b.name} ${n.toLowerCase()}`);
@@ -201,6 +243,14 @@ export function attackEdge(c: Table, a: Token, b: Token, reach: number): { adv: 
 
 export const canReact = (c: Pick<Campaign, 'combat'>, t: Token) => t.hp > 0 && !firstOf(t, INCAPACITATED) && whyNot(c, t, 'reaccion') === null;
 
+/** Clase de armadura con lo que suman o quitan los conjuros y estados. */
+export function acOf(c: Pick<Campaign, 'characters'>, t: Token): number {
+  const has = (n: string) => t.conditions.includes(n);
+  const ch = characterOf(c, t);
+  const base = has('Armadura de mago') && ch ? Math.max(t.ac, 13 + abilityMod(ch.abilities.dex)) : t.ac;
+  return base + (has('Escudo') ? 5 : 0) + (has('Protegido') ? 2 : 0) + (has('Acelerado') ? 2 : 0) - (has('Ralentizado') ? 2 : 0);
+}
+
 /** Acciones básicas que tiene cualquier criatura. */
 export const BASIC_ACTIONS: { id: string; name: string; text: string }[] = [
   { id: 'esprintar', name: 'Esprintar', text: 'Sumas tu velocidad al movimiento de este turno.' },
@@ -210,7 +260,8 @@ export const BASIC_ACTIONS: { id: string; name: string; text: string }[] = [
   { id: 'esconderse', name: 'Esconderse', text: 'Tiras Sigilo; si nadie te ve, tu próximo ataque tiene ventaja.' },
   { id: 'agarrar', name: 'Agarrar', text: 'Atletismo contra Atletismo o Acrobacias de una criatura a 5 pies.' },
   { id: 'empujar', name: 'Empujar', text: 'Atletismo contra Atletismo o Acrobacias: la derribas o la alejas 5 pies.' },
-  { id: 'preparar', name: 'Preparar', text: 'Dejas lista una acción que harás como reacción cuando pase lo que digas.' },
+  { id: 'preparar', name: 'Preparar', text: 'Dejas listo un ataque: hasta tu próximo turno puedes hacerlo con tu reacción.' },
+  { id: 'zafarse', name: 'Zafarse', text: 'Fuerza o Destreza para soltarte si estás agarrado o apresado.' },
   { id: 'usar', name: 'Usar objeto', text: 'Bebes una poción, abres un mecanismo, usas un objeto.' },
 ];
 
@@ -222,4 +273,4 @@ export function dragLimit(c: Pick<Campaign, 'characters' | 'monsters' | 'combat'
 }
 
 /** Pies que cuesta llevar la ficha de una casilla a otra. */
-export const moveCost = (c: Pick<Campaign, 'map'>, t: Token, dx: number, dy: number) => Math.max(Math.abs(dx), Math.abs(dy)) * c.map.feetPerCell * moveFactor(t);
+export const moveCost = (c: Pick<Campaign, 'map' | 'effects'> & { tokens?: Token[] }, t: Token, dx: number, dy: number) => pathCost(c, t, t.x + dx, t.y + dy);

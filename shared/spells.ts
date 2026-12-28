@@ -28,8 +28,46 @@ export interface Spell {
   rounds?: number;
   concentration?: boolean;
   radius?: number; // pies, para dibujar el área
+  // ---------- Lo que sigue después de lanzarlo ----------
+  zone?: ZoneRule;
+  use?: UseRule;
+  again?: boolean; // repite la salvación al final de cada turno
+  mark?: string; // dado extra de daño contra quien quedó marcado
+  summon?: SummonOption[];
+  calm?: boolean; // lo invocado no puede atacar
+  teleport?: boolean; // el lanzador aparece en el punto elegido
+  pool?: string; // duerme criaturas hasta agotar estos PG
+  drain?: boolean; // cura la mitad del daño
+  noReact?: boolean; // quien lo recibe pierde la reacción
+  cures?: string[]; // estados que quita
+  special?: 'contrahechizo' | 'disipar' | 'revivir' | 'estabilizar';
   fx: 'proyectil' | 'onda' | 'aura';
   color: string;
+}
+
+/** Cuándo afecta una zona: al aparecer, al entrar, al empezar o terminar el turno dentro, o por cada casilla andada. */
+export type ZoneMoment = 'lanzar' | 'entrar' | 'inicio' | 'fin' | 'paso';
+export interface ZoneRule {
+  on: ZoneMoment[];
+  follow?: boolean; // aura alrededor del lanzador
+  foes?: boolean; // los aliados se salvan, salvo que se los incluya
+  hard?: boolean; // terreno difícil (o media velocidad): cada pie cuesta dos
+  dark?: boolean;
+  silent?: boolean;
+  stun?: boolean; // quien falla pierde su acción
+}
+/** Cómo se vuelve a usar en turnos siguientes. */
+export interface UseRule {
+  cost: 'accion' | 'adicional';
+  kind: 'repetir' | 'mover' | 'marcar' | 'esprintar';
+  range: number;
+  same?: boolean; // solo sobre el mismo objetivo
+  label: string;
+}
+export interface SummonOption {
+  monster: string;
+  n: number;
+  label: string;
 }
 
 export const SPELLS: Spell[] = [
@@ -134,10 +172,104 @@ S('curar-heridas-en-masa', 'Curar heridas en masa', 5, 'Acción', 60, 'varios', 
 S('descarga-de-llamas', 'Descarga de llamas', 5, 'Acción', 60, 'varios', 'onda', '#ffb04a', 'Columna de fuego divino de 10 pies de radio.', save('dex', 'mitad', { damage: '8d6', damageType: 'fuego y radiante', up: 1, radius: 10 }));
 S('desintegrar', 'Desintegrar', 6, 'Acción', 60, 'uno', 'proyectil', '#7aff5a', 'Rayo que reduce a polvo.', save('dex', 'nada', { damage: '10d6+40', damageType: 'fuerza', up: 3 }));
 
+// ---------- Conjuros con zona, repetición o invocación ----------
+S('nube-de-oscurecimiento', 'Nube de oscurecimiento', 1, 'Acción', 120, 'yo', 'onda', '#a9b4c0', 'Niebla en 20 pies de radio: dentro nadie ve bien.', { concentration: true, radius: 20 });
+S('escudo-de-la-fe', 'Escudo de la fe', 1, 'Adicional', 60, 'uno', 'aura', '#ffe9a8', '+2 a la CA del objetivo.', { condition: 'Protegido', concentration: true });
+S('orden-imperiosa', 'Orden imperiosa', 1, 'Acción', 60, 'varios', 'aura', '#e0c060', 'Una palabra: quien falla se tira al suelo y pierde su turno.', save('wis', 'nada', { max: 1, maxUp: 1, condition: 'Derribado', fail: 'obedece la orden' }));
+S('flecha-acida', 'Flecha ácida', 2, 'Acción', 90, 'uno', 'proyectil', '#b8e03a', 'Dardo de ácido.', hit('4d4', 'ácido', 1));
+S('esfera-flamigera', 'Esfera flamígera', 2, 'Acción', 60, 'varios', 'onda', '#ff7a2a', 'Bola de fuego rodante: quema a quien termina su turno a 5 pies. La mueves 30 pies como acción adicional.', save('dex', 'mitad', { damage: '2d6', damageType: 'fuego', up: 1, concentration: true, rounds: 10 }));
+S('nube-de-dagas', 'Nube de dagas', 2, 'Acción', 60, 'varios', 'onda', '#cfd6e0', 'Dagas que giran en una casilla y cortan a quien entra o empieza su turno ahí.', { damage: '4d4', damageType: 'cortante', up: 2, concentration: true, rounds: 10 });
+S('crecimiento-espinoso', 'Crecimiento espinoso', 2, 'Acción', 150, 'varios', 'onda', '#6a9a3a', 'Espinas en 20 pies de radio: terreno difícil y 2d4 por cada 5 pies que se camina dentro.', { damage: '2d4', damageType: 'perforante', radius: 20, concentration: true });
+S('nube-apestosa', 'Nube apestosa', 3, 'Acción', 90, 'varios', 'onda', '#a8b84a', 'Gas en 20 pies de radio: quien empieza su turno dentro y falla pierde la acción.', save('con', 'nada', { fail: 'pierde su acción entre arcadas', radius: 20, concentration: true, rounds: 10 }));
+S('hambre-de-hadar', 'Hambre de Hadar', 3, 'Acción', 150, 'varios', 'onda', '#4a3a7a', 'Vacío helado en 20 pies de radio: 2d6 al empezar el turno dentro. Terreno difícil y oscuridad.', { damage: '2d6', damageType: 'frío', radius: 20, concentration: true, rounds: 10 });
+S('llamar-al-relampago', 'Llamar al relámpago', 3, 'Acción', 120, 'varios', 'onda', '#7fc4ff', 'Un rayo cae en 5 pies de radio, y otro cada turno como acción.', save('dex', 'mitad', { damage: '3d10', damageType: 'relámpago', up: 1, radius: 5, concentration: true, rounds: 100 }));
+S('muro-de-fuego', 'Muro de fuego', 4, 'Acción', 120, 'varios', 'onda', '#ff5a1f', 'Muro de 60 pies de largo que corta el paso: quema al aparecer, al cruzarlo y al terminar el turno dentro.', save('dex', 'mitad', { damage: '5d8', damageType: 'fuego', up: 1, concentration: true, rounds: 10 }));
+S('invisibilidad-mejorada', 'Invisibilidad mejorada', 4, 'Acción', 5, 'uno', 'aura', '#d8e8f0', 'Invisible aunque ataque o lance conjuros.', { condition: 'Invisible', concentration: true, rounds: 10 });
+S('marchitar', 'Marchitar', 4, 'Acción', 30, 'uno', 'proyectil', '#7a6a4a', 'Seca la humedad del cuerpo.', save('con', 'mitad', { damage: '8d8', damageType: 'necrótico', up: 1 }));
+S('nube-aniquiladora', 'Nube aniquiladora', 5, 'Acción', 120, 'varios', 'onda', '#9acb4a', 'Niebla venenosa en 20 pies de radio.', save('con', 'mitad', { damage: '5d8', damageType: 'veneno', up: 1, radius: 20, concentration: true, rounds: 100 }));
+S('plaga-de-insectos', 'Plaga de insectos', 5, 'Acción', 300, 'varios', 'onda', '#8a7a3a', 'Enjambre en 20 pies de radio: terreno difícil y mordeduras.', save('con', 'mitad', { damage: '4d10', damageType: 'perforante', up: 1, radius: 20, concentration: true, rounds: 100 }));
+S('dedo-de-la-muerte', 'Dedo de la muerte', 7, 'Acción', 60, 'uno', 'proyectil', '#6a3a7a', 'Energía negativa.', save('con', 'mitad', { damage: '7d8+30', damageType: 'necrótico' }));
+S('encontrar-familiar', 'Encontrar familiar', 1, '1 minuto', 10, 'yo', 'aura', '#c0d8ff', 'Un espíritu con forma de animal te sirve. No ataca, pero explora y ayuda.');
+S('encontrar-corcel', 'Encontrar corcel', 2, '1 minuto', 30, 'yo', 'aura', '#fff0b0', 'Una montura espiritual leal.');
+S('invocar-animales', 'Invocar animales', 3, 'Acción', 60, 'yo', 'aura', '#a8d870', 'Espíritus feéricos con forma de bestia pelean por ti.', { concentration: true });
+S('animar-a-los-muertos', 'Animar a los muertos', 3, '1 minuto', 10, 'yo', 'aura', '#8fbf8a', 'Huesos o cadáveres que obedecen tus órdenes.');
+S('invocar-muerto-viviente', 'Invocar muerto viviente', 3, 'Acción', 90, 'yo', 'aura', '#8fd0b8', 'Un espíritu no muerto pelea por ti (con las estadísticas del SRD).', { concentration: true });
+S('invocar-seres-del-bosque', 'Invocar seres del bosque', 4, 'Acción', 60, 'yo', 'aura', '#b8e08a', 'Criaturas feéricas acuden a tu llamada.', { concentration: true });
+S('invocar-elemental', 'Invocar elemental', 5, '1 minuto', 90, 'yo', 'aura', '#ffb36b', 'Un elemental a tus órdenes mientras te concentres.', { concentration: true });
+
+const pets = (...list: [string, number, string][]): SummonOption[] => list.map(([m, n, label]) => ({ monster: `srd-${m}`, n, label }));
+/** Reglas añadidas a los conjuros de arriba. */
+const RULES: Record<string, Partial<Spell>> = {
+  'contacto-electrizante': { noReact: true },
+  'rayo-de-escarcha': { condition: 'Frenado', rounds: 1 },
+  estabilizar: { special: 'estabilizar' },
+  dormir: { pool: '5d8', condition: 'Inconsciente', rounds: 10 },
+  'armadura-de-mago': { condition: 'Armadura de mago' },
+  heroismo: { condition: 'Heroico', rounds: 10 },
+  maleficio: { mark: '1d6', use: { cost: 'adicional', kind: 'marcar', range: 90, label: 'Pasar la maldición' } },
+  'marca-del-cazador': { mark: '1d6', use: { cost: 'adicional', kind: 'marcar', range: 90, label: 'Pasar la marca' } },
+  'retirada-expeditiva': { rounds: 100, use: { cost: 'adicional', kind: 'esprintar', range: 0, label: 'Esprintar' } },
+  grasa: { rounds: 10, zone: { on: ['lanzar', 'entrar', 'fin'], hard: true } },
+  enredar: { rounds: 10, zone: { on: ['lanzar'], hard: true } },
+  telarana: { text: 'Cubo de 20 pies de telarañas: terreno difícil. Quien entra o empieza su turno ahí y falla queda apresado.', zone: { on: ['entrar', 'inicio'], hard: true } },
+  silencio: { target: 'many', rounds: 100, text: 'Esfera de 20 pies sin sonido: dentro no se pueden lanzar conjuros.', zone: { on: [], silent: true } },
+  oscuridad: { target: 'many', rounds: 100, zone: { on: [], dark: true } },
+  'nube-de-oscurecimiento': { target: 'many', zone: { on: [], dark: true } },
+  'rayo-lunar': { rounds: 10, text: 'Columna de luz de 5 pies de radio: daña a quien entra o empieza su turno en ella. La mueves 60 pies como acción.', zone: { on: ['entrar', 'inicio'] }, use: { cost: 'accion', kind: 'mover', range: 60, label: 'Mover el rayo' } },
+  'espiritus-guardianes': {
+    range: 0, rounds: 100, text: 'Espíritus en un radio de 15 pies que se mueve contigo. Los enemigos avanzan a media velocidad y reciben el daño al entrar o al empezar su turno dentro.',
+    zone: { on: ['entrar', 'inicio'], follow: true, foes: true, hard: true },
+  },
+  'esfera-flamigera': { zone: { on: ['fin'] }, use: { cost: 'adicional', kind: 'mover', range: 30, label: 'Mover la esfera' } },
+  'nube-de-dagas': { zone: { on: ['entrar', 'inicio'] } },
+  'crecimiento-espinoso': { rounds: 100, zone: { on: ['paso'], hard: true } },
+  'nube-apestosa': { zone: { on: ['inicio'], stun: true } },
+  'hambre-de-hadar': { zone: { on: ['inicio'], hard: true, dark: true } },
+  'nube-aniquiladora': { zone: { on: ['entrar', 'inicio'] } },
+  'plaga-de-insectos': { zone: { on: ['lanzar', 'entrar', 'fin'], hard: true } },
+  'muro-de-fuego': { zone: { on: ['lanzar', 'entrar', 'fin'] } },
+  'llamar-al-relampago': { use: { cost: 'accion', kind: 'repetir', range: 120, label: 'Otro rayo' } },
+  'arma-espiritual': { rounds: 10, use: { cost: 'adicional', kind: 'repetir', range: 60, label: 'Atacar con el arma' } },
+  'calentar-metal': { rounds: 10, use: { cost: 'adicional', kind: 'repetir', range: 60, same: true, label: 'Volver a quemar' } },
+  'toque-vampirico': { rounds: 10, drain: true, use: { cost: 'accion', kind: 'repetir', range: 5, label: 'Otro toque' } },
+  'inmovilizar-persona': { again: true },
+  'ceguera-sordera': { again: true },
+  ralentizar: { again: true },
+  'patron-hipnotico': {},
+  'paso-brumoso': { range: 30, target: 'many', teleport: true, text: 'Te teletransportas hasta 30 pies a un lugar que veas, sin provocar ataques.' },
+  'restablecimiento-menor': { cures: ['Cegado', 'Ensordecido', 'Paralizado', 'Envenenado'] },
+  contrahechizo: { special: 'contrahechizo', text: 'Cuando alguien a 60 pies lanza un conjuro, lo interrumpes: seguro hasta el nivel del espacio que gastes; más alto, con una prueba.' },
+  'disipar-magia': { special: 'disipar', text: 'Termina los conjuros activos sobre el objetivo: seguro hasta el nivel del espacio; más altos, con una prueba.' },
+  revivir: { special: 'revivir' },
+  destierro: { condition: 'Desterrado', rounds: 10 },
+  volar: { condition: 'Volando' },
+  'encontrar-familiar': { target: 'many', calm: true, summon: pets(['buho', 1, 'Búho'], ['gato', 1, 'Gato'], ['cuervo', 1, 'Cuervo'], ['halcon', 1, 'Halcón'], ['murcielago', 1, 'Murciélago'], ['arana', 1, 'Araña'], ['rata', 1, 'Rata']) },
+  'encontrar-corcel': { target: 'many', summon: pets(['caballo-de-guerra', 1, 'Caballo de guerra'], ['lobo-terrible', 1, 'Lobo terrible']) },
+  'invocar-animales': { target: 'many', rounds: 600, summon: pets(['oso-polar', 1, '1 oso polar'], ['oso-pardo', 2, '2 osos pardos'], ['lobo-terrible', 2, '2 lobos terribles'], ['lobo', 8, '8 lobos']) },
+  'animar-a-los-muertos': { target: 'many', summon: pets(['esqueleto', 1, 'Esqueleto'], ['zombi', 1, 'Zombi']) },
+  'invocar-muerto-viviente': { target: 'many', rounds: 600, summon: pets(['necrofago', 1, 'Necrófago'], ['sombra', 1, 'Sombra'], ['espectro', 1, 'Espectro']) },
+  'invocar-seres-del-bosque': { target: 'many', rounds: 600, summon: pets(['driade', 1, 'Dríade'], ['satiro', 4, '4 sátiros'], ['perro-intermitente', 8, '8 perros intermitentes']) },
+  'invocar-elemental': { target: 'many', rounds: 600, summon: pets(['elemental-de-fuego', 1, 'De fuego'], ['elemental-de-agua', 1, 'De agua'], ['elemental-de-aire', 1, 'De aire'], ['elemental-de-tierra', 1, 'De tierra']) },
+};
+for (const s of SPELLS) Object.assign(s, RULES[s.id]);
+
 export const SPELL_BY_ID = new Map(SPELLS.map((s) => [s.id, s]));
 
-/** Reglas de un conjuro de la ficha: las de la biblioteca o las importadas con él. */
-export const spellOf = (s: CharSpell): Spell | undefined => SPELL_BY_ID.get(s.id) ?? s.data;
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)|\*/g, '').trim();
+const BY_NAME = new Map(SPELLS.map((s) => [plain(s.name), s]));
+// El mismo conjuro según la traducción
+for (const [other, id] of Object.entries({
+  bendicion: 'bendecir', enmaranar: 'enredar', enmarañar: 'enredar', maraña: 'enredar', 'golpe flamigero': 'descarga-de-llamas', 'escudo de fe': 'escudo-de-la-fe', 'sordera/ceguera': 'ceguera-sordera',
+  'agarre electrizante': 'contacto-electrizante', 'crear llama': 'producir-llama', 'conjurar elemental': 'invocar-elemental', 'conjurar animales': 'invocar-animales', 'burla danina': 'burla-cruel',
+  'guardianes espirituales': 'espiritus-guardianes', 'espiritus guardianes': 'espiritus-guardianes', 'encontrar un familiar': 'encontrar-familiar', 'inmovilizar monstruo': 'inmovilizar-persona',
+  'conjurar criaturas del bosque': 'invocar-seres-del-bosque', 'nube de niebla': 'nube-de-oscurecimiento', 'crecimiento de espinas': 'crecimiento-espinoso', 'marca del cazador': 'marca-del-cazador',
+  'convocar muerto viviente': 'invocar-muerto-viviente', 'animar muertos': 'animar-a-los-muertos', 'palabra curativa': 'palabra-de-curacion', 'palabra sanadora': 'palabra-de-curacion',
+}))
+  BY_NAME.set(plain(other), SPELL_BY_ID.get(id)!);
+export const spellByName = (name: string): Spell | undefined => BY_NAME.get(plain(name));
+
+/** Reglas de un conjuro de la ficha: las de la biblioteca (por id o por nombre) o las importadas con él. */
+export const spellOf = (s: CharSpell): Spell | undefined => SPELL_BY_ID.get(s.id) ?? (s.data && !s.id.startsWith('hb') ? spellByName(s.data.name) : undefined) ?? s.data;
 
 const DICE = /^\d{1,2}d\d{1,3}([+-]\d{1,3})?$/;
 /** Deja un conjuro importado en la forma que espera el motor (null si no sirve). */
@@ -159,10 +291,10 @@ export function cleanSpell(d: unknown): Spell | null {
   };
 }
 
-type Caster = Pick<Character, 'abilities' | 'level' | 'spellAbility'>;
+type Caster = Pick<Character, 'abilities' | 'level' | 'spellAbility' | 'fixed'>;
 export const spellMod = (c: Caster) => abilityMod(c.abilities[c.spellAbility ?? 'int']);
-export const spellAttack = (c: Caster) => spellMod(c) + proficiencyBonus(c.level);
-export const spellDc = (c: Caster) => 8 + spellAttack(c);
+export const spellAttack = (c: Caster) => c.fixed?.atk ?? spellMod(c) + proficiencyBonus(c.level);
+export const spellDc = (c: Caster) => c.fixed?.dc ?? 8 + spellAttack(c);
 
 export const maxTargets = (s: Spell, slot: number) =>
   s.target === 'many' ? (s.max ? s.max + (s.maxUp ?? 0) * Math.max(0, slot - s.level) : 20) : 1;
@@ -176,3 +308,6 @@ export function spellDice(s: Spell, slot: number, c: Caster): string {
   const mod = s.heal ? spellMod(c) : 0;
   return `${n}${m[2]}${m[3]}${mod > 0 ? `+${mod}` : mod < 0 ? mod : ''}`;
 }
+
+/** Reacciones que la mesa pregunta sola cuando se da el caso: no se lanzan a mano en combate. */
+export const PROMPTED = ['escudo', 'absorber-elementos', 'reprension-infernal', 'contrahechizo'];

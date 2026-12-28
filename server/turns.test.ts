@@ -65,7 +65,11 @@ test('el movimiento no pasa de la velocidad y se puede deshacer', () => {
   const { go, fails, sara, ogro, c } = fight();
   fails({ type: 'token/move', id: ogro.id, x: 8, y: 5 }, /No es el turno/);
   go({ type: 'token/move', id: sara.id, x: 5, y: 10 }, ana); // 25 pies
-  assert.ok(c.chat.some((m) => /ataque de oportunidad de Ogro/.test(m.text)));
+  // El ogro puede golpear antes de que se aleje: el movimiento espera la respuesta del DM
+  assert.match(c.pending!.text, /se aleja de Ogro sin retirarse/);
+  assert.deepEqual([sara.x, sara.y], [5, 5]);
+  go({ type: 'reaction/answer', id: c.pending!.id, option: null, auto: 'nunca' });
+  assert.deepEqual([sara.x, sara.y], [5, 10]);
   fails({ type: 'token/move', id: sara.id, x: 5, y: 15 }, /quedan 20/, ana);
   go({ type: 'turn/undoMove', tokenId: sara.id }, ana);
   assert.deepEqual([sara.x, sara.y, sara.turn!.moved], [5, 5, 0]);

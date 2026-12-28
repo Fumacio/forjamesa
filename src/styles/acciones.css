@@ -106,6 +106,75 @@
 @keyframes fx-ring { from { opacity: 0.95; transform: scale(0.25); } 60% { opacity: 0.8; } to { opacity: 0; transform: scale(1); } }
 @keyframes fx-bolt { from { opacity: 1; transform: none; } to { opacity: 1; transform: translate(var(--dx), var(--dy)); } }
 @keyframes fx-fade { from { opacity: 0.8; } to { opacity: 0; } }
+.fx-arrow { position: absolute; border-radius: 1px; opacity: 0; translate: -50% -50%; background: linear-gradient(90deg, #f3e7cf 0 12%, #8a6a44 12% 88%, #e8e4da 88%); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); animation: fx-arrow 0.42s linear; }
+@keyframes fx-arrow { from { opacity: 1; transform: rotate(var(--turn)); } to { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } }
+.fx-spark { position: absolute; border-radius: 50%; opacity: 0; translate: -50% -50%; background: radial-gradient(circle, #fff 15%, var(--spell) 60%); box-shadow: 0 0 9px var(--spell); animation: fx-spark 0.8s cubic-bezier(0.23, 1, 0.32, 1); }
+.fx-spark.late { animation-delay: 0.42s; }
+@keyframes fx-spark { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); } }
+.fx-lightning { position: absolute; inset: 0; overflow: visible; }
+.fx-lightning path { fill: none; stroke: #eaf6ff; stroke-linejoin: round; filter: drop-shadow(0 0 6px var(--spell)) drop-shadow(0 0 14px var(--spell)); opacity: 0; animation: fx-lightning 0.55s linear; }
+@keyframes fx-lightning { 0% { opacity: 1; } 25% { opacity: 0.2; } 40% { opacity: 1; } 65% { opacity: 0.5; } 100% { opacity: 0; } }
+.fx-slash { position: absolute; overflow: visible; opacity: 0; animation: fx-slash 0.34s cubic-bezier(0.23, 1, 0.32, 1); }
+.fx-slash path { fill: #fff6e0; filter: drop-shadow(0 0 5px rgba(255, 240, 200, 0.9)); }
+@keyframes fx-slash { from { opacity: 1; transform: rotate(-70deg) scale(0.9); } 60% { opacity: 0.95; } to { opacity: 0; transform: rotate(45deg) scale(1.06); } }
+
+/* Zonas de conjuros que siguen en el mapa */
+.zones { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.zone { animation: zone-in 0.3s ease-out; }
+@keyframes zone-in { from { opacity: 0; } }
+.zone-fill { fill: color-mix(in srgb, var(--spell) 24%, transparent); }
+.zone-edge { fill: none; stroke: var(--spell); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 5px var(--spell)); }
+.zone-mote { fill: color-mix(in srgb, var(--spell) 70%, #fff); opacity: 0.35; transform-box: fill-box; transform-origin: center; animation: zone-mote 3s ease-in-out infinite; }
+@keyframes zone-mote { 0%, 100% { opacity: 0.18; transform: translateY(5px); } 50% { opacity: 0.62; transform: translateY(-5px); } }
+.zone-mote.lone { animation-name: zone-lone; }
+@keyframes zone-lone { 0%, 100% { opacity: 0.85; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-4px); } }
+.zone.dark .zone-fill { fill: rgba(10, 7, 18, 0.62); }
+.zone text { fill: #fdf4dc; font-family: var(--display); text-anchor: middle; paint-order: stroke; stroke: rgba(20, 13, 8, 0.85); stroke-width: 4px; }
+
+/* Sello de cada conjuro */
+.spell-glyph { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--spell) 55%, #4a3a4e), color-mix(in srgb, var(--spell) 22%, #1c140f) 72%); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--spell) 65%, #2a1e16), 0 1px 3px rgba(30, 18, 8, 0.4); }
+.spell-glyph svg { width: 19px; height: 19px; fill: color-mix(in srgb, var(--spell) 45%, #fff); }
+.act-card.with-icon { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 9px; align-items: center; border-left-width: 1px; padding-left: 8px; }
+.act-card.with-icon > :not(.spell-glyph) { grid-column: 2; }
+.act-card.with-icon > .spell-glyph { grid-row: 1 / span 3; }
+.act-card.off .spell-glyph { filter: grayscale(0.7); opacity: 0.6; }
+
+/* Conjuros activos */
+.fx-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; align-self: stretch; }
+.fx-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 2px 3px 2px 10px; border: 1px solid var(--rule); border-radius: 15px; background: color-mix(in srgb, var(--spell) 20%, var(--vellum-3)); font: 14px var(--ui); }
+.fx-chip b { font: 16px var(--display); }
+.fx-chip small { color: var(--ink-soft); font-size: 12.5px; }
+.fx-use { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 1px 9px; border: 1px solid var(--verdigris); border-radius: 12px; background: var(--verdigris); color: #f3ead2; font: 600 13px var(--ui); cursor: pointer; }
+.fx-use:disabled { background: transparent; border-color: var(--rule); color: var(--ink-soft); cursor: not-allowed; }
+.fx-use .cost-mark { --mk: #fff; width: 9px; height: 9px; }
+.fx-use:disabled .cost-mark { --mk: var(--ink-soft); }
+.fx-end { width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; }
+.fx-end:hover { background: rgba(155, 42, 32, 0.14); color: var(--rubric); }
+.aim-pick { padding: 5px 8px; font: 15px var(--ui); }
+.auto-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; align-self: stretch; }
+.tt-legend { font: 600 13px var(--ui); color: var(--gilt); }
+
+/* Ventana de reacción */
+.react-card, .react-wait { position: fixed; left: 50%; z-index: 90; transform: translateX(-50%); }
+.react-card { top: 92px; width: min(480px, calc(100vw - 20px)); max-height: calc(100dvh - 180px); overflow: auto; display: flex; flex-direction: column; gap: 11px; padding: 15px 16px 14px; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 0 0 3px #7a4fb5, 0 18px 50px rgba(12, 7, 3, 0.65); animation: react-in 0.22s cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes react-in { from { opacity: 0; transform: translate(-50%, -14px) scale(0.97); } }
+.react-head { display: flex; gap: 12px; align-items: flex-start; }
+.react-head small { font: 600 13px var(--ui); color: #6a3fa6; }
+.react-head strong { display: block; font: 23px/1.15 var(--display); font-weight: 400; }
+.react-head p { margin: 3px 0 0; font: 15px/1.35 var(--ui); }
+.react-options { display: flex; flex-direction: column; gap: 6px; }
+.react-option { display: flex; flex-direction: column; gap: 1px; text-align: left; min-height: 48px; padding: 8px 13px; border: 1px solid #5d3a91; border-radius: 7px; background: #6a45a3; color: #fbf4ff; cursor: pointer; transition: background-color 140ms ease, transform 140ms ease-out; }
+.react-option b { font: 18px var(--display); }
+.react-option span { font: 14px/1.3 var(--ui); color: #ecdffb; }
+.react-option:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .react-option:hover { background: #7a52b8; } }
+.react-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font: 14px var(--ui); }
+.react-secs { font: 600 14px var(--ui); font-variant-numeric: tabular-nums; }
+.react-time { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #7a4fb5; transform-origin: left; animation: react-time var(--secs) linear forwards; }
+@keyframes react-time { to { transform: scaleX(0); } }
+.react-wait { top: 62px; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 16px); padding: 7px 15px; border-radius: 20px; background: rgba(28, 20, 15, 0.94); border: 1px solid #7a4fb5; color: #f1e4c6; font: 15px var(--ui); box-shadow: var(--lift); }
+@keyframes react-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .react-card { animation-name: react-fade; } .zone-mote, .fx-arrow, .fx-spark, .fx-lightning path { animation: none; } .fx-slash { animation-name: fx-fade; } }
 @media (prefers-reduced-motion: reduce) { .fx-ring { animation-name: fx-fade; } .fx-bolt { animation: none; } .spell-banner { animation-name: banner-fade; } }
 
 /* Tablero 3D */
@@ -181,3 +250,5 @@ kbd { font: 14px var(--ui); background: var(--vellum-3); border: 1px solid var(-
 }
 .token-float { position: absolute; top: 14px; left: 74px; width: min(310px, calc(100% - 88px)); border: 1px solid var(--rule); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - 28px); overflow: auto; background-color: var(--vellum); background-image: var(--paper); box-shadow: var(--lift); }
 .token-float strong { font: 21px var(--display); font-weight: 400; }
+.cast-warn { color: var(--rubric); font-weight: 600; }
+.phone .react-foot .btn { flex: 1 1 100%; min-height: 44px; }

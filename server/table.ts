@@ -2,7 +2,7 @@
 import { nanoid } from 'nanoid';
 import type { Action, Campaign, MapState, SavedMap, Token, Wall } from '../shared/types.ts';
 import { addItem, cleanCoins, cleanItem, COINS } from '../shared/items.ts';
-import { addCondition } from './spells.ts';
+import { addCondition } from './combat.ts';
 import { visibleCells } from '../shared/vision.ts';
 
 export interface TableDeps {
@@ -25,7 +25,7 @@ export const blankMap = (): MapState => ({
 
 // ---------- Mapas ----------
 
-const current = (c: Campaign): SavedMap => ({ id: (c.mapId ??= nanoid(8)), name: (c.mapName ??= 'Mapa 1'), map: c.map, tokens: c.tokens, combat: c.combat });
+const current = (c: Campaign): SavedMap => ({ id: (c.mapId ??= nanoid(8)), name: (c.mapName ??= 'Mapa 1'), map: c.map, tokens: c.tokens, combat: c.combat, effects: c.effects });
 
 /** Los datos de un personaje mandan sobre la ficha que quedó guardada en otro mapa. */
 function syncPcs(c: Campaign, tokens: Token[]) {
@@ -44,7 +44,8 @@ export function swapTo(c: Campaign, id: string): boolean {
   const next = c.maps?.find((m) => m.id === id);
   if (!next) return false;
   c.maps = [...c.maps!.filter((m) => m.id !== id), here];
-  Object.assign(c, { mapId: next.id, mapName: next.name, map: next.map, tokens: syncPcs(c, next.tokens), combat: next.combat });
+  Object.assign(c, { mapId: next.id, mapName: next.name, map: next.map, tokens: syncPcs(c, next.tokens), combat: next.combat, effects: next.effects });
+  if (!c.effects) delete c.effects;
   return true;
 }
 

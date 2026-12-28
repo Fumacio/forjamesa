@@ -19,6 +19,7 @@ const of = (id: string) => stacks.get(id) ?? stacks.set(id, { undo: [], redo: []
 const snapshot = (c: Campaign) => {
   const copy: Partial<Campaign> = { ...c };
   for (const k of KEEP) delete copy[k];
+  delete copy.pending;
   return JSON.stringify(copy);
 };
 function load(c: Campaign, data: string) {
@@ -28,6 +29,7 @@ function load(c: Campaign, data: string) {
 }
 
 function describe(c: Campaign, a: Action): string {
+  if (a.type === 'reaction/answer') return c.pending ? describe(c, c.pending.action) : 'reacción';
   const token = 'id' in a ? c.tokens.find((t) => t.id === a.id)?.name : 'tokenId' in a ? c.tokens.find((t) => t.id === a.tokenId)?.name : undefined;
   const who = token ?? ('characterId' in a ? c.characters.find((x) => x.id === a.characterId)?.name : undefined);
   const of = who ? ` de ${who}` : '';
@@ -45,6 +47,7 @@ function describe(c: Campaign, a: Action): string {
     case 'turn/act': case 'turn/spend': case 'turn/undoMove': return `acción${of}`;
     case 'feature/use': case 'resource/set': return `rasgo${of}`;
     case 'spell/cast': case 'spell/slot': return `conjuro${of}`;
+    case 'effect/use': case 'effect/end': return 'conjuro activo';
     case 'character/rest': return `descanso${of}`;
     case 'character/upsert': return `ficha de ${a.character.name}`;
     case 'character/delete': return `eliminar a ${c.characters.find((x) => x.id === a.id)?.name ?? 'un personaje'}`;

@@ -8,15 +8,19 @@ import { PROP_BY_ID } from '../shared/props.ts';
 import { skinById } from '../shared/diceSkins.ts';
 import { cleanSpell, SPELL_BY_ID } from '../shared/spells.ts';
 import { applyHomebrew, cleanEntry, emptyHomebrew, HB_KINDS } from '../shared/homebrew.ts';
-import { characterOf, freshTurn, limited } from '../shared/turns.ts';
+import { characterOf, freshTurn, isFoe, limited } from '../shared/turns.ts';
 import { cleanCoins, cleanItem } from '../shared/items.ts';
 import { inCells, visibleCells } from '../shared/vision.ts';
 import { resourcesOf } from '../shared/features.ts';
 import { CLASS_BY_ID, classLevels, levelIn } from '../shared/classes.ts';
-import { castSpell, rollSave } from './spells.ts';
+import { casterOf } from '../shared/casters.ts';
+import { castSpell } from './spells.ts';
+import { mindSharpener, rollSave, type TurnDeps } from './combat.ts';
+import { endEffect, endTurn, settle, startTurn, useEffect } from './effects.ts';
+import { askFor, askReaction, PAUSABLE, play } from './play.ts';
 import { pop, resetPops } from './pops.ts';
 import { explore, freeNear, onPartyMap, tableAction } from './table.ts';
-import { act, attack, moveToken, useFeature, type TurnDeps } from './turns.ts';
+import { act, attack, moveToken, useFeature } from './turns.ts';
 import { SCENE_BY_ID, TERRAINS, terrainUrl } from '../shared/terrains.ts';
 import { cleanLook } from '../shared/miniLook.ts';
 
@@ -153,7 +157,7 @@ function syncCharacterFromToken(c: Campaign, t: Token) {
   }
 }
 
-function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng) {
+function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng, d?: TurnDeps) {
   if (amount) pop(t, amount > 0 ? 'dano' : 'cura', amount > 0 ? `−${amount}` : `+${-amount}`);
   if (amount > 0) {
     let dmg = amount;
@@ -166,10 +170,14 @@ function applyDamage(c: Campaign, t: Token, amount: number, rng: Rng) {
     if (t.hp === 0 && before > 0) {
       log(c, `☠ ${t.name} cae a 0 PG.`);
       if (!t.conditions.includes('Inconsciente') && t.kind === 'pc') t.conditions.push('Inconsciente');
+    } else if (before === 0 && dmg > 0 && t.kind === 'pc' && t.deathSaves.fail < 3) {
+      t.deathSaves = { ...t.deathSaves, fail: t.deathSaves.fail + 1 };
+      sys(c, `${t.name} recibe daño estando a 0 PG: fallo de muerte ${t.deathSaves.fail}/3.`);
     }
     if (t.conditions.includes('Concentración')) {
       const dc = Math.max(10, Math.floor(amount / 2));
-      const s = t.hp ? rollSave(c, t, 'con', dc, rng) : null;
+      const s = t.hp ? rollSave(c, t, 'con', dc, rng, { d, why: 'Concentración' }) : null;
+      if (s && !s.ok && d && mindSharpener(c, t, `Concentración: ${s.text} contra CD ${dc}.`, d)) Object.assign(s, { ok: true, text: `${s.text} · Despejamentes` });
       if (!s?.ok) {
         t.conditions = t.conditions.filter((x) => x !== 'Concentración');
         if (t.condRounds) delete t.condRounds['Concentración'];
@@ -210,7 +218,23 @@ export function applyAction(c: Campaign, action: Action, actor: Actor, rng: Rng)
   ensureJournal(c);
   resetPops();
   // Los jugadores juegan en su mapa aunque el DM tenga otro delante
-  return actor.isGm ? run(c, action, actor, rng) : onPartyMap(c, () => run(c, action, actor, rng));
+  const here = <T>(who: Actor, fn: () => T) => (who.isGm ? fn() : onPartyMap(c, fn));
+  if (action.type === 'reaction/answer') {
+    const p = c.pending;
+    if (!p || p.id !== action.id) throw new ActionError('Esa reacción ya se decidió');
+    if (!actor.isGm && p.owner.toLowerCase() !== actor.name.toLowerCase()) throw new ActionError('No controlas esa ficha');
+    const option = action.option && p.options.some((o) => o.id === action.option) ? action.option : null;
+    return here(p.actor, () => {
+      const t = c.tokens.find((x) => x.id === p.tokenId);
+      if (t && (action.auto === 'siempre' || action.auto === 'nunca')) t.auto = { ...t.auto, [p.key]: action.auto };
+      return play(c, { ...p, answers: [...p.answers, option] }, rng, run);
+    });
+  }
+  // Estas decisiones del DM dejan sin efecto lo que estaba en pausa
+  if (c.pending && /^(combat\/(end|prev|start|free)|map\/clear|scene\/apply|maps\/|character\/rest)/.test(action.type) && actor.isGm) delete c.pending;
+  if (!PAUSABLE.has(action.type) || (action.type === 'token/move' && action.force)) return here(actor, () => run(c, action, actor, rng));
+  if (c.pending && action.type !== 'token/damage') throw new ActionError(`Falta decidir la reacción de ${c.pending.owner && !c.pending.hidden ? c.pending.name : 'una criatura del DM'}`);
+  return here(actor, () => (action.type === 'token/damage' && c.pending ? run(c, action, actor, rng) : play(c, { action, actor, answers: [], rolls: [] }, rng, run)));
 }
 
 function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
@@ -441,7 +465,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       const t = findToken(c, action.id);
       if (!canControlToken(t, actor)) throw new ActionError('No controlas esa ficha');
       const p = action.patch;
-      const allowedForPlayer: (keyof Token)[] = ['conditions', 'condRounds', 'rotation', 'deathSaves', 'initiative', 'tempHp', 'hp', 'light'];
+      const allowedForPlayer: (keyof Token)[] = ['conditions', 'condRounds', 'rotation', 'deathSaves', 'initiative', 'tempHp', 'hp', 'light', 'auto'];
       for (const key of Object.keys(p) as (keyof Token)[]) {
         if (key === 'id' || key === 'refId') continue;
         if (!actor.isGm && !allowedForPlayer.includes(key)) continue;
@@ -454,6 +478,10 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (p.size !== undefined) t.size = clampInt(p.size, 1, 6, 1);
       if (p.rotation !== undefined) t.rotation = ((clampInt(p.rotation, -100, 100, 0) % 4) + 4) % 4;
       if (p.prop !== undefined && !PROP_BY_ID.has(String(p.prop))) delete t.prop;
+      if (p.auto !== undefined) {
+        const clean = Object.entries(t.auto ?? {}).filter(([k, v]) => k.length < 20 && (v === 'siempre' || v === 'nunca')).slice(0, 12);
+        t.auto = clean.length ? Object.fromEntries(clean) : undefined;
+      }
       if (p.condRounds !== undefined || p.conditions !== undefined) {
         // Solo duraciones válidas y de estados que la ficha tiene
         const clean: Record<string, number> = {};
@@ -484,7 +512,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
     case 'token/damage': {
       const t = findToken(c, action.id);
       if (!actor.isGm && !canControlToken(t, actor)) throw new ActionError('Solo el DM aplica daño a otros');
-      applyDamage(c, t, Math.round(Number(action.amount) || 0), rng);
+      applyDamage(c, t, Math.round(Number(action.amount) || 0), rng, turnDeps(c, actor, rng));
       break;
     }
 
@@ -524,15 +552,17 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (!actor.isGm && !(action.type === 'combat/next' && current && canControlToken(current, actor)))
         throw new ActionError('Solo el DM controla los turnos');
       if (!c.combat.active) throw new ActionError('No hay combate activo');
-      advanceTurn(c, action.type === 'combat/next' ? 1 : -1);
+      advanceTurn(c, action.type === 'combat/next' ? 1 : -1, turnDeps(c, { name: 'DM', isGm: true }, rng));
       break;
     }
     case 'combat/end': {
       requireGm(actor);
-      const xp = c.tokens.filter((t) => t.inCombat && t.kind === 'monster' && t.hp === 0).reduce((a, t) => a + t.xp, 0);
+      const xp = c.tokens.filter((t) => t.inCombat && isFoe(t) && t.hp === 0).reduce((a, t) => a + t.xp, 0);
       const pcs = c.tokens.filter((t) => t.inCombat && t.kind === 'pc').length;
       c.combat = { active: false, round: 0, turnTokenId: null, log: c.combat.log, free: c.combat.free, manual: c.combat.manual };
       for (const t of c.tokens) delete t.turn;
+      // Lo que dura minutos se acaba con la pelea; las horas de compañía de un familiar, no
+      for (const e of [...(c.effects ?? [])]) if (e.rounds !== undefined && e.rounds <= 100) endEffect(c, e);
       log(c, '🏁 Fin del combate.');
       sys(c, `🏁 Fin del combate.${xp && pcs ? ` ${xp} PX de enemigos derrotados (${Math.floor(xp / pcs)} PX por personaje).` : ''}`);
       for (const t of c.tokens) t.initiative = null;
@@ -540,7 +570,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
     }
     case 'combat/clearDefeated': {
       requireGm(actor);
-      c.tokens = c.tokens.filter((t) => !(t.kind === 'monster' && t.hp === 0));
+      removeTokens(c, c.tokens.filter((t) => t.kind === 'monster' && t.hp === 0).map((t) => t.id));
       break;
     }
 
@@ -550,6 +580,18 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (action.free === undefined) break;
       c.combat.free = !!action.free;
       sys(c, action.free ? '🔓 Modo libre: sin límite de acciones ni de movimiento.' : '🔒 Reglas de turno activadas: acción, adicional, reacción y movimiento.');
+      break;
+    }
+
+    // ---------- Conjuros activos ----------
+    case 'effect/use':
+    case 'effect/end': {
+      const e = c.effects?.find((x) => x.id === action.id);
+      if (!e) throw new ActionError('Ese conjuro ya terminó');
+      const t = c.tokens.find((x) => x.id === e.caster);
+      if (!actor.isGm && !(t && canControlToken(t, actor))) throw new ActionError('No es tu conjuro');
+      if (action.type === 'effect/end') endEffect(c, e, t?.hidden ? undefined : (text) => sys(c, text));
+      else if (t) useEffect(c, e, t, action, turnDeps(c, actor, rng, action.skin));
       break;
     }
 
@@ -668,6 +710,15 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
     case 'feature/use':
     case 'resource/set':
     case 'character/rest': {
+      if (action.type === 'spell/cast' && action.tokenId) {
+        // Un monstruo que lanza los conjuros de su bloque
+        const t = findToken(c, action.tokenId);
+        if (!canControlToken(t, actor)) throw new ActionError('No controlas esa ficha');
+        const book = casterOf(c, t);
+        if (!book) throw new ActionError(`${t.name} no lanza conjuros`);
+        castSpell(c, book, action, turnDeps(c, actor, rng, action.skin), { caster: t });
+        break;
+      }
       const ch = c.characters.find((x) => x.id === action.characterId);
       if (!ch) throw new ActionError('Personaje no encontrado');
       if (!actor.isGm && (ch.player === '' || ch.player.toLowerCase() !== actor.name.toLowerCase())) throw new ActionError('No es tu personaje');
@@ -698,20 +749,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
         }
         sys(c, `🌙 ${ch.name} termina un descanso largo.`);
       } else {
-        castSpell(c, ch, action, {
-          rng,
-          canControl: (t) => affects(c, t, actor),
-          roll: (expression, label, whisper) => {
-            const r = doRoll(c, actor, expression, rng, label, whisper, action.skin);
-            if ((actor.isGm || !c.combat.manual) && action.targets?.length) c.chat[c.chat.length - 1].applied = true;
-            return r;
-          },
-          say: (msg, whisper) => pushChat(c, { author: 'Mesa', isGm: true, system: true, ...msg, ...(whisper ? { whisper, to: actor.name } : {}) }),
-          damage: (t, amount) => applyDamage(c, t, amount, rng),
-          fail: (msg) => {
-            throw new ActionError(msg);
-          },
-        });
+        castSpell(c, ch, action, turnDeps(c, actor, rng, action.skin));
       }
       break;
     }
@@ -737,6 +775,13 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       if (!known) throw new ActionError('Acción desconocida');
     }
   }
+  // Concentraciones perdidas, auras que se movieron e invocados que cayeron
+  const gone = settle(c, (text) => sys(c, text));
+  if (gone.length) {
+    removeTokens(c, gone);
+    settle(c, (text) => sys(c, text));
+  }
+  if (c.pending && ![c.tokens, ...(c.maps ?? []).map((m) => m.tokens)].some((list) => list.some((t) => t.id === c.pending!.tokenId))) delete c.pending;
   explore(c);
   c.updatedAt = Date.now();
   return true;
@@ -772,7 +817,7 @@ function addMonster(c: Campaign, id: string, count: number, rng: Rng, opts: { at
 
 function removeTokens(c: Campaign, ids: string[]) {
   const gone = new Set(ids);
-  for (let n = 0; n < c.tokens.length && c.combat.turnTokenId && gone.has(c.combat.turnTokenId); n++) advanceTurn(c, 1);
+  for (let n = 0; n < c.tokens.length && c.combat.turnTokenId && gone.has(c.combat.turnTokenId); n++) advanceTurn(c, 1, undefined, gone);
   c.tokens = c.tokens.filter((t) => !gone.has(t.id));
   if (c.combat.turnTokenId && gone.has(c.combat.turnTokenId)) c.combat.turnTokenId = null;
 }
@@ -781,8 +826,19 @@ function removeTokens(c: Campaign, ids: string[]) {
 const affects = (c: Campaign, t: Token, actor: Actor) => canControlToken(t, actor) || (!c.combat.manual && !t.hidden);
 
 function turnDeps(c: Campaign, actor: Actor, rng: Rng, skin?: string): TurnDeps {
-  return {
+  const d: TurnDeps = {
     rng,
+    gm: actor.isGm,
+    ask: (q) => askReaction(c, q),
+    as: (t) => (t.owner === '' ? (actor.isGm ? d : turnDeps(c, { name: 'DM', isGm: true }, rng)) : t.owner.toLowerCase() === actor.name.toLowerCase() ? d : turnDeps(c, { name: t.owner, isGm: false }, rng)),
+    spawn: (id, n, at, by, calm) => {
+      const before = new Set(c.tokens.map((t) => t.id));
+      addMonster(c, id, n, rng, { at, inCombat: by.inCombat, hidden: by.hidden });
+      const made = c.tokens.filter((t) => !before.has(t.id));
+      // El grupo comparte iniciativa y obedece a quien lo llamó
+      for (const t of made) Object.assign(t, { owner: by.owner, color: by.color, xp: 0, ally: !isFoe(by) || undefined, summon: { by: by.id, ...(calm && { calm }) }, initiative: c.combat.active && t.inCombat ? made[0].initiative : null });
+      return made;
+    },
     canControl: (t) => affects(c, t, actor),
     walls: !actor.isGm,
     canSee: (t) => !t.hidden || canControlToken(t, actor),
@@ -792,11 +848,12 @@ function turnDeps(c: Campaign, actor: Actor, rng: Rng, skin?: string): TurnDeps 
       return r;
     },
     say: (msg, whisper) => pushChat(c, { author: 'Mesa', isGm: true, system: true, ...msg, ...(whisper ? { whisper, to: actor.name } : {}) }),
-    damage: (t, amount) => applyDamage(c, t, amount, rng),
+    damage: (t, amount) => applyDamage(c, t, amount, rng, d),
     fail: (msg) => {
       throw new ActionError(msg);
     },
   };
+  return d;
 }
 
 /** Descanso corto: dados de golpe, recursos que vuelven y espacios de pacto. */
@@ -832,7 +889,9 @@ function pruneOutside(c: Campaign) {
   if (c.map.walls) c.map.walls = c.map.walls.filter((w) => Math.max(w.x1, w.x2) <= c.map.cols && Math.max(w.y1, w.y2) <= c.map.rows);
 }
 
-function advanceTurn(c: Campaign, dir: 1 | -1) {
+function advanceTurn(c: Campaign, dir: 1 | -1, d?: TurnDeps, gone?: Set<string>) {
+  const last = c.tokens.find((t) => t.id === c.combat.turnTokenId);
+  if (dir === 1 && d && last) endTurn(c, last, d);
   const order = initiativeOrder(c);
   if (!order.length) {
     c.combat.turnTokenId = null;
@@ -842,7 +901,7 @@ function advanceTurn(c: Campaign, dir: 1 | -1) {
   const fresh = idx < 0;
   if (fresh) idx = 0;
   // Los monstruos y PNJ caídos no tienen turno (los personajes sí: tiran salvaciones de muerte)
-  const defeated = (t: Token) => t.kind !== 'pc' && t.maxHp > 0 && t.hp <= 0;
+  const defeated = (t: Token) => gone?.has(t.id) || (t.kind !== 'pc' && t.maxHp > 0 && t.hp <= 0);
   for (let n = 0; n < order.length; n++) {
     if (!(fresh && n === 0)) {
       idx += dir;
@@ -863,6 +922,7 @@ function advanceTurn(c: Campaign, dir: 1 | -1) {
     log(c, `▶ Turno de ${t.name}.`);
     t.turn = freshTurn();
     tickConditions(c, t);
+    if (d) startTurn(c, t, d);
   }
 }
 
@@ -922,6 +982,8 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
   const base: CampaignView = {
     ...c,
     maps: undefined,
+    pending: undefined,
+    ask: askFor(c.pending, actor),
     seen: seen ? [...seen] : undefined,
     me: { name: actor.name, isGm: actor.isGm },
     online: online.map((o) => ({ name: o.name, isGm: o.isGm })),
@@ -945,11 +1007,13 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
     sounds: c.sounds?.filter((s) => playing.has(s.id)),
     // Una puerta secreta es una pared más
     map: c.map.walls?.some((w) => w.secret) ? { ...c.map, walls: c.map.walls.map((w) => (w.secret ? { ...w, door: undefined, secret: undefined, open: undefined, locked: undefined } : w)) } : c.map,
+    // Lo que lanzó alguien oculto no se anuncia, salvo la zona que queda a la vista
+    effects: c.effects?.filter((e) => !e.caster || !hiddenIds.has(e.caster) || !!e.zone).map((e) => (e.caster && hiddenIds.has(e.caster) ? { ...e, by: '', caster: null, dc: 0, atk: 0 } : e)),
     tokens: c.tokens
       .filter((t) => !hiddenIds.has(t.id))
       .map((t) =>
-        t.kind === 'monster' || (t.kind === 'npc' && t.owner === '')
-          ? { ...t, hp: healthBucket(t), maxHp: -1, ac: -1, tempHp: 0 } // los jugadores solo ven el estado general del enemigo
+        (t.kind === 'monster' && !t.ally) || (t.kind === 'npc' && t.owner === '')
+          ? { ...t, spent: undefined, auto: undefined, hp: healthBucket(t), maxHp: -1, ac: -1, tempHp: 0 } // los jugadores solo ven el estado general del enemigo
           : t,
       ),
     combat: {

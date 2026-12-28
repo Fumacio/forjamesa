@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CampaignView, Token, TokenKind } from '../../shared/types.ts';
 import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
+import { isFoe } from '../../shared/turns.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, Popover, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
@@ -35,7 +36,7 @@ export default function CombatPanel({
   const diff = isGm
     ? encounterDifficulty(
         list.filter((t) => t.kind === 'pc').map((t) => state.characters.find((c) => c.id === t.refId)?.level ?? 1),
-        list.filter((t) => t.kind === 'monster').map((t) => t.xp),
+        list.filter(isFoe).map((t) => t.xp),
       )
     : null;
 

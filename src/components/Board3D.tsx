@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CampaignView, DiceEvent, Ping, SpellFx, Token } from '../../shared/types.ts';
 import { SpellEffects3D } from '../three/spellFx.ts';
+import { Zones3D } from '../three/zones.ts';
 import { DiceTable, prefersReducedMotion } from '../three/dice.ts';
 import { brushArea, lineCells } from '../lib/terrainPaint.ts';
 import { updateFigures } from '../three/gltfCharacters.ts';
@@ -67,6 +68,7 @@ export default function Board3D(props: Board3DProps) {
   propsRef.current = props;
   const diceRef = useRef<DiceTable | null>(null);
   const fxRef = useRef<SpellEffects3D | null>(null);
+  const zonesRef = useRef<Zones3D | null>(null);
   const showAreaRef = useRef<() => void>(() => {});
   const aim = useAim();
 
@@ -440,6 +442,7 @@ export default function Board3D(props: Board3DProps) {
 
     // Dados de las tiradas públicas, sobre la mesa
     fxRef.current = new SpellEffects3D(scene);
+    zonesRef.current = new Zones3D(scene);
     diceRef.current = new DiceTable(scene, (ev) => propsRef.current.onDiceSettled(ev));
 
     // ---------- Bucle de render ----------
@@ -465,6 +468,7 @@ export default function Board3D(props: Board3DProps) {
       updateFigures(dt);
       diceRef.current?.update(dt, now);
       fxRef.current?.update(now);
+      zonesRef.current?.update(now, (id) => w.tokens.get(id)?.group.position);
 
       // Las fichas se deslizan hacia su casilla
       for (const obj of w.tokens.values()) obj.group.position.lerp(obj.target, 0.25);
@@ -583,6 +587,8 @@ export default function Board3D(props: Board3DProps) {
       controls.dispose();
       fxRef.current?.dispose();
       fxRef.current = null;
+      zonesRef.current?.dispose();
+      zonesRef.current = null;
       diceRef.current?.dispose();
       diceRef.current = null;
       disposeObject(scene);
@@ -949,6 +955,7 @@ export default function Board3D(props: Board3DProps) {
 
   // ---------- Conjuros ----------
   useEffect(() => fxRef.current?.sync(props.fx), [props.fx]);
+  useEffect(() => zonesRef.current?.sync(props.state.effects), [props.state.effects]);
 
   // ---------- Pings ----------
   useEffect(() => {

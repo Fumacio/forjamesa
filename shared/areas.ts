@@ -2,7 +2,7 @@
 import type { Token } from './types.ts';
 import type { Spell } from './spells.ts';
 
-export type Shape = 'circulo' | 'cuadrado' | 'cono' | 'linea';
+export type Shape = 'circulo' | 'cuadrado' | 'cono' | 'linea' | 'muro';
 export interface Area {
   shape: Shape;
   feet: number; // radio, lado o largo
@@ -22,10 +22,16 @@ const AREAS: Record<string, Area> = {
   'ola-atronadora': { shape: 'cuadrado', feet: 15, from: 'yo' },
   'manos-ardientes': { shape: 'cono', feet: 15, from: 'yo' },
   'cono-de-frio': { shape: 'cono', feet: 60, from: 'yo' },
+  relampago: { shape: 'linea', feet: 100, from: 'yo' },
+  'espiritus-guardianes': { shape: 'circulo', feet: 15, from: 'yo' },
+  'nube-de-dagas': { shape: 'cuadrado', feet: 5, from: 'punto' },
+  'esfera-flamigera': { shape: 'cuadrado', feet: 15, from: 'punto' },
+  'muro-de-fuego': { shape: 'muro', feet: 60, from: 'punto' },
 };
 
 /** Área de un conjuro que alcanza a «todos los que estén dentro». null = se eligen objetivos sueltos. */
-export function areaOf(s: Pick<Spell, 'id' | 'target' | 'max' | 'radius' | 'range' | 'text'>): Area | null {
+export function areaOf(s: Pick<Spell, 'id' | 'target' | 'max' | 'radius' | 'range' | 'text' | 'teleport' | 'summon'>): Area | null {
+  if (s.teleport || s.summon) return { shape: 'cuadrado', feet: 5, from: 'punto' };
   if (AREAS[s.id]) return AREAS[s.id];
   if (s.target !== 'many' || s.max) return null;
   const text = s.text.toLowerCase();
@@ -44,7 +50,7 @@ export function areaOf(s: Pick<Spell, 'id' | 'target' | 'max' | 'radius' | 'rang
   return s.radius ? { shape: 'circulo', feet: s.radius, from: s.range > 5 ? 'punto' : 'yo' } : null;
 }
 
-export const AREA_LABEL: Record<Shape, string> = { circulo: 'radio', cuadrado: 'cuadrado', cono: 'cono', linea: 'línea' };
+export const AREA_LABEL: Record<Shape, string> = { circulo: 'radio', cuadrado: 'cuadrado', cono: 'cono', linea: 'línea', muro: 'muro' };
 
 /** Casillas que cubre el área. `origin` es quien la lanza; `at`, el punto al que apunta. */
 export function areaCells(a: Area, origin: Pick<Token, 'x' | 'y' | 'size'> | null, at: Point, map: { cols: number; rows: number; feetPerCell: number }): [number, number][] {
@@ -61,6 +67,22 @@ export function areaCells(a: Area, origin: Pick<Token, 'x' | 'y' | 'size'> | nul
     const p = a.from === 'yo' ? c : { x: Math.round(at.x), y: Math.round(at.y) };
     const r = n + (a.from === 'yo' ? half : 0);
     add((x, y) => Math.hypot(x - p.x, y - p.y) <= r, p.x, p.y, r);
+    return out;
+  }
+  if (a.shape === 'muro') {
+    // Atravesado respecto de quien lo levanta, de un espesor
+    const dx = origin ? at.x - c.x : 0;
+    const dy = origin ? at.y - c.y : 1;
+    const len = Math.hypot(dx, dy) || 1;
+    const seen = new Set<string>();
+    for (let i = 0; i < n; i += 0.5) {
+      const k = i - (n - 1) / 2;
+      const x = Math.floor(at.x - (dy / len) * k);
+      const y = Math.floor(at.y + (dx / len) * k);
+      if (x < 0 || y < 0 || x >= map.cols || y >= map.rows || seen.has(`${x},${y}`)) continue;
+      seen.add(`${x},${y}`);
+      out.push([x, y]);
+    }
     return out;
   }
   if (a.shape === 'cuadrado') {

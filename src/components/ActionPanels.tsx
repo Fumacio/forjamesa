@@ -1,16 +1,18 @@
 // Pestañas de la barra: atacar, más acciones y rasgos. Cada una muestra tarjetas; al elegir una se apunta.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CampaignView, Character, RollMode, Token } from '../../shared/types.ts';
+import { ABILITY_LABEL } from '../../shared/rules.ts';
 import { critDamage, formatMod } from '../../shared/dice.ts';
-import { attackEdge, COST_LABEL, distanceFeet, limited, whyNot, whyNotAttack, type AttackOption, type Cost } from '../../shared/turns.ts';
-import { resourcesOf, type Feature } from '../../shared/features.ts';
+import { attackEdge, COST_LABEL, distanceFeet, legendLeft, limited, monsterOf, sideOf, whyNot, whyNotAttack, type AttackOption, type Cost } from '../../shared/turns.ts';
+import { isMultiattack, readAction } from '../../shared/monsterActions.ts';
+import { PROMPTED_FEATURES, resourcesOf, type Feature } from '../../shared/features.ts';
 import { norm } from '../../shared/classes.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { CostMark } from './TurnTrack.tsx';
 import AimPanel from './AimPanel.tsx';
 
 /** Botón grande de dos líneas: qué es, y debajo los números o lo que hace. */
-export function Card({ cost, title, detail, note, off, color, onClick, badge }: {
+export function Card({ cost, title, detail, note, off, color, onClick, badge, icon }: {
   cost?: Cost;
   title: string;
   detail?: string;
@@ -18,17 +20,19 @@ export function Card({ cost, title, detail, note, off, color, onClick, badge }: 
   off?: string | null; // motivo por el que no se puede ahora
   color?: string;
   badge?: string;
+  icon?: ReactNode;
   onClick: () => void;
 }) {
   return (
-    <button className={`act-card ${off ? 'off' : ''}`} style={color ? { ['--res' as string]: color } : undefined} title={off ?? detail} onClick={onClick}>
+    <button className={`act-card ${off ? 'off' : ''} ${icon ? 'with-icon' : ''}`} style={color ? { ['--res' as string]: color } : undefined} title={off ?? detail} onClick={onClick}>
+      {icon}
       <span className="act-title">
         {cost && <CostMark cost={cost} used={!!off} />}
         <b>{title}</b>
         {badge && <small>{badge}</small>}
       </span>
       {detail && <span className="act-detail">{detail}</span>}
-      {(off || note) && <span className={off ? 'act-off' : 'act-note'}>{off ?? note}</span>}
+      {(off ? !off.startsWith('No es el turno') : note) && <span className={off ? 'act-off' : 'act-note'}>{off ? off.replace(/^.* ya gastó su (.+?)( este turno| \(.*)?$/, 'Ya gastó su $1') : note}</span>}
     </button>
   );
 }
@@ -38,30 +42,44 @@ type AttackCost = (typeof ATTACK_COSTS)[number];
 
 /** Enemigos en pie a los que llega un ataque, o cuánto falta para el más cercano. */
 function reachNote(state: CampaignView, token: Token, max: number): string {
-  const foes = state.tokens.filter((t) => t.onMap && !t.prop && t.kind !== 'object' && t.hp !== 0 && (t.kind === 'monster') !== (token.kind === 'monster'));
+  const foes = state.tokens.filter((t) => t.onMap && !t.prop && t.kind !== 'object' && t.hp !== 0 && sideOf(t) !== sideOf(token));
   if (!token.onMap || !foes.length) return '';
   const d = foes.map((t) => distanceFeet(token, t, state.map.feetPerCell));
   const n = d.filter((x) => x <= max).length;
   return n ? `${n} ${n === 1 ? 'enemigo' : 'enemigos'} al alcance` : `el más cercano está a ${Math.min(...d)} pies`;
 }
 
+/** Motivo por el que ese ataque no se puede hacer gastando eso. */
+function whyCost(state: CampaignView, t: Token, cost: AttackCost, a: AttackOption): string | null {
+  if (cost === 'reaccion' && !a.legend && !state.me.isGm && limited(state, t) && !t.conditions.includes('Preparado')) return 'Con la reacción solo se ataca al Preparar o cuando la mesa lo ofrece';
+  return whyNotAttack(state, t, cost, a);
+}
+/** Lo que va a gastar si no se elige otra cosa. null = no puede ahora. */
+function autoCost(state: CampaignView, t: Token, a: AttackOption): AttackCost | null {
+  const isTurn = state.combat.turnTokenId === t.id;
+  return ATTACK_COSTS.find((c) => (c !== 'reaccion' || !isTurn) && !whyCost(state, t, c, a)) ?? null;
+}
+
 export function AttackTab({ state, token, attacks, onOpen, onRoll }: { state: CampaignView; token?: Token; attacks: AttackOption[]; onOpen: (id: string) => void; onRoll: (a: AttackOption) => void }) {
   if (!attacks.length) return <p className="muted small">Sin ataques. Agrégalos desde la ficha.</p>;
-  const costs = token && limited(state, token) ? ATTACK_COSTS.map((c) => whyNotAttack(state, token, c)) : [null];
-  const off = costs.every(Boolean) ? costs[0] : null;
   return (
     <div className="act-grid">
-      {attacks.map((a) => (
+      {attacks.map((a) => {
+        const as = token && autoCost(state, token, a);
+        const strict = !!token && limited(state, token);
+        return (
         <Card
           key={a.id}
+          cost={a.legend ? 'libre' : strict ? (as ?? (a.bonus ? 'adicional' : 'accion')) : undefined}
           title={a.name}
-          badge={formatMod(a.toHit)}
+          badge={a.legend ? `legendaria ${a.legend}` : formatMod(a.toHit)}
           detail={[a.damage && `${a.damage} ${a.damageType}`, `${a.max > a.reach ? `${a.reach}/${a.max}` : a.reach} pies`].filter(Boolean).join(' · ')}
           note={token && reachNote(state, token, a.max)}
-          off={off}
+          off={strict && !as ? whyCost(state, token, a.bonus ? 'adicional' : 'accion', a) : null}
           onClick={() => (token ? onOpen(a.id) : onRoll(a))}
         />
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -76,12 +94,10 @@ export function AttackPanel({ state, token, attack: a, mode, whisper, dispatch, 
   onBack: () => void;
 }) {
   const strict = limited(state, token);
-  const why = Object.fromEntries(ATTACK_COSTS.map((c) => [c, whyNotAttack(state, token, c)])) as Record<AttackCost, string | null>;
+  const why = Object.fromEntries(ATTACK_COSTS.map((c) => [c, whyCost(state, token, c, a)])) as Record<AttackCost, string | null>;
   const [pick, setPick] = useState<AttackCost | null>(null);
   // Si lo elegido ya se gastó, pasa a lo siguiente que quede. La reacción en el turno propio hay que elegirla a mano
-  const isTurn = state.combat.turnTokenId === token.id;
-  const auto = (c: AttackCost) => !why[c] && (c === 'accion' || (c === 'adicional' ? (token.turn?.bonusAttacks ?? 0) > 0 : !isTurn));
-  const as = pick && !why[pick] ? pick : (ATTACK_COSTS.find(auto) ?? 'accion');
+  const as = pick && !why[pick] ? pick : (autoCost(state, token, a) ?? (a.bonus ? 'adicional' : 'accion'));
   const choices = ATTACK_COSTS.filter((c) => !why[c]);
   const roll = (expression: string, label: string) => dispatch({ type: 'chat/roll', expression, label: `${token.name}: ${a.name} — ${label}`, whisper });
   const left = as === 'accion' ? token.turn?.attacks : as === 'adicional' ? token.turn?.bonusAttacks : 0;
@@ -127,7 +143,7 @@ export function AttackPanel({ state, token, attack: a, mode, whisper, dispatch, 
         </details>
       }
     >
-      {strict && choices.length > 1 && (
+      {strict && !a.legend && choices.length > 1 && (
         <span className="qb-cost" role="group" aria-label="Qué gasta">
           {choices.map((c) => (
             <button key={c} className={as === c ? 'on' : ''} aria-pressed={as === c} onClick={() => setPick(c)}>
@@ -146,21 +162,46 @@ export interface BasicAct {
   text: string;
 }
 const NEEDS_TARGET = ['agarrar', 'empujar', 'ayudar'];
-export const needsTarget = (id: string) => NEEDS_TARGET.includes(id);
-export const whyNotAct = (state: CampaignView, token: Token, id: string) =>
+/** Acción especial de un monstruo, leída de su texto. */
+export function moveOf(state: CampaignView, token: Token, id: string) {
+  const a = id.startsWith('m:') ? monsterOf(state, token)?.actions.find((x) => x.name === id.slice(2)) : undefined;
+  return a && !isMultiattack(a) ? readAction(a) : undefined;
+}
+export function needsTarget(state: CampaignView, token: Token, id: string) {
+  const m = moveOf(state, token, id);
+  return NEEDS_TARGET.includes(id) || !!(m && (m.save || m.dice || m.heal));
+}
+export function whyNotAct(state: CampaignView, token: Token, id: string): string | null {
+  const m = moveOf(state, token, id);
+  if (!m) return whyNotBasic(state, token, id);
+  const name = id.slice(2);
+  if (m.uses && (token.spent?.[`u:${name}`] ?? 0) >= m.uses) return 'Sin usos por hoy';
+  if (!limited(state, token)) return null;
+  if (/^parada/i.test(name)) return 'La mesa la ofrece sola cuando toca';
+  if (token.spent?.[`r:${name}`]) return `Se recarga con ${m.recharge}${m.recharge! < 6 ? '–6' : ''} al empezar su turno`;
+  if (m.legend) return state.combat.turnTokenId === token.id ? 'Al final del turno de otra criatura' : legendLeft(monsterOf(state, token), token) < m.legend ? 'Sin acciones legendarias' : null;
+  return whyNot(state, token, m.cost);
+}
+const whyNotBasic = (state: CampaignView, token: Token, id: string) =>
   id === 'levantarse' || id === 'muerte' ? null : id === 'agarrar' || id === 'empujar' ? whyNotAttack(state, token, 'accion') : whyNot(state, token, 'accion');
 
 export function ActPanel({ state, token, act, whisper, dispatch, onBack }: { state: CampaignView; token: Token; act: BasicAct; whisper: boolean; dispatch: Dispatch; onBack: () => void }) {
+  const m = moveOf(state, token, act.id);
+  const [area] = useState(() => m?.area ?? null);
   return (
     <AimPanel
       {...{ state, token, onBack }}
       title={act.name}
       text={act.text}
-      max={5}
-      friendly={act.id === 'ayudar'}
+      area={area}
+      facts={m && [m.legend ? `legendaria ${m.legend}` : COST_TEXT[m.cost], m.dice && `${m.dice} ${m.type}`, m.save && `${ABILITY_LABEL[m.save.ability]} CD ${m.save.dc}`, m.condition?.toLowerCase(), m.heal && `cura ${m.heal}`].filter(Boolean).join(' · ')}
+      max={m?.range ?? 5}
+      limit={m?.many ? 20 : 1}
+      self={!!m?.heal}
+      friendly={act.id === 'ayudar' || !!m?.heal}
       why={whyNotAct(state, token, act.id)}
-      verb={act.name}
-      onGo={async (targets) => (await dispatch({ type: 'turn/act', tokenId: token.id, act: act.id, targets, whisper })) && onBack()}
+      verb={m ? 'Usar' : act.name}
+      onGo={async (targets, at) => (await dispatch({ type: 'turn/act', tokenId: token.id, act: act.id, targets, at, whisper })) && onBack()}
     />
   );
 }
@@ -185,6 +226,7 @@ export function FeatureTab({ state, character, features, token, whisper, dispatc
     const r = f.resource ? res.find((x) => x.id === f.resource) : undefined;
     if (f.resource && !r) return 'Todavía no tiene ese recurso';
     if (r && r.left < (f.use ?? 1)) return `No queda ${r.name.toLowerCase()}`;
+    if (token && limited(state, token) && PROMPTED_FEATURES.includes(f.id)) return 'La mesa te la ofrece sola cuando toca';
     return token && f.cost ? whyNot(state, token, f.cost) : null;
   };
   if (open) return <FeatureUse key={open.id} {...{ state, character, token, whisper, dispatch }} feature={open} why={open.cost ? blocked(open) : null} onBack={() => setOpenId(null)} />;

@@ -15,6 +15,7 @@ import QuickBar from '../components/QuickBar.tsx';
 import { canControl } from '../components/TokenCard.tsx';
 import { CopyRow, JoinPrompt, PinPrompt, PinSettings, Recovery } from '../components/Access.tsx';
 import Guide,{ type GuideTarget } from '../components/Guide.tsx';
+import ReactionPrompt from '../components/ReactionPrompt.tsx';
 import Mascota from '../components/Mascota.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
 import { playDice } from '../lib/sfx.ts';
@@ -454,6 +455,7 @@ export default function CampaignPage() {
         </nav>
       )}
 
+      <ReactionPrompt state={state} dispatch={dispatch} sound={alert.sound} />
       {conn.toast && <div className="toast">{conn.toast}</div>}
 
       {showHelp && (
@@ -509,7 +511,7 @@ export default function CampaignPage() {
           </table>
           <p className="small">
             Para atacar o lanzar un conjuro: elígelo en la barra de abajo y haz clic en el enemigo en el mapa. Las áreas se colocan con un clic y se confirman con «Lanzar».
-            En combate cada ficha tiene una acción, una acción adicional, una reacción y su velocidad en pies. Lo gastado vuelve al empezar su próximo turno.
+            En combate cada ficha tiene una acción, una acción adicional, una reacción y su velocidad en pies. Lo gastado vuelve al empezar su próximo turno. Las reacciones no hay que buscarlas: si puedes usar una (un ataque de oportunidad, Escudo, Contrahechizo…), se abre una ventana antes de que pase y decides si gastarla.
             {isGm && ' Puedes devolver algo con un clic en su marca, o desactivar «Limitar acciones y movimiento» en Iniciativa.'}
           </p>
           <p className="muted small">

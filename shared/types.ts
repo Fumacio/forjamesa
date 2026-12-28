@@ -66,6 +66,8 @@ export interface Character {
   /** Competencia en habilidades: 0,5 · 1 · 2 (pericia). */
   skills?: Record<string, number>;
   attacksPerAction?: number; // 0 o sin valor = según la clase
+  fixed?: { atk: number; dc: number }; // monstruo lanzador: valores de su bloque de estadísticas
+  daily?: Record<string, number>; // monstruo lanzador: usos que le quedan de cada conjuro innato (-1 = a voluntad)
   mini?: boolean; // false = en 3D se ve el retrato en vez de la miniatura
   look?: import('./miniLook.ts').MiniLook; // retoques de la miniatura para que se parezca a su retrato
   sourceUrl?: string; // ficha de Nivel20 de la que viene
@@ -141,6 +143,11 @@ export interface TurnState {
   bonusAttacks: number; // golpes que quedan de la acción adicional (ráfaga de golpes)
   attacked: boolean; // ya atacó con su acción
   disengaged?: boolean;
+  light?: boolean; // atacó con un arma ligera: puede dar otro golpe con la segunda
+  haste?: boolean; // la acción extra es la de Acelerar: un solo golpe y sin conjuros
+  legend?: number; // acciones legendarias gastadas desde su turno
+  aided?: boolean; // ya usó su golpe extra de este turno
+  sneak?: boolean; // ya hizo su ataque furtivo
   bonusSpell?: boolean; // lanzó un conjuro como acción adicional: con la acción, solo trucos
   leveledSpell?: boolean;
   undo?: { x: number; y: number; moved: number }; // último movimiento, mientras no haga nada más
@@ -178,6 +185,12 @@ export interface Token {
   turn?: TurnState;
   xp: number;
   light?: number; // pies de luz brillante que da (antorcha = 20)
+  ally?: boolean; // criatura del bestiario que pelea con el grupo
+  summon?: { by: string; calm?: boolean }; // invocada por esa ficha; calm = no puede atacar
+  /** Reacciones que no se preguntan: se usan siempre o nunca. */
+  auto?: Record<string, 'siempre' | 'nunca'>;
+  /** Lo que gastó un monstruo: espacios («n3»), usos por día y acciones que faltan recargar («r:Aliento»). */
+  spent?: Record<string, number>;
 }
 
 export interface CombatState {
@@ -188,6 +201,67 @@ export interface CombatState {
   free?: boolean; // modo libre: sin límite de acciones ni de movimiento
   manual?: boolean; // el daño de los jugadores a los enemigos lo aplica el DM
 }
+
+/** Zona de un conjuro que sigue en el mapa: muros, nubes, auras… */
+export interface Zone {
+  cells: [number, number][];
+  at: { x: number; y: number }; // centro, en casillas
+  r: number; // radio en casillas
+  follow?: boolean; // se mueve con quien la lanzó
+  safe: string[]; // a quiénes no afecta
+  also: string[]; // aliados a los que sí afecta, cuando por defecto se salvan
+  hit: string[]; // a quiénes ya afectó este turno
+}
+
+/** Conjuro activo: lo que dura más que el momento de lanzarlo. */
+export interface ActiveEffect {
+  id: string;
+  spell: string;
+  name: string;
+  color: string;
+  by: string;
+  caster: string | null; // ficha que lo mantiene
+  level: number;
+  conc?: boolean;
+  rounds?: number; // las que quedan; bajan al empezar el turno de quien lo lanzó
+  atk: number;
+  dc: number;
+  dice: string;
+  rule?: Spell; // solo si el conjuro es propio o importado
+  marks?: [string, string][]; // [ficha, estado que le puso]
+  summons?: string[];
+  n?: number; // duplicados que quedan
+  zone?: Zone;
+}
+
+export interface ReactionOption {
+  id: string;
+  name: string;
+  text: string;
+}
+/** Pregunta pendiente: la acción queda en pausa hasta que alguien decida si gasta su reacción. */
+export interface Pending {
+  id: string;
+  key: string; // qué reacción es, para recordar «siempre» o «nunca»
+  tokenId: string;
+  name: string;
+  color: string;
+  owner: string;
+  hidden?: boolean;
+  title: string;
+  text: string;
+  free?: boolean; // no gasta la reacción
+  options: ReactionOption[];
+  seconds: number;
+  // Para retomarla: la acción original, lo ya contestado y los dados que ya salieron
+  action: Action;
+  actor: { name: string; isGm: boolean };
+  who: string;
+  answers: (string | null)[];
+  rolls: [number, number][];
+}
+/** Lo que ve cada uno de esa pregunta: quien decide, las opciones; el resto, a quién se espera. */
+export type ReactionAsk = Pick<Pending, 'id' | 'key' | 'name' | 'color' | 'seconds'> & Partial<Pick<Pending, 'tokenId' | 'title' | 'text' | 'free' | 'options'>> & { mine: boolean };
 
 /** Pared o puerta entre dos esquinas de la cuadrícula. */
 export interface Wall {
@@ -229,6 +303,7 @@ export interface SavedMap {
   map: MapState;
   tokens: Token[];
   combat: CombatState;
+  effects?: ActiveEffect[];
 }
 export interface MapInfo {
   id: string;
@@ -301,12 +376,14 @@ export interface Pop {
 export interface SpellFx {
   name: string;
   by: string;
-  kind: 'proyectil' | 'onda' | 'aura';
+  kind: 'proyectil' | 'onda' | 'aura' | 'tajo';
+  type?: string; // tipo de daño, para dibujar fuego, hielo, rayos…
   color: string;
   from: { x: number; y: number; size: number } | null;
   to: { x: number; y: number; size: number }[];
   radius: number;
   cells?: [number, number][]; // casillas del área
+  quiet?: boolean; // sin cartel: ataques y zonas que se repiten
 }
 
 export interface Campaign {
@@ -320,6 +397,8 @@ export interface Campaign {
   monsters: Monster[]; // bestiario personalizado
   tokens: Token[];
   combat: CombatState;
+  effects?: ActiveEffect[]; // conjuros activos en el mapa en juego
+  pending?: Pending; // acción en pausa por una reacción (solo servidor)
   map: MapState;
   /** Diario de la campaña: un único documento que escribe el DM. */
   journal?: Journal;
@@ -342,6 +421,7 @@ export interface CampaignView extends Campaign {
   mapList?: MapInfo[]; // solo DM
   undo?: string; // qué se desharía (solo DM)
   redo?: string;
+  ask?: ReactionAsk; // reacción por decidir
   seen?: string[]; // casillas que ve ahora este jugador (con la visión activada)
   pinned?: string[]; // jugadores con PIN, en minúsculas (solo DM)
   hasRecovery?: boolean; // solo DM: ya creó su código de recuperación
@@ -416,7 +496,10 @@ export type Action =
   | { type: 'combat/end' }
   | { type: 'combat/clearDefeated' }
   | { type: 'combat/free'; free?: boolean; manual?: boolean }
-  | { type: 'turn/act'; tokenId: string; act: string; targets?: string[]; whisper?: boolean; skin?: string }
+  | { type: 'reaction/answer'; id: string; option: string | null; auto?: 'siempre' | 'nunca' }
+  | { type: 'effect/use'; id: string; targets?: string[]; at?: { x: number; y: number }; mode?: RollMode; whisper?: boolean; skin?: string }
+  | { type: 'effect/end'; id: string }
+  | { type: 'turn/act'; tokenId: string; act: string; targets?: string[]; at?: { x: number; y: number }; whisper?: boolean; skin?: string }
   | { type: 'turn/attack'; tokenId: string; attack: string; targetId?: string; as: 'accion' | 'adicional' | 'reaccion'; mode?: RollMode; whisper?: boolean; skin?: string }
   | { type: 'turn/spend'; tokenId: string; what: 'action' | 'bonus' | 'reaction'; used: boolean }
   | { type: 'turn/undoMove'; tokenId: string }
@@ -430,7 +513,7 @@ export type Action =
   | { type: 'chat/send'; text: string; whisper?: boolean; skin?: string }
   | { type: 'chat/roll'; expression: string; label?: string; whisper?: boolean; skin?: string }
   | { type: 'chat/clear' }
-  | { type: 'spell/cast'; characterId: string; spellId: string; slot?: number; targets?: string[]; at?: { x: number; y: number }; mode?: RollMode; whisper?: boolean; skin?: string }
+  | { type: 'spell/cast'; characterId: string; tokenId?: string; spellId: string; slot?: number; pick?: number; targets?: string[]; at?: { x: number; y: number }; mode?: RollMode; whisper?: boolean; skin?: string }
   | { type: 'spell/slot'; characterId: string; level: number; used: number }
   | { type: 'character/rest'; characterId: string; kind?: 'corto' | 'largo'; dice?: number };
 

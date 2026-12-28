@@ -4,7 +4,7 @@ import type { CampaignView } from '../../shared/types.ts';
 const SOUND_KEY = 'forjamesa.sonido';
 
 /** Dos notas suaves sintetizadas (sin archivos de audio). */
-function chime() {
+export function chime() {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctx();

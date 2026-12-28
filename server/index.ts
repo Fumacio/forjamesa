@@ -351,6 +351,67 @@ function emitPops(campaignId: string, by: Actor) {
   }
 }
 
+/** Aplica una acción, la guarda, avisa a todos y devuelve lo que pasó en texto. */
+function perform(campaignId: string, action: Action, actor: Actor): string[] {
+  const c = store.get(campaignId)!;
+  const lastId = c.chat[c.chat.length - 1]?.id;
+  const commit = remember(c, action, actor.name);
+  const paused = c.pending;
+  try {
+    if (!applyAction(c, action, actor, cryptoRng)) return [];
+  } catch (e) {
+    // Si la acción en pausa ya no se puede retomar, que nadie se quede esperando
+    if (paused && !c.pending) broadcast(campaignId);
+    throw e;
+  }
+  const wait = c.pending && c.pending !== paused ? c.pending : null;
+  if (!wait) commit();
+  store.touch(campaignId);
+  broadcast(campaignId);
+  hurry(campaignId);
+  if (wait) return [`⏳ Esperando la reacción de ${wait.owner && !wait.hidden ? wait.name : 'una criatura del DM'}…`];
+  // Avisa de las tiradas nuevas: todos oyen los dados; solo las públicas muestran el resultado
+  const from = lastId ? c.chat.findIndex((m) => m.id === lastId) + 1 : 0;
+  for (const m of c.chat.slice(from)) {
+    if (m.roll) emitDice(campaignId, m);
+    if (m.fx) emitFx(campaignId, m);
+  }
+  emitPops(campaignId, actor);
+  // Lo que pasó, para mostrarlo junto a la barra de acciones de quien actuó
+  const said = c.chat.slice(from).filter((m) => m.system && m.text).map((m) => m.text);
+  if (action.type === 'reaction/answer' && paused) {
+    const a = paused.action;
+    const who = 'tokenId' in a && a.tokenId ? a.tokenId : 'characterId' in a ? a.characterId : '';
+    for (const [, s] of io.of('/').sockets) {
+      const d = s.data as SocketData;
+      if (d.campaignId === campaignId && d.actor.isGm === paused.actor.isGm && d.actor.name === paused.actor.name) s.emit('said', { who, lines: said });
+    }
+  }
+  return said;
+}
+
+// Si nadie contesta a tiempo, la reacción se da por no usada y la partida sigue
+const timers = new Map<string, { id: string; timer: NodeJS.Timeout }>();
+function hurry(campaignId: string) {
+  const p = store.get(campaignId)?.pending;
+  const old = timers.get(campaignId);
+  if (old?.id === p?.id) return;
+  if (old) clearTimeout(old.timer);
+  timers.delete(campaignId);
+  if (!p) return;
+  const timer = setTimeout(() => {
+    timers.delete(campaignId);
+    if (store.get(campaignId)?.pending?.id !== p.id) return;
+    try {
+      perform(campaignId, { type: 'reaction/answer', id: p.id, option: null }, { name: 'DM', isGm: true });
+    } catch (e) {
+      if (!(e instanceof ActionError)) console.error('Reacción sin contestar:', e);
+    }
+  }, p.seconds * 1000);
+  timer.unref();
+  timers.set(campaignId, { id: p.id, timer });
+}
+
 io.use((socket, next) => {
   const { campaignId, name, gmKey, pin, previewKey, patches } = socket.handshake.auth ?? {};
   const c = typeof campaignId === 'string' ? store.get(campaignId) : undefined;
@@ -376,6 +437,7 @@ io.on('connection', (socket: Socket) => {
   const { campaignId, actor } = socket.data as SocketData;
   socket.join(campaignId);
   broadcast(campaignId);
+  hurry(campaignId);
 
   socket.on('action', (action: Action, ack?: (r: { ok: boolean; error?: string; said?: string[] }) => void) => {
     const c = store.get(campaignId);
@@ -391,23 +453,7 @@ io.on('connection', (socket: Socket) => {
         broadcast(campaignId);
         return ack?.({ ok: true, said: [`${action.type === 'history/undo' ? 'Deshecho' : 'Rehecho'}: ${what}`] });
       }
-      const lastId = c.chat[c.chat.length - 1]?.id;
-      const commit = remember(c, action, actor.name);
-      let said: string[] = [];
-      if (applyAction(c, action, actor, cryptoRng)) {
-        commit();
-        store.touch(campaignId);
-        broadcast(campaignId);
-        // Avisa de las tiradas nuevas: todos oyen los dados; solo las públicas muestran el resultado
-        const from = lastId ? c.chat.findIndex((m) => m.id === lastId) + 1 : 0;
-        for (const m of c.chat.slice(from)) {
-          if (m.roll) emitDice(campaignId, m);
-          if (m.fx) emitFx(campaignId, m);
-        }
-        emitPops(campaignId, actor);
-        // Lo que pasó, para mostrarlo junto a la barra de acciones de quien actuó
-        said = c.chat.slice(from).filter((m) => m.system && m.text).map((m) => m.text);
-      }
+      const said = perform(campaignId, action, actor);
       ack?.({ ok: true, said });
     } catch (e) {
       const msg = e instanceof ActionError ? e.message : 'Error interno';

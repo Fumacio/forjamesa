@@ -3,16 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Action, CampaignView, DiceEvent, Ping, Pop, SpellFx } from '../../shared/types.ts';
 import { getDiceSkin } from './rollPrefs.ts';
-import { setOutcome } from './aim.ts';
+import { setOutcome, type Outcome } from './aim.ts';
 import { applyHomebrew } from '../../shared/homebrew.ts';
 import { applyPatch, type Patch } from '../../shared/patch.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
 
-const SKINNED = new Set<Action['type']>(['chat/roll', 'chat/send', 'spell/cast', 'turn/attack', 'turn/act', 'feature/use']);
+const SKINNED = new Set<Action['type']>(['chat/roll', 'chat/send', 'spell/cast', 'turn/attack', 'turn/act', 'feature/use', 'effect/use']);
 
 /** Acciones cuyo resultado se muestra en la barra. */
-const ACTS = new Set<Action['type']>(['turn/attack', 'turn/act', 'spell/cast', 'feature/use']);
+const ACTS = new Set<Action['type']>(['turn/attack', 'turn/act', 'spell/cast', 'feature/use', 'effect/use']);
 
 export interface CampaignConnection {
   state: CampaignView | null;
@@ -101,6 +101,8 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string, pi
       setFx((list) => [...list.slice(-5), f]);
       window.setTimeout(() => setFx((list) => list.filter((x) => x.id !== f.id)), 3200);
     });
+    // Lo que hizo tu acción después de esperar la reacción de otro
+    socket.on('said', (o: Outcome) => setOutcome(o));
     socket.on('pops', (list: Pop[]) => {
       // Varios sobre la misma ficha salen uno detrás de otro
       const born = Date.now();
@@ -135,7 +137,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string, pi
             return resolve(false);
           }
           if (!res?.ok) showToast(res?.error ?? 'Error');
-          else if (ACTS.has(action.type)) setOutcome({ who: 'tokenId' in action ? action.tokenId : 'characterId' in action ? action.characterId : '', lines: res.said ?? [] });
+          else if (ACTS.has(action.type)) setOutcome({ who: 'tokenId' in action && action.tokenId ? action.tokenId : 'characterId' in action ? action.characterId : '', lines: res.said ?? [] });
           else if (action.type === 'combat/next' || action.type === 'combat/prev') setOutcome(null);
           else if (action.type.startsWith('history/') && res.said?.[0]) showToast(res.said[0]);
           resolve(!!res?.ok);
