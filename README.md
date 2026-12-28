@@ -4,6 +4,7 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 
 ## Funciones
 
+- **Demo**: el botón *Probar la demo* del inicio abre un combate ya armado, con nueve personajes. Cada visita recibe su propia mesa; no se guarda y se borra tras 12 horas sin uso.
 - **Campañas**: crea una campaña (eres el DM) y comparte el código de 6 letras o el enlace. Los jugadores entran con su nombre y pueden protegerlo con un PIN desde *Invitar*; el DM puede quitar un PIN olvidado.
 - **Tablero**: mapa con grilla, imagen de fondo subida por el DM, zoom y desplazamiento, fichas arrastrables, regla de distancias (pies y metros) y señales (ping) visibles para todos.
 - **Vista 3D** (botón `3D` del tablero, con [three.js](https://threejs.org)): el mapa como losa sobre una mesa de madera, miniaturas con peana y medallón, sombras, niebla en bloques y cámara orbital (arrastrar para mover, clic derecho para girar, rueda para acercar, o los botones de giro). Funcionan mover fichas, regla, señales y pincel de niebla. Se descarga solo al activarla.

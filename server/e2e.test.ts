@@ -44,6 +44,29 @@ function join(auth: Record<string, unknown>): Promise<{ s: Socket; view: Campaig
 
 const call = <T>(s: Socket, event: string, ...args: unknown[]) => s.timeout(5000).emitWithAck(event, ...args) as Promise<T>;
 
+test('la demo abre un combate propio, editable y sin guardarse en disco', async () => {
+  const open = async () => (await fetch(`${URL}/api/demo`, { method: 'POST' })).json() as Promise<{ id: string; gmKey: string }>;
+  const [a, b] = await Promise.all([open(), open()]);
+  assert.notEqual(a.id, b.id);
+
+  const mine = await join({ campaignId: a.id, gmKey: a.gmKey });
+  const farmo = mine.view.tokens.find((t) => t.name === 'Farmo')!;
+  assert.equal(mine.view.characters.length, 9);
+  assert.equal(mine.view.combat.active, true);
+  assert.equal(mine.view.combat.turnTokenId, farmo.id);
+  // Nadie empieza encima de otro ni fuera del mapa
+  const cells = mine.view.tokens.filter((t) => t.kind !== 'object').flatMap((t) => Array.from({ length: t.size * t.size }, (_, i) => `${t.x + (i % t.size)},${t.y + Math.floor(i / t.size)}`));
+  assert.equal(new Set(cells).size, cells.length);
+  for (const c of mine.view.characters) assert.ok(fs.existsSync(path.join('public', c.imageUrl)), c.imageUrl);
+
+  // Lo que pasa en una demo no toca la otra
+  assert.equal((await call<{ ok: boolean }>(mine.s, 'action', { type: 'token/damage', id: farmo.id, amount: 5 })).ok, true);
+  const other = await join({ campaignId: b.id, gmKey: b.gmKey });
+  assert.equal(other.view.tokens.find((t) => t.name === 'Farmo')!.hp, 60);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual(fs.readdirSync(path.join(DATA, 'campaigns')).filter((f) => f.includes(a.id) || f.includes(b.id)), []);
+});
+
 test('DM y jugador comparten la mesa en tiempo real, y el PIN protege al jugador', async () => {
   const { id, gmKey } = await (await fetch(`${URL}/api/campaigns`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'E2E' }) })).json();
 

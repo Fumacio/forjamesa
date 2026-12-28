@@ -2,12 +2,22 @@ import { API_URL } from '../lib/api';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CampaignSummary } from '../../shared/types.ts';
-import { forget, knownCampaigns, remember, savedName, saveName } from '../lib/session.ts';
+import { forget, myCampaigns, remember, rememberDemo, savedName, saveName } from '../lib/session.ts';
 import { Avatar, classIcon, Logo } from '../components/ui.tsx';
+
+/** Espera a que el servidor responda: si estaba dormido, los primeros pedidos fallan. */
+async function serverReady() {
+  const until = Date.now() + 90_000;
+  while (Date.now() < until) {
+    if (await fetch(`${API_URL}/api/health`).then((r) => r.ok, () => false)) return;
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  throw new Error('El servidor no respondió. Prueba de nuevo en un minuto.');
+}
 
 export default function Home() {
   const nav = useNavigate();
-  const [known] = useState(knownCampaigns);
+  const [known] = useState(myCampaigns);
   const [summaries, setSummaries] = useState<Record<string, CampaignSummary>>({});
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
@@ -15,6 +25,12 @@ export default function Home() {
   const [player, setPlayer] = useState(savedName());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<'no' | 'abriendo' | 'despertando'>('no');
+
+  // El servidor gratis se duerme: se lo despierta apenas alguien entra, antes de que toque nada
+  useEffect(() => {
+    fetch(`${API_URL}/api/health`).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!known.length) return;
@@ -42,6 +58,25 @@ export default function Home() {
       setError((err as Error).message || 'No se pudo crear la campaña');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function openDemo() {
+    setDemo('abriendo');
+    setError(null);
+    const slow = window.setTimeout(() => setDemo('despertando'), 4000);
+    try {
+      await serverReady();
+      const res = await fetch(API_URL + '/api/demo', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      rememberDemo(data.id, data.name, data.gmKey);
+      nav(`/c/${data.id}`);
+    } catch (err) {
+      setError((err as Error).message || 'No se pudo abrir la demo');
+      setDemo('no');
+    } finally {
+      window.clearTimeout(slow);
     }
   }
 
@@ -77,6 +112,16 @@ export default function Home() {
           <p className="tagline">
             Extiende el mapa, tira iniciativa y juega D&amp;D con tu grupo desde el navegador. Todos ven el mismo tablero al mismo tiempo.
           </p>
+          <div className="hero-demo">
+            <button className="btn primary" onClick={openDemo} disabled={demo !== 'no'}>
+              {demo === 'no' ? 'Probar la demo' : 'Abriendo la mesa…'}
+            </button>
+            <span role="status">
+              {demo === 'despertando'
+                ? 'El servidor estaba dormido. Puede tardar hasta un minuto.'
+                : 'Un combate ya armado, con nueve héroes. Sin registro.'}
+            </span>
+          </div>
         </div>
         <p className="hero-credit">Carta Marina, Olaus Magnus, 1539</p>
       </header>

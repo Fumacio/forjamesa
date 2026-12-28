@@ -9,6 +9,7 @@ import { nanoid } from 'nanoid';
 import { Server, type Socket } from 'socket.io';
 import { Store } from './store.ts';
 import { keepAwake } from './awake.ts';
+import { demoCampaign } from './demo.ts';
 import { RateLimit } from './limits.ts';
 import { drainDb, fetchFromDb, restoreFromDb, saveToDb, storageFull, syncCopies } from './db.ts';
 import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './reducer.ts';
@@ -70,6 +71,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 const tooMany = 'Demasiados pedidos seguidos: espera un momento y vuelve a intentarlo';
 app.use('/api', new RateLimit(300, 60_000).middleware(tooMany));
 const createLimit = new RateLimit(10, 60 * 60_000).middleware('Creaste muchas campañas seguidas: espera un rato');
+const demoLimit = new RateLimit(20, 60 * 60_000).middleware('Abriste muchas demos seguidas: espera un rato');
 const uploadLimit = new RateLimit(40, 10 * 60_000).middleware('Subiste muchos archivos seguidos: espera unos minutos');
 const audioLimit = new RateLimit(10, 60 * 60_000).middleware('Subiste mucha música seguida: espera un rato');
 const importLimit = new RateLimit(30, 10 * 60_000).middleware(tooMany);
@@ -90,6 +92,25 @@ app.post('/api/campaigns', createLimit, (req, res) => {
   const c = newCampaign(String(name), String(description));
   const gmKey = store.create(c);
   res.json({ id: c.id, gmKey, joinCode: c.joinCode });
+});
+
+// Demo: cada visita recibe su propia mesa temporal, solo en memoria. Se cierran las abandonadas y, si hay demasiadas, la más vieja sin nadie adentro.
+const DEMO_HOURS = 12;
+const DEMO_MAX = 40;
+app.post('/api/demo', demoLimit, (_req, res) => {
+  const idle = store.demos().filter((c) => !online(c.id).length);
+  const old = Date.now() - DEMO_HOURS * 3_600_000;
+  let extra = store.demos().length - DEMO_MAX + 1;
+  for (const c of idle) {
+    if (c.updatedAt > old && extra <= 0) continue;
+    store.delete(c.id);
+    forgetHistory(c.id);
+    extra--;
+  }
+  if (extra > 0) return res.status(503).json({ error: 'Hay muchas demos abiertas ahora: prueba en unos minutos' });
+  const c = demoCampaign();
+  const gmKey = store.create(c, true);
+  res.json({ id: c.id, gmKey, name: c.name });
 });
 
 app.get('/api/campaigns', (req, res) => {

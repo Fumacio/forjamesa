@@ -130,6 +130,9 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 @media (prefers-reduced-motion: reduce) { .hero-art { animation: none; } }
 .hero-text { position: relative; z-index: 1; width: min(1060px, 100%); margin: 0 auto; padding: 0 24px 120px; }
 .tagline { color: #eadcbd; font: italic 22px/1.4 var(--display); max-width: 34em; margin: 10px 0 0; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+.hero-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 20px; color: #eadcbd; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.hero-demo .btn { font-size: 18px; padding: 11px 22px; text-shadow: none; }
+.hero-demo .btn:disabled { opacity: 0.8; }
 .hero-credit { position: absolute; z-index: 1; right: 16px; top: 12px; text-shadow: 0 1px 4px #000; margin: 0; color: rgba(234, 220, 189, 0.65); font: italic 13px var(--display); }
 .home-grid { position: relative; z-index: 2; width: min(1060px, calc(100% - 32px)); margin: -84px auto 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .card { border: 1px solid var(--rule); border-radius: var(--radius); padding: 24px 26px; display: flex; flex-direction: column; gap: 12px; }
@@ -162,7 +165,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .campaign-title { display: flex; align-items: center; gap: 10px; min-width: 110px; flex: 0 1 auto; }
 .campaign-title strong { min-width: 0; }
 /* Con poco ancho las pestañas quedan solo con su icono (el título sigue en la ayuda) */
-@media (max-width: 1180px) and (min-width: 1001px) { .topbar .tab-label { display: none; } .topbar .tab { padding-inline: 10px; } }
+@media (max-width: 1180px) and (min-width: 1001px) { .topbar .tab-label, .topbar .me { display: none; } .topbar .tab { padding-inline: 10px; } }
 .campaign-title strong { font: 21px var(--display); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
 .live { color: #f6e6d8; background: var(--rubric); border-radius: 3px; font: 13px var(--display-sc); padding: 1px 8px; white-space: nowrap; flex-shrink: 0; }
 .tabs { display: flex; gap: 2px; margin: 0 auto; }
@@ -428,7 +431,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .rail button:hover { background: var(--walnut-3); border-color: var(--gilt); }
 .rail button span { writing-mode: vertical-rl; transform: rotate(180deg); font: 15px var(--display); white-space: nowrap; }
 @media (max-width: 1000px) {
-  .table-layout.docked { grid-template-columns: 1fr; grid-template-rows: auto auto; }
+  .table-layout.docked { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
   .dock { display: contents; }
   .table-layout.docked .map-area { grid-row: 1; grid-column: 1; }
   .table-layout.docked .sidebar, .rail.rail-side { grid-row: 2; grid-column: 1; width: auto; }
@@ -507,7 +510,7 @@ label.check { flex-direction: row; align-items: center; gap: 6px; cursor: pointe
 .res-count b { font: 700 14px var(--ui); min-width: 34px; text-align: center; }
 .res-count button { border: 0; background: none; width: 22px; height: 22px; font: 700 15px var(--ui); color: var(--ink); cursor: pointer; }
 .res button:disabled { opacity: 0.4; cursor: default; }
-.qb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
+.qb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; padding-right: 14px; }
 .qb-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; align-self: stretch; border-bottom: 1px solid var(--rule); }
 .qb-tabs > [role='tablist'] { display: flex; }
 .qb-tabs [role='tab'] { border: 0; background: none; padding: 4px 12px 5px; margin-bottom: -1px; font: 17px var(--display); color: var(--ink-soft); cursor: pointer; border-bottom: 3px solid transparent; }
@@ -805,10 +808,12 @@ kbd { font: 14px var(--ui); background: var(--vellum-3); border: 1px solid var(-
 
 /* ---------- Pantallas estrechas ---------- */
 @media (max-width: 1000px) {
-  .table-layout { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; min-height: 100%; }
+  .table-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; min-height: 100%; }
   .map-area { display: flex; flex-direction: column; }
   .map-area > .map-viewport { position: relative; inset: auto; height: 58vh; }
-  .map-viewport:first-child ~ .quickbar, .quickbar { position: static; transform: none; width: auto; max-width: none; border-radius: 0; border-width: 1px 0; justify-content: flex-start; }
+  .map-viewport:first-child ~ .quickbar, .quickbar { position: static; transform: none; width: auto; max-width: none; margin-left: 0; border-radius: 0; border-width: 1px 0; justify-content: flex-start; }
+  .qb-tabs > [role='tablist'] { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .qb-tabs [role='tab'] { flex: none; }
   .quickbar-tab { position: static; transform: none; width: 100%; border-radius: 0; justify-content: center; }
   .sidebar { border-left: 0; border-top: 1px solid #000; }
   .panel.combat, .panel.chat { min-height: 380px; }
@@ -820,7 +825,7 @@ kbd { font: 14px var(--ui); background: var(--vellum-3); border: 1px solid var(-
   .tabs { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 700px) {
-  .home-grid { grid-template-columns: 1fr; }
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-text { padding-bottom: 110px; }
   .tagline { font-size: 19px; }
   .detail-pane { padding: 16px; }
@@ -945,7 +950,7 @@ details.sheet-section > summary h4 { display: inline; }
 .aim-extra { font: 14px var(--ui); display: inline-flex; gap: 6px; align-items: center; }
 .aim-extra input { width: 64px; }
 .qb-who { display: flex; align-items: center; gap: 8px; min-width: 170px; }
-.qb-who > div { display: flex; flex-direction: column; gap: 3px; min-width: 120px; }
+.qb-who > div:not(.avatar) { display: flex; flex-direction: column; gap: 3px; min-width: 120px; }
 .qb-who strong { font: 18px var(--display); }
 .qb-end { font-size: 15px; }
 .qb-notice { margin: -2px 0 0; align-self: stretch; text-align: center; font: 14px var(--ui); color: var(--ink-soft); display: flex; justify-content: center; gap: 8px; align-items: center; flex-wrap: wrap; }

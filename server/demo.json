@@ -1,0 +1,1792 @@
+{
+ "characters": [
+  {
+   "id": "gody",
+   "name": "Gody",
+   "race": "Humano (alternativo)",
+   "className": "Artífice",
+   "level": 8,
+   "ac": 23,
+   "maxHp": 84,
+   "hp": 84,
+   "tempHp": 0,
+   "speed": 30,
+   "abilities": {
+    "str": 6,
+    "dex": 14,
+    "con": 16,
+    "int": 20,
+    "wis": 12,
+    "cha": 6
+   },
+   "saveProficiencies": [
+    "con",
+    "int"
+   ],
+   "color": "#5fa8ff",
+   "spellAbility": "int",
+   "slots": [
+    4,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spells": [
+    {
+     "id": "guia"
+    },
+    {
+     "id": "reparar"
+    },
+    {
+     "id": "absorber-elementos"
+    },
+    {
+     "id": "curar-heridas"
+    },
+    {
+     "id": "disfrazarse"
+    },
+    {
+     "id": "ola-atronadora",
+     "always": true
+    },
+    {
+     "id": "proyectil-magico",
+     "always": true
+    },
+    {
+     "id": "santuario"
+    },
+    {
+     "id": "calentar-metal"
+    },
+    {
+     "id": "contorno-borroso"
+    },
+    {
+     "id": "hacer-anicos",
+     "always": true
+    },
+    {
+     "id": "imagen-multiple",
+     "always": true
+    },
+    {
+     "id": "invisibilidad",
+     "prepared": false
+    },
+    {
+     "id": "potenciar-caracteristica"
+    },
+    {
+     "id": "vortice-deformador"
+    },
+    {
+     "id": "descarga-fuego",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "contacto-electrizante",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "prestidigitacion",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "fuego-feerico",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "grasa",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "telarana",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "auxilio",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "agrandar-reducir",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    },
+    {
+     "id": "arma-magica",
+     "note": "No figura entre sus conjuros de Nivel20; sale de la guía de combate."
+    }
+   ],
+   "subclass": "Armero",
+   "skills": {
+    "investigacion": 1,
+    "juego_de_manos": 1,
+    "percepcion": 1,
+    "perspicacia": 1,
+    "persuasion": 1
+   },
+   "features": [
+    {
+     "name": "Arreglos Mágicos",
+     "source": "Artífice"
+    },
+    {
+     "name": "Destello de Genio",
+     "source": "Artífice"
+    },
+    {
+     "name": "Imbuir objeto",
+     "source": "Artífice"
+    },
+    {
+     "name": "La Herramienta Adecuada para la Tarea",
+     "source": "Artífice"
+    },
+    {
+     "name": "Lanzamiento de Conjuros",
+     "source": "Artífice"
+    },
+    {
+     "name": "Lanzamiento ritual",
+     "source": "Artífice"
+    },
+    {
+     "name": "Pericia con Herramientas",
+     "source": "Artífice"
+    },
+    {
+     "name": "Arma Mejorada",
+     "source": "Infusión"
+    },
+    {
+     "name": "Armadura Resistente",
+     "source": "Infusión"
+    },
+    {
+     "name": "Defensa Mejorada",
+     "source": "Infusión"
+    },
+    {
+     "name": "Despejamentes",
+     "source": "Infusión"
+    },
+    {
+     "name": "Escudo de Repulsión",
+     "source": "Infusión"
+    },
+    {
+     "name": "Armadura Arcana",
+     "source": "Armero"
+    },
+    {
+     "name": "Ataque Adicional",
+     "source": "Armero"
+    },
+    {
+     "name": "Conjuros de Armero",
+     "source": "Armero"
+    },
+    {
+     "name": "Herramientas del Oficio",
+     "source": "Armero",
+     "text": "Sabe usar armaduras pesadas y herramientas de herrero."
+    },
+    {
+     "name": "Modelos de Armadura",
+     "source": "Armero"
+    },
+    {
+     "name": "Centinela",
+     "source": "Dote"
+    },
+    {
+     "name": "Afortunado",
+     "source": "Dote"
+    }
+   ],
+   "preparedMax": 9,
+   "look": {
+    "skin": "#7d7470",
+    "hair": "#b9b3ab",
+    "hairStyle": "alborotado",
+    "beard": "#6e6862",
+    "beardStyle": "corta",
+    "outfit": "artifice",
+    "plain": true,
+    "dye": "#2a2422",
+    "goggles": "visor",
+    "scarf": "#1e1a1a",
+    "coat": "#4a2e22",
+    "cracks": "#ff8a2a",
+    "gauntlets": "#3a2c26",
+    "gauntletGlow": "#ff8a2a",
+    "earring": "#c98f2e"
+   },
+   "player": "",
+   "imageUrl": "/demo/gody.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Daga de buena calidad",
+     "toHit": 7,
+     "damage": "1d4+4",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-1",
+     "name": "Guanteletes de Trueno",
+     "toHit": 8,
+     "damage": "1d8+5",
+     "damageType": "trueno"
+    },
+    {
+     "id": "demo-2",
+     "name": "Espada larga",
+     "toHit": 2,
+     "damage": "1d8+2",
+     "damageType": "cortante"
+    }
+   ],
+   "notes": "Armero. Ataque adicional: 2 ataques por acción. CD de conjuros 16, ataque de conjuro +8.\n\nESPACIOS: nivel 1: 4 · nivel 2: 3\nTrucos: guía, reparar\nNivel 1: absorber elementos, curar heridas (1d8+5), disfrazarse, ola atronadora (2d8, Con), proyectil mágico (3 dardos de 1d4+1), santuario\nNivel 2: calentar metal (2d8), contorno borroso, hacer añicos (3d8, Con), imagen múltiple, invisibilidad, potenciar característica, vórtice deformador\n\nREACCIONES\n- Destello de Genio: +5 a una prueba o salvación propia o de alguien a 30 pies.\n- Centinela: ataque de oportunidad deja la velocidad a 0; ataca a quien golpee a un aliado a 5 pies.\n- Escudo de Repulsión: 4 cargas, empuja tras recibir un golpe cuerpo a cuerpo.\n\nRECURSOS\n- Afortunado: 3 puntos de suerte.\n- Infusiones: arma mejorada, armadura resistente, defensa mejorada, despejamentes, escudo de repulsión, bolsa de contención.\n\nEQUIPO: armadura pesada CA 19 (+1 por Defensa Mejorada), escudo +2 (+1 por Escudo de Repulsión) = CA 23, guanteletes de trueno, daga, espada larga, kit de minería, túnica."
+  },
+  {
+   "id": "sara",
+   "name": "Sara",
+   "race": "Semielfo",
+   "className": "Monje",
+   "level": 8,
+   "ac": 18,
+   "maxHp": 70,
+   "hp": 70,
+   "tempHp": 0,
+   "speed": 45,
+   "abilities": {
+    "str": 10,
+    "dex": 18,
+    "con": 14,
+    "int": 8,
+    "wis": 18,
+    "cha": 10
+   },
+   "saveProficiencies": [
+    "str",
+    "dex"
+   ],
+   "color": "#6fcf7f",
+   "subclass": "Camino de la mano abierta",
+   "skills": {
+    "atletismo": 1,
+    "enganar": 1,
+    "historia": 1,
+    "percepcion": 1,
+    "perspicacia": 1,
+    "persuasion": 1
+   },
+   "features": [
+    {
+     "name": "Visión en la oscuridad",
+     "source": "Semielfo"
+    },
+    {
+     "name": "Ancestro feérico",
+     "source": "Semielfo"
+    },
+    {
+     "name": "Defensa paciente",
+     "source": "Monje"
+    },
+    {
+     "name": "Artes marciales",
+     "source": "Monje"
+    },
+    {
+     "name": "Ataque adicional",
+     "source": "Monje"
+    },
+    {
+     "name": "Caída lenta",
+     "source": "Monje"
+    },
+    {
+     "name": "Defensa sin armadura",
+     "source": "Monje"
+    },
+    {
+     "name": "Desviar proyectiles",
+     "source": "Monje"
+    },
+    {
+     "name": "Evasión",
+     "source": "Monje"
+    },
+    {
+     "name": "Golpe aturdidor",
+     "source": "Monje"
+    },
+    {
+     "name": "Impactos de ki",
+     "source": "Monje"
+    },
+    {
+     "name": "Ki",
+     "source": "Monje"
+    },
+    {
+     "name": "Movimiento sin armadura",
+     "source": "Monje"
+    },
+    {
+     "name": "Paso del viento",
+     "source": "Monje"
+    },
+    {
+     "name": "Quietud de la mente",
+     "source": "Monje"
+    },
+    {
+     "name": "Ráfaga de golpes",
+     "source": "Monje"
+    },
+    {
+     "name": "Integridad del cuerpo",
+     "source": "Camino de la mano abierta"
+    },
+    {
+     "name": "Técnica de la mano abierta",
+     "source": "Camino de la mano abierta"
+    }
+   ],
+   "spells": [],
+   "slots": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "look": {
+    "skin": "#e9c2a0",
+    "hair": "#dcb86a",
+    "hairStyle": "alborotado",
+    "eyes": "#5b8fc0",
+    "ears": "punta",
+    "dye": "#55703c"
+   },
+   "player": "",
+   "imageUrl": "/demo/sara.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Golpe desarmado",
+     "toHit": 7,
+     "damage": "1d6+4",
+     "damageType": "contundente (mágico)"
+    }
+   ],
+   "notes": "Camino de la mano abierta. Ataque adicional: 2 ataques por acción, más 1 golpe desarmado como acción adicional.\n\nKI: 8 puntos · CD 15\n- Ráfaga de golpes (1): 2 golpes como acción adicional. Cada impacto: derribar (Des), empujar 15 pies (Fue) o quitar reacciones.\n- Golpe aturdidor (1): salvación de Con o aturdido hasta el final de tu siguiente turno.\n- Defensa paciente (1): esquivar como acción adicional.\n- Paso del viento (1): retirarse o esprintar como acción adicional.\n\nREACCIONES\n- Desviar proyectiles: reduce 1d10+12 el daño de un proyectil.\n- Caída lenta: reduce 40 el daño por caída.\n\nOTROS\n- Integridad del cuerpo: cura 24 PG como acción, 1 vez por descanso largo.\n- Evasión. Quietud de la mente.\n- Visión en la oscuridad 60 pies. Ventaja contra hechizo e inmune al sueño mágico.\n\nCiega, de los videntes del destino. No lleva armas en su hoja."
+  },
+  {
+   "name": "Erkhazhurd",
+   "race": "Osgo",
+   "className": "Guerrero 5 / Explorador 3",
+   "subclass": "Maestro de batalla",
+   "level": 8,
+   "abilities": {
+    "str": 12,
+    "dex": 20,
+    "con": 14,
+    "int": 8,
+    "wis": 16,
+    "cha": 12
+   },
+   "saveProficiencies": [
+    "str",
+    "con"
+   ],
+   "skills": {
+    "acrobacias": 1,
+    "enganar": 1,
+    "percepcion": 1,
+    "perspicacia": 1,
+    "sigilo": 2,
+    "supervivencia": 1
+   },
+   "ac": 17,
+   "maxHp": 79,
+   "hp": 79,
+   "speed": 30,
+   "features": [
+    {
+     "name": "Ataque por Sorpresa",
+     "source": "Osgo (bugbear)",
+     "text": "+2d6 de daño contra quien aún no jugó su primer turno."
+    },
+    {
+     "name": "Constitución Poderosa",
+     "source": "Osgo (bugbear)",
+     "text": "Carga y empuja como si fuera de un tamaño mayor."
+    },
+    {
+     "name": "Extremidades Largas",
+     "source": "Osgo (bugbear)",
+     "text": "5 pies más de alcance cuerpo a cuerpo en su turno."
+    },
+    {
+     "name": "Linage Feérico",
+     "source": "Osgo (bugbear)",
+     "text": "Ventaja en salvaciones contra hechizo."
+    },
+    {
+     "name": "Visión en la Oscuridad",
+     "source": "Osgo (bugbear)"
+    },
+    {
+     "name": "Acción súbita",
+     "source": "Osgo (bugbear)"
+    },
+    {
+     "name": "Ataque adicional",
+     "source": "Osgo (bugbear)"
+    },
+    {
+     "name": "Tomar aliento",
+     "source": "Osgo (bugbear)"
+    },
+    {
+     "name": "Estilo de combate",
+     "source": "Osgo (bugbear)"
+    },
+    {
+     "name": "Conciencia primigenia",
+     "source": "Maestro de batalla"
+    },
+    {
+     "name": "Enemigo predilecto",
+     "source": "Maestro de batalla"
+    },
+    {
+     "name": "Lanzamiento de conjuros",
+     "source": "Maestro de batalla"
+    },
+    {
+     "name": "Estilo de combate",
+     "source": "Maestro de batalla"
+    }
+   ],
+   "spells": [
+    {
+     "id": "absorber-elementos"
+    },
+    {
+     "id": "demo-buenas-bayas",
+     "data": {
+      "id": "demo-buenas-bayas",
+      "name": "Buenas bayas",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "En tu mano aparecen hasta diez bayas imbuidas con magia.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "disfrazarse"
+    },
+    {
+     "id": "demo-hablar-con-los-animales",
+     "data": {
+      "id": "demo-hablar-con-los-animales",
+      "name": "Hablar con los animales",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Comprendes y puedes hablar con las bestias.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "marca-del-cazador"
+    }
+   ],
+   "slots": [
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "wis",
+   "id": "erkhazhurd",
+   "color": "#6fd08c",
+   "tempHp": 0,
+   "look": {
+    "skin": "#8e603a",
+    "hair": "#6b4424",
+    "hairStyle": "alborotado",
+    "beard": "#6b4424",
+    "beardStyle": "larga",
+    "eyes": "#e0a040",
+    "glow": true,
+    "scale": 1.2,
+    "outfit": "barbaro",
+    "plain": true,
+    "dye": "#4a3222",
+    "cape": "#4a1f52",
+    "pauldrons": "#9aa0a8",
+    "chestplate": "#a8aeb6",
+    "quiver": "#4a2e1c",
+    "arrows": "#5a2a6a",
+    "wraps": "#4a3222",
+    "scars": "#8a1c1c",
+    "weapon": "arco",
+    "ears": "punta"
+   },
+   "player": "",
+   "imageUrl": "/demo/erkhazhurd.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Arco largo",
+     "toHit": 10,
+     "damage": "1d8+5",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-1",
+     "name": "Espada corta",
+     "toHit": 8,
+     "damage": "1d6+1",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-2",
+     "name": "Daga",
+     "toHit": 8,
+     "damage": "1d4+1",
+     "damageType": "perforante"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Tifon",
+   "race": "Enano de las colinas",
+   "className": "Mago 7 / Clérigo 1",
+   "subclass": "Magia de Guerra",
+   "level": 8,
+   "abilities": {
+    "str": 10,
+    "dex": 15,
+    "con": 15,
+    "int": 18,
+    "wis": 14,
+    "cha": 10
+   },
+   "saveProficiencies": [
+    "int",
+    "wis"
+   ],
+   "skills": {
+    "arcanos": 1,
+    "investigacion": 1
+   },
+   "ac": 22,
+   "maxHp": 70,
+   "hp": 70,
+   "speed": 25,
+   "features": [
+    {
+     "name": "Visión en la oscuridad",
+     "source": "Enano de las colinas"
+    },
+    {
+     "name": "Fortaleza enana",
+     "source": "Enano de las colinas",
+     "text": "Ventaja en salvaciones contra veneno y resistencia a su daño."
+    },
+    {
+     "name": "Afinidad con la piedra",
+     "source": "Enano de las colinas"
+    },
+    {
+     "name": "Lanzamiento de conjuros",
+     "source": "Enano de las colinas"
+    },
+    {
+     "name": "Lanzamiento ritual",
+     "source": "Enano de las colinas"
+    },
+    {
+     "name": "Recuperación arcana",
+     "source": "Enano de las colinas"
+    },
+    {
+     "name": "Deflección Arcana",
+     "source": "Magia de Guerra",
+     "text": "Reacción: +2 a la CA o +4 a una salvación; hasta el fin de su próximo turno solo lanza trucos."
+    },
+    {
+     "name": "Ingenio Táctico",
+     "source": "Magia de Guerra",
+     "text": "Suma su Inteligencia a la iniciativa."
+    },
+    {
+     "name": "Sobrecarga de Poder",
+     "source": "Magia de Guerra",
+     "text": "Guarda energía al disipar magia y la gasta para sumar daño a un conjuro."
+    },
+    {
+     "name": "Lanzamiento de conjuros",
+     "source": "Magia de Guerra"
+    },
+    {
+     "name": "Lanzamiento ritual",
+     "source": "Magia de Guerra"
+    },
+    {
+     "name": "Bendición de la Forja",
+     "source": "Dominio de la Forja",
+     "text": "Tras un descanso largo, vuelve mágica (+1) un arma o una armadura."
+    },
+    {
+     "name": "Alerta",
+     "source": "Dote"
+    }
+   ],
+   "spells": [
+    {
+     "id": "descarga-fuego"
+    },
+    {
+     "id": "ilusion-menor"
+    },
+    {
+     "id": "mano-de-mago"
+    },
+    {
+     "id": "rayo-de-escarcha"
+    },
+    {
+     "id": "armadura-de-mago"
+    },
+    {
+     "always": true,
+     "id": "demo-castigo-abrasador",
+     "data": {
+      "id": "demo-castigo-abrasador",
+      "name": "Castigo abrasador",
+      "level": 1,
+      "time": "Adicional",
+      "range": 0,
+      "text": "Tu próximo impacto con arma cuerpo a cuerpo infligirá 1d6 puntos de daño por nivel de conjuro y prenderá al objetivo en llamas.",
+      "target": "self",
+      "damage": "1d6",
+      "damageType": "nivel",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "demo-encontrar-familiar",
+     "data": {
+      "id": "demo-encontrar-familiar",
+      "name": "Encontrar familiar",
+      "level": 1,
+      "time": "1 minuto",
+      "range": 10,
+      "text": "Consigues el servicio de un familiar, un espíritu con la forma animal que elijas.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "escudo"
+    },
+    {
+     "always": true,
+     "id": "demo-identificar",
+     "data": {
+      "id": "demo-identificar",
+      "name": "Identificar",
+      "level": 1,
+      "time": "1 minuto",
+      "range": 5,
+      "text": "Tocas un objeto mágico para aprender sus propiedades, modo de uso, necesidad de sintonización para usarlo y cargas restantes, si las tiene.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "demo-nube-de-oscurecimiento",
+     "data": {
+      "id": "demo-nube-de-oscurecimiento",
+      "name": "Nube de oscurecimiento",
+      "level": 1,
+      "time": "Acción",
+      "range": 120,
+      "text": "Creas una bruma que cubre un área esférica de 20 pies de radio / nivel de conjuro.",
+      "target": "self",
+      "concentration": true,
+      "radius": 20,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    }
+   ],
+   "slots": [
+    4,
+    3,
+    3,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "int",
+   "preparedMax": 3,
+   "id": "tifon",
+   "color": "#e86a6a",
+   "tempHp": 0,
+   "look": {
+    "hair": "#7a4a26",
+    "hairStyle": "corto",
+    "beard": "#7a4a26",
+    "beardStyle": "trenzada",
+    "outfit": "mago",
+    "hat": false,
+    "plain": true,
+    "dye": "#2f3a80",
+    "weapon": "baston",
+    "gem": "#4f8fff",
+    "handFx": "#5fa8ff"
+   },
+   "player": "",
+   "imageUrl": "/demo/tifon.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Bastón",
+     "toHit": 3,
+     "damage": "1d6",
+     "damageType": "contundente"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Charlotte Chuleta",
+   "race": "Tabaxi",
+   "className": "Pícaro 7 / Hechicero 1",
+   "subclass": "Rebanaalmas",
+   "level": 8,
+   "abilities": {
+    "str": 9,
+    "dex": 18,
+    "con": 14,
+    "int": 10,
+    "wis": 10,
+    "cha": 14
+   },
+   "saveProficiencies": [
+    "dex",
+    "int"
+   ],
+   "skills": {
+    "acrobacias": 2,
+    "enganar": 2,
+    "investigacion": 1,
+    "juego_de_manos": 2,
+    "percepcion": 1,
+    "perspicacia": 2,
+    "sigilo": 1
+   },
+   "ac": 15,
+   "maxHp": 65,
+   "hp": 65,
+   "speed": 30,
+   "features": [
+    {
+     "name": "Agilidad Felina",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Garras de Gato",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Visión en la Oscuridad",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Acción astuta",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Ataque furtivo",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Esquiva asombrosa",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Evasión",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Jerga de Ladrones",
+     "source": "Tabaxi"
+    },
+    {
+     "name": "Cuchillas Psíquicas",
+     "source": "Rebanaalmas",
+     "text": "Ataca con hojas de energía psíquica que aparecen en su mano."
+    },
+    {
+     "name": "Poder Psiónico",
+     "source": "Rebanaalmas",
+     "text": "Reserva de dados d8 para mejorar pruebas y hablar mentalmente."
+    },
+    {
+     "name": "Favorecido por los Dioses",
+     "source": "Alma Divina",
+     "text": "Una vez por descanso, suma 2d4 a un ataque o una salvación fallida."
+    }
+   ],
+   "spells": [
+    {
+     "id": "descarga-fuego"
+    },
+    {
+     "id": "guia"
+    },
+    {
+     "id": "resistencia"
+    },
+    {
+     "id": "demo-bendicion",
+     "data": {
+      "id": "demo-bendicion",
+      "name": "Bendición",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Bendices hasta a tres criaturas de tu elección dentro del alcance.",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "escudo"
+    }
+   ],
+   "slots": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "cha",
+   "id": "charlotte",
+   "color": "#b48cff",
+   "tempHp": 0,
+   "look": {
+    "skin": "#3b3b3f",
+    "belly": "#56565c",
+    "stripes": "#333337",
+    "eyes": "#c8d04a",
+    "outfit": "picaro",
+    "plain": true,
+    "dye": "#e8b840",
+    "scarf": "#7a4a26",
+    "weapon": "dagas",
+    "weaponColor": "#5cff6a",
+    "weaponGlow": true,
+    "earring": "#c0c6cc"
+   },
+   "player": "",
+   "imageUrl": "/demo/charlotte.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Estoque",
+     "toHit": 7,
+     "damage": "1d8+4",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-1",
+     "name": "Arco corto",
+     "toHit": 7,
+     "damage": "1d6+4",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-2",
+     "name": "Daga",
+     "toHit": 7,
+     "damage": "1d4+4",
+     "damageType": "perforante"
+    },
+    {
+     "id": "demo-3",
+     "name": "Ballesta de mano",
+     "toHit": 7,
+     "damage": "1d6+4",
+     "damageType": "perforante"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Hashiko \"La mirada inquietante\"",
+   "race": "Replicante",
+   "className": "Artífice",
+   "subclass": "Artillero",
+   "level": 8,
+   "abilities": {
+    "str": 7,
+    "dex": 16,
+    "con": 12,
+    "int": 20,
+    "wis": 10,
+    "cha": 16
+   },
+   "saveProficiencies": [
+    "con",
+    "int"
+   ],
+   "skills": {
+    "enganar": 1,
+    "interpretacion": 1,
+    "intimidar": 1,
+    "investigacion": 1,
+    "percepcion": 1,
+    "perspicacia": 1
+   },
+   "ac": 16,
+   "maxHp": 54,
+   "hp": 54,
+   "speed": 30,
+   "features": [
+    {
+     "name": "Cambiaformas",
+     "source": "Replicante",
+     "text": "Como acción, cambia de aspecto y de voz."
+    },
+    {
+     "name": "Arreglos Mágicos",
+     "source": "Replicante"
+    },
+    {
+     "name": "Destello de Genio",
+     "source": "Replicante"
+    },
+    {
+     "name": "Imbuir objeto",
+     "source": "Replicante"
+    },
+    {
+     "name": "La Herramienta Adecuada para la Tarea",
+     "source": "Replicante"
+    },
+    {
+     "name": "Lanzamiento de Conjuros",
+     "source": "Replicante"
+    },
+    {
+     "name": "Lanzamiento ritual",
+     "source": "Replicante"
+    },
+    {
+     "name": "Pericia con Herramientas",
+     "source": "Replicante"
+    },
+    {
+     "name": "Arma de Fuego Arcana",
+     "source": "Artillero",
+     "text": "Usa su arma como foco: +1d8 a una tirada de daño de sus conjuros."
+    },
+    {
+     "name": "Cañón Sobrenatural",
+     "source": "Artillero",
+     "text": "Como acción, crea un cañón mágico que dispara, lanza llamas o protege."
+    }
+   ],
+   "spells": [
+    {
+     "id": "descarga-fuego"
+    },
+    {
+     "id": "luz"
+    },
+    {
+     "id": "reparar"
+    },
+    {
+     "id": "curar-heridas"
+    },
+    {
+     "id": "escudo",
+     "always": true
+    },
+    {
+     "id": "grasa"
+    },
+    {
+     "id": "demo-identificar",
+     "data": {
+      "id": "demo-identificar",
+      "name": "Identificar",
+      "level": 1,
+      "time": "1 minuto",
+      "range": 5,
+      "text": "Tocas un objeto mágico para aprender sus propiedades, modo de uso, necesidad de sintonización para usarlo y cargas restantes, si las tiene.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "ola-atronadora",
+     "always": true
+    },
+    {
+     "id": "hacer-anicos",
+     "always": true
+    },
+    {
+     "id": "potenciar-caracteristica"
+    }
+   ],
+   "slots": [
+    4,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "int",
+   "preparedMax": 9,
+   "id": "hashiko",
+   "color": "#ff9f5a",
+   "tempHp": 0,
+   "look": {
+    "skin": "#ecc9ad",
+    "eyes": "#2a1a12",
+    "glow": false,
+    "hair": "#3a2418",
+    "hairStyle": "rastas",
+    "outfit": "artifice",
+    "plain": true,
+    "dye": "#33202e",
+    "coat": "#5a3e2c",
+    "goggles": "frente",
+    "thirdEye": "#2a2a2a",
+    "weapon": "pistolas",
+    "weaponColor": "#3a3430",
+    "earring": "#d9a83a"
+   },
+   "player": "",
+   "imageUrl": "/demo/hashiko.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "\"Liberador\"",
+     "toHit": 6,
+     "damage": "2d8",
+     "damageType": "perforante"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Farmo",
+   "race": "Semielfo",
+   "className": "Brujo",
+   "subclass": "El Muerto Viviente",
+   "level": 7,
+   "abilities": {
+    "str": 8,
+    "dex": 14,
+    "con": 12,
+    "int": 8,
+    "wis": 15,
+    "cha": 20
+   },
+   "saveProficiencies": [
+    "wis",
+    "cha"
+   ],
+   "skills": {
+    "enganar": 1,
+    "investigacion": 1,
+    "medicina": 1,
+    "percepcion": 1,
+    "perspicacia": 1,
+    "religion": 1
+   },
+   "ac": 19,
+   "maxHp": 60,
+   "hp": 60,
+   "speed": 30,
+   "features": [
+    {
+     "name": "Visión en la oscuridad",
+     "source": "Semielfo"
+    },
+    {
+     "name": "Ancestro feérico",
+     "source": "Semielfo"
+    },
+    {
+     "name": "Invocación sobrenatural",
+     "source": "Semielfo",
+     "text": "Suma su Carisma al daño de Descarga sobrenatural."
+    },
+    {
+     "name": "Don del pacto",
+     "source": "Semielfo"
+    },
+    {
+     "name": "Forma del Terror",
+     "source": "El Muerto Viviente",
+     "text": "Acción adicional: toma un aspecto aterrador durante 1 minuto y gana puntos de golpe temporales."
+    },
+    {
+     "name": "Toque Sepulcral",
+     "source": "El Muerto Viviente",
+     "text": "No necesita comer ni respirar, y puede volver necrótico el daño de un ataque."
+    }
+   ],
+   "spells": [
+    {
+     "id": "demo-amistad",
+     "data": {
+      "id": "demo-amistad",
+      "name": "Amistad",
+      "level": 0,
+      "time": "Acción",
+      "range": 60,
+      "text": "Posees ventaja en todas las pruebas de Carisma dirigidas a una criatura de tu elección que no sea hostil hacia ti.",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "descarga-sobrenatural"
+    },
+    {
+     "id": "mano-de-mago"
+    },
+    {
+     "id": "toque-helado"
+    },
+    {
+     "id": "maleficio"
+    },
+    {
+     "id": "paso-brumoso"
+    },
+    {
+     "id": "contrahechizo"
+    },
+    {
+     "id": "disipar-magia"
+    },
+    {
+     "id": "demo-invocar-muerto-viviente",
+     "data": {
+      "id": "demo-invocar-muerto-viviente",
+      "name": "Invocar muerto viviente",
+      "level": 3,
+      "time": "Acción",
+      "range": 60,
+      "text": "Invocas un espíritu muerto viviente que se manifiesta en un espacio sin ocupar que puedas ver dentro del alcance.",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "destierro"
+    }
+   ],
+   "slots": [
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "cha",
+   "id": "farmo",
+   "color": "#4fd1c5",
+   "tempHp": 0,
+   "look": {
+    "skin": "#d6a882",
+    "hair": "#3a2a1e",
+    "hairStyle": "largo",
+    "beard": "#3a2a1e",
+    "beardStyle": "corta",
+    "ears": "punta",
+    "outfit": "brujo",
+    "plain": true,
+    "dye": "#2c4a2a",
+    "hood": "#24331f",
+    "weapon": "daga",
+    "handFx": "#4dffa8",
+    "amulet": "#c9a03a"
+   },
+   "player": "",
+   "imageUrl": "/demo/farmo.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Daga",
+     "toHit": 5,
+     "damage": "1d4+2",
+     "damageType": "perforante",
+     "range": 20,
+     "longRange": 60
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Udo \"El Minotauro Boludo\"",
+   "race": "Minotauro",
+   "className": "Bárbaro",
+   "subclass": "Senda del Gigante",
+   "level": 7,
+   "abilities": {
+    "str": 20,
+    "dex": 12,
+    "con": 16,
+    "int": 9,
+    "wis": 11,
+    "cha": 13
+   },
+   "saveProficiencies": [
+    "str",
+    "con"
+   ],
+   "skills": {
+    "atletismo": 1,
+    "intimidar": 2,
+    "supervivencia": 1,
+    "trato_con_animales": 1
+   },
+   "ac": 14,
+   "maxHp": 79,
+   "hp": 79,
+   "speed": 40,
+   "features": [
+    {
+     "name": "Cuernos",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Cuernos Martilleantes",
+     "source": "Minotauro",
+     "text": "Tras impactar cuerpo a cuerpo, acción adicional para empujar con los cuernos."
+    },
+    {
+     "name": "Embestida de Cuernos",
+     "source": "Minotauro",
+     "text": "Si corre al menos 20 pies, ataca con los cuernos como acción adicional."
+    },
+    {
+     "name": "Ataque adicional",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Ataque temerario",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Defensa sin armadura",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Furia",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Instinto salvaje",
+     "source": "Minotauro",
+     "text": "Ventaja en iniciativa."
+    },
+    {
+     "name": "Movimiento rápido",
+     "source": "Minotauro"
+    },
+    {
+     "name": "Sentido del peligro",
+     "source": "Minotauro",
+     "text": "Ventaja en salvaciones de Destreza contra lo que puede ver."
+    },
+    {
+     "name": "Estragos de Gigante",
+     "source": "Senda del Gigante",
+     "text": "En furia crece a tamaño Grande, llega más lejos y suma su furia al daño de armas arrojadizas."
+    },
+    {
+     "name": "Hostigamento Elemental",
+     "source": "Senda del Gigante",
+     "text": "En furia, su arma suma 1d6 de daño elemental y vuelve a su mano al arrojarla."
+    }
+   ],
+   "spells": [],
+   "slots": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "id": "udo",
+   "color": "#f06fb4",
+   "tempHp": 0,
+   "look": {
+    "skin": "#221d1d",
+    "belly": "#2e2828",
+    "hair": "#151212",
+    "hairStyle": "rastas",
+    "eyes": "#ff2a1a",
+    "glow": true,
+    "stripes": "#ff3a1a",
+    "stripesGlow": true,
+    "horns": "#2e2622",
+    "spikes": "#cbb89a"
+   },
+   "player": "",
+   "imageUrl": "/demo/udo.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Gran hacha",
+     "toHit": 8,
+     "damage": "1d12+5",
+     "damageType": "cortante"
+    },
+    {
+     "id": "demo-1",
+     "name": "Cuernos",
+     "toHit": 8,
+     "damage": "1d6+5",
+     "damageType": "perforante"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Sauron Touden",
+   "race": "Humano (alternativo)",
+   "className": "Clérigo",
+   "subclass": "Dominio del Crepúsculo",
+   "level": 7,
+   "abilities": {
+    "str": 15,
+    "dex": 10,
+    "con": 14,
+    "int": 10,
+    "wis": 18,
+    "cha": 9
+   },
+   "saveProficiencies": [
+    "wis",
+    "cha"
+   ],
+   "skills": {
+    "atletismo": 1,
+    "intimidar": 1,
+    "medicina": 1,
+    "percepcion": 1,
+    "perspicacia": 1
+   },
+   "ac": 18,
+   "maxHp": 58,
+   "hp": 58,
+   "speed": 30,
+   "features": [
+    {
+     "name": "Canalizar divinidad",
+     "source": "Humano (alternativo)"
+    },
+    {
+     "name": "Destruir muertos vivientes",
+     "source": "Humano (alternativo)"
+    },
+    {
+     "name": "Expulsar muertos vivientes",
+     "source": "Humano (alternativo)"
+    },
+    {
+     "name": "Lanzamiento de conjuros",
+     "source": "Humano (alternativo)"
+    },
+    {
+     "name": "Lanzamiento ritual",
+     "source": "Humano (alternativo)"
+    },
+    {
+     "name": "Bendición Vigilante",
+     "source": "Dominio del Crepúsculo",
+     "text": "Da ventaja en la próxima tirada de iniciativa a una criatura."
+    },
+    {
+     "name": "Canalizar Divinidad: Santuario del Crepúsculo",
+     "source": "Dominio del Crepúsculo",
+     "text": "Crea un aura de penumbra que da puntos de golpe temporales o quita miedo y hechizo."
+    },
+    {
+     "name": "Ojos Nocturnos",
+     "source": "Dominio del Crepúsculo",
+     "text": "Ve en la oscuridad hasta 300 pies y puede compartirlo."
+    },
+    {
+     "name": "Pasos Nocturnos",
+     "source": "Dominio del Crepúsculo",
+     "text": "Como acción adicional, vuela en penumbra u oscuridad durante 1 minuto."
+    },
+    {
+     "name": "Lanzador en combate",
+     "source": "Dote",
+     "text": "Ventaja para mantener la concentración al recibir daño."
+    }
+   ],
+   "spells": [
+    {
+     "id": "guia"
+    },
+    {
+     "id": "demo-tanido-de-los-muertos",
+     "data": {
+      "id": "demo-tanido-de-los-muertos",
+      "name": "Tañido de los Muertos",
+      "level": 0,
+      "time": "Acción",
+      "range": 60,
+      "text": "Señalas a una criatura que puedas ver y que se encuentre dentro del alcance.",
+      "target": "one",
+      "save": "wis",
+      "onSave": "nada",
+      "damage": "1d8",
+      "damageType": "necrótico",
+      "fx": "onda",
+      "color": "#8a5a9a"
+     }
+    },
+    {
+     "id": "taumaturgia"
+    },
+    {
+     "id": "demo-bendicion",
+     "data": {
+      "id": "demo-bendicion",
+      "name": "Bendición",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Bendices hasta a tres criaturas de tu elección dentro del alcance.",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "demo-ceremonia",
+     "data": {
+      "id": "demo-ceremonia",
+      "name": "Ceremonia",
+      "level": 1,
+      "time": "1 minuto",
+      "range": 5,
+      "text": "Realizas una ceremonia religiosa especial; impregnada de magia.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "demo-crear-o-destruir-agua",
+     "data": {
+      "id": "demo-crear-o-destruir-agua",
+      "name": "Crear o destruir agua",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Creas o destruyes 10 galones de agua en un recipiente abierto.",
+      "target": "one",
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "curar-heridas"
+    },
+    {
+     "id": "demo-detectar-el-bien-y-el-mal",
+     "data": {
+      "id": "demo-detectar-el-bien-y-el-mal",
+      "name": "Detectar el bien y el mal",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Mientras dura el conjuro, sabes si hay alguna aberración, celestial, elemental, fatal, infernal o no muerto a 30 pies o menos de ti, así…",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    },
+    {
+     "id": "detectar-magia"
+    },
+    {
+     "id": "demo-detectar-venenos-y-enfermedades",
+     "data": {
+      "id": "demo-detectar-venenos-y-enfermedades",
+      "name": "Detectar venenos y enfermedades",
+      "level": 1,
+      "time": "Acción",
+      "range": 60,
+      "text": "Puedes sentir la presencia y la localización de veneno, criaturas venenosas y enfermedades a 30 pies de ti o menos.",
+      "target": "one",
+      "concentration": true,
+      "fx": "aura",
+      "color": "#c9b48a"
+     }
+    }
+   ],
+   "slots": [
+    4,
+    3,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "spellAbility": "wis",
+   "preparedMax": 11,
+   "id": "sauron",
+   "color": "#c9c9c9",
+   "tempHp": 0,
+   "look": {
+    "skin": "#e0b896",
+    "hair": "#2a2438",
+    "hairStyle": "corto",
+    "beard": "#2a2438",
+    "eyes": "#2a3a6a",
+    "outfit": "clerigo",
+    "dye": "#2f4aa0",
+    "feathers": "#eef0f8"
+   },
+   "player": "",
+   "imageUrl": "/demo/sauron.webp",
+   "updatedAt": 0,
+   "attacks": [
+    {
+     "id": "demo-0",
+     "name": "Martillo de guerra",
+     "toHit": 5,
+     "damage": "1d8+2",
+     "damageType": "contundente"
+    },
+    {
+     "id": "demo-1",
+     "name": "Jabalina",
+     "toHit": 5,
+     "damage": "1d6+2",
+     "damageType": "perforante"
+    }
+   ],
+   "notes": ""
+  }
+ ],
+ "monsters": [
+  {
+   "id": "demo-ogro",
+   "name": "Ogro acorazado",
+   "size": "Grande",
+   "type": "Gigante",
+   "ac": 16,
+   "hp": 59,
+   "hpFormula": "7d10+21",
+   "speed": "12 m",
+   "abilities": {
+    "str": 19,
+    "dex": 8,
+    "con": 16,
+    "int": 5,
+    "wis": 7,
+    "cha": 7
+   },
+   "cr": "2",
+   "xp": 450,
+   "traits": "Visión en la oscuridad 18 m.",
+   "actions": [
+    {
+     "name": "Gran clava",
+     "text": "Cuerpo a cuerpo, 1,5 m. Contundente.",
+     "toHit": 6,
+     "damage": "2d8+4"
+    },
+    {
+     "name": "Jabalina",
+     "text": "Cuerpo a cuerpo o arrojadiza 9/36 m. Perforante.",
+     "toHit": 6,
+     "damage": "2d6+4"
+    }
+   ],
+   "custom": true
+  },
+  {
+   "id": "demo-drow",
+   "name": "Drow de élite",
+   "size": "Mediano",
+   "type": "Humanoide (elfo)",
+   "ac": 18,
+   "hp": 71,
+   "hpFormula": "11d8+22",
+   "speed": "9 m",
+   "abilities": {
+    "str": 13,
+    "dex": 18,
+    "con": 14,
+    "int": 11,
+    "wis": 13,
+    "cha": 12
+   },
+   "cr": "5",
+   "xp": 1800,
+   "traits": "Salvaciones: Des +7, Con +5, Sab +4. Visión en la oscuridad 36 m. Ventaja contra hechizo e inmune al sueño mágico. Sensible a la luz solar. Multiataque: dos espadas cortas. Parada (reacción): +3 CA contra un ataque cuerpo a cuerpo. Magia innata (CD 12): luces danzantes a voluntad; oscuridad, fuego feérico y levitar (solo él) 1/día cada uno.",
+   "actions": [
+    {
+     "name": "Espada corta",
+     "text": "Cuerpo a cuerpo, 1,5 m. 1d6+4 perforante más 3d6 de veneno.",
+     "toHit": 7,
+     "damage": "1d6+4+3d6"
+    },
+    {
+     "name": "Ballesta de mano",
+     "text": "A distancia 9/36 m. Salvación de Con CD 13 o envenenado 1 hora; si falla por 5 o más, además inconsciente.",
+     "toHit": 7,
+     "damage": "1d6+4"
+    }
+   ],
+   "custom": true,
+   "saves": {
+    "dex": 7,
+    "con": 5,
+    "wis": 4
+   }
+  },
+  {
+   "id": "demo-sacerdote",
+   "name": "Sacerdote oscuro",
+   "size": "Mediano",
+   "type": "Humanoide",
+   "ac": 13,
+   "hp": 33,
+   "hpFormula": "6d8+6",
+   "speed": "9 m",
+   "abilities": {
+    "str": 11,
+    "dex": 14,
+    "con": 12,
+    "int": 10,
+    "wis": 13,
+    "cha": 14
+   },
+   "cr": "2",
+   "xp": 450,
+   "traits": "Devoción oscura: ventaja en salvaciones contra hechizo y miedo. Multiataque: dos ataques con daga. Conjuros (CD 11, +3): nivel 1 (4 espacios): orden imperiosa, infligir heridas, escudo de la fe; nivel 2 (3 espacios): inmovilizar persona, arma espiritual.",
+   "actions": [
+    {
+     "name": "Daga",
+     "text": "Cuerpo a cuerpo o arrojadiza 6/18 m. Perforante.",
+     "toHit": 4,
+     "damage": "1d4+2"
+    },
+    {
+     "name": "Infligir heridas (nv. 1)",
+     "text": "Ataque de conjuro cuerpo a cuerpo. Necrótico.",
+     "toHit": 3,
+     "damage": "3d10"
+    },
+    {
+     "name": "Arma espiritual (nv. 2)",
+     "text": "Acción adicional, dura 1 minuto. Fuerza.",
+     "toHit": 3,
+     "damage": "1d8+1"
+    },
+    {
+     "name": "Llama sagrada",
+     "text": "Truco, 18 m. Salvación de Des CD 11 o daño radiante completo.",
+     "damage": "1d8"
+    }
+   ],
+   "custom": true
+  }
+ ]
+}

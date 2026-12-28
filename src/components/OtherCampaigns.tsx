@@ -2,7 +2,7 @@
 import { API_URL } from '../lib/api';
 import { useEffect, useState } from 'react';
 import type { CampaignView, Character } from '../../shared/types.ts';
-import { knownCampaigns } from '../lib/session.ts';
+import { myCampaigns } from '../lib/session.ts';
 import { gmFetch, type Dispatch } from '../lib/useCampaign.ts';
 import { Avatar, classIcon } from './ui.tsx';
 import { notify } from '../lib/dialogs.tsx';
@@ -17,7 +17,7 @@ export default function OtherCampaigns({ state, dispatch, campaignId }: { state:
   const [groups, setGroups] = useState<Group[] | null>(null);
   useEffect(() => {
     let alive = true;
-    const mine = knownCampaigns().filter((k) => k.gmKey && k.id !== campaignId);
+    const mine = myCampaigns().filter((k) => k.gmKey && k.id !== campaignId);
     Promise.all(
       mine.map(async (k) => {
         try {

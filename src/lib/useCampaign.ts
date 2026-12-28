@@ -69,6 +69,8 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string, pi
     socket.on('disconnect', () => setConnected(false));
     socket.on('connect_error', (e: Error & { data?: { pin?: boolean } }) => {
       setError(e.message);
+      // La mesa se borró mientras estaba abierta (por ejemplo, una demo tras reiniciarse el servidor)
+      if (e.message === 'Campaña no encontrada') setKicked('Esta mesa ya no está disponible. Si era una demo, puedes abrir otra desde el inicio.');
       setNeedPin(!!e.data?.pin);
     });
     socket.on('state', (s: CampaignView) => {

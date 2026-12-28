@@ -6,6 +6,7 @@ export interface KnownCampaign {
   gmKey?: string;
   playerName?: string;
   playerPin?: string;
+  demo?: boolean; // mesa de prueba temporal: no aparece en la lista
   lastOpened: number;
 }
 
@@ -41,6 +42,15 @@ export function remember(entry: Partial<KnownCampaign> & { id: string }) {
   if (i >= 0) list[i] = merged;
   else list.push(merged);
   write(KEY, list);
+}
+
+/** Campañas propias, sin las mesas de prueba. */
+export const myCampaigns = () => knownCampaigns().filter((c) => !c.demo);
+
+/** Recuerda la mesa de prueba nueva y olvida las anteriores. */
+export function rememberDemo(id: string, name: string, gmKey: string) {
+  write(KEY, myCampaigns());
+  remember({ id, name, gmKey, demo: true });
 }
 
 export function forget(id: string) {

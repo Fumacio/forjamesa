@@ -8,6 +8,8 @@ interface Stored {
   gmKeyHash: string;
   /** PIN de cada jugador que lo pidió (nombre en minúsculas → hash). No se manda a nadie. */
   pins?: Record<string, string>;
+  /** Mesa de demostración: vive solo en memoria, no se guarda en disco ni en la base. */
+  demo?: boolean;
 }
 
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
@@ -37,15 +39,20 @@ export class Store {
     }
   }
 
-  create(campaign: Campaign): string {
+  create(campaign: Campaign, demo = false): string {
     const gmKey = crypto.randomBytes(18).toString('base64url');
-    this.cache.set(campaign.id, { campaign, gmKeyHash: hash(gmKey) });
+    this.cache.set(campaign.id, { campaign, gmKeyHash: hash(gmKey), ...(demo && { demo }) });
     this.flush(campaign.id);
     return gmKey;
   }
 
   get(id: string): Campaign | undefined {
     return this.cache.get(id)?.campaign;
+  }
+
+  /** Mesas de demostración abiertas, de la más vieja a la más nueva según su último cambio. */
+  demos(): Campaign[] {
+    return [...this.cache.values()].filter((s) => s.demo).map((s) => s.campaign).sort((a, b) => a.updatedAt - b.updatedAt);
   }
 
   byJoinCode(code: string): Campaign | undefined {
@@ -109,7 +116,7 @@ export class Store {
 
   flush(id: string) {
     const s = this.cache.get(id);
-    if (!s) return;
+    if (!s || s.demo) return;
     const file = path.join(this.dir, `${id}.json`);
     const tmp = `${file}.tmp`;
     const json = JSON.stringify(s);
