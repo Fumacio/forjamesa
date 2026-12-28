@@ -93,3 +93,29 @@ test('DM y jugador comparten la mesa en tiempo real, y el PIN protege al jugador
   // Un jugador no puede quitar PIN ajenos
   assert.equal((await call<{ ok: boolean }>(ana.s, 'clear-pin', 'Ana')).ok, false);
 });
+
+test('recuperar el acceso de DM con un código', async () => {
+  const post = (path: string, body: object = {}, key = '') =>
+    fetch(`${URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gm-key': key }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: (await r.json()) as Record<string, string> }));
+  const { id, gmKey } = (await post('/api/campaigns', { name: 'Perdida' })).body;
+  assert.equal((await post(`/api/campaigns/${id}/recovery`, {}, 'otra')).status, 403);
+  const { code } = (await post(`/api/campaigns/${id}/recovery`, {}, gmKey)).body;
+  assert.match(code, /^FORJA(-[2-9A-Z]{4}){3}$/);
+  assert.ok(!fs.readFileSync(path.join(DATA, 'campaigns', `${id}.json`), 'utf8').includes(code.slice(6).replace(/-/g, '')), 'el código no se guarda');
+
+  assert.equal((await post('/api/recover', { code: 'FORJA-2222-2222-2222' })).status, 404);
+  // Sirve aunque se escriba en minúsculas, con espacios o sin el prefijo
+  const back = (await post('/api/recover', { code: ` ${code.slice(6).toLowerCase().replace(/-/g, ' ')} ` })).body;
+  assert.equal(back.id, id);
+  assert.notEqual(back.gmKey, gmKey);
+  for (const key of [gmKey, back.gmKey]) {
+    const { view } = await join({ campaignId: id, gmKey: key });
+    assert.deepEqual([view.me.isGm, view.hasRecovery, view.demo], [true, true, false]);
+  }
+  // Un código nuevo anula el anterior
+  await post(`/api/campaigns/${id}/recovery`, {}, gmKey);
+  assert.equal((await post('/api/recover', { code })).status, 404);
+
+  const demo = (await post('/api/demo')).body;
+  assert.equal((await post(`/api/campaigns/${demo.id}/recovery`, {}, demo.gmKey)).status, 400);
+});

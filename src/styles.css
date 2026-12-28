@@ -713,6 +713,13 @@ kbd { font: 14px var(--ui); background: var(--vellum-3); border: 1px solid var(-
 .die:hover { border-color: var(--rule); background: var(--vellum-3); }
 .die.on { border-color: var(--verdigris); background: #d5e4d8; }
 .die.on .icon { color: var(--verdigris); }
+/* Acceso de DM */
+.recovery, .recover-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.recovery p, .recover-form p { margin: 0; }
+.recovery .copy-row, .recover-form label { align-self: stretch; }
+.recover-form input { font: 20px var(--ui); letter-spacing: 0.06em; }
+.list-pane .panel-head { flex-wrap: wrap; row-gap: 8px; }
+
 /* Chat y tiradas */
 .sidebar.chat-big .panel.combat { flex: 0 0 auto; border-bottom: 1px solid var(--rule); }
 .sidebar.chat-big .panel.chat { flex: 1 1 0; }

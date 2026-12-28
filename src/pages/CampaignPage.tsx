@@ -1,3 +1,5 @@
+import { API_URL } from '../lib/api';
+import { ask } from '../lib/dialogs.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
@@ -431,8 +433,10 @@ export default function CampaignPage() {
                 {!state.characters.some((c) => c.player) && <span className="muted small">Asigna un jugador a algún personaje para usar esta vista.</span>}
               </div>
               <hr />
+              <h4>Tu acceso de DM</h4>
+              {!state.demo && <Recovery campaignId={id} gmKey={identity.gmKey} name={state.name} exists={!!state.hasRecovery} />}
               <p className="muted small">
-                Enlace secreto de DM (para abrir la campaña como DM en otro dispositivo). <b>No lo compartas.</b>
+                Enlace secreto para abrir la campaña como DM en otro dispositivo. <b>No lo compartas.</b>
               </p>
               <CopyRow value={`${inviteUrl}#gm=${identity.gmKey}`} secret />
             </>
@@ -549,6 +553,46 @@ function PinSettings({ state, conn, onSaved }: { state: CampaignView; conn: Camp
       </form>
       {msg && <p className="muted small">{msg}</p>}
     </>
+  );
+}
+
+/** Código para volver a entrar como DM si se borran los datos del navegador. */
+function Recovery({ campaignId, gmKey, name, exists }: { campaignId: string; gmKey: string; name: string; exists: boolean }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const make = async () => {
+    if (exists && !(await ask('El código anterior deja de servir. ¿Crear otro?', { confirm: 'Crear otro' }))) return;
+    setError('');
+    try {
+      const res = await fetch(`${API_URL}/api/campaigns/${campaignId}/recovery`, { method: 'POST', headers: { 'x-gm-key': gmKey } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setCode(data.code);
+    } catch (e) {
+      setError((e as Error).message || 'No se pudo crear el código');
+    }
+  };
+  const mail = `mailto:?subject=${encodeURIComponent(`Código de DM de «${name}»`)}&body=${encodeURIComponent(`Código para recuperar la campaña «${name}» en ${location.origin}:\n\n${code}\n\nQuien lo tenga puede dirigirla: no lo compartas.`)}`;
+  if (code)
+    return (
+      <div className="recovery">
+        <p>Guárdalo ahora, porque no se vuelve a mostrar:</p>
+        <CopyRow value={code} />
+        <a className="btn small" href={mail}>
+          Enviármelo por correo
+        </a>
+      </div>
+    );
+  return (
+    <div className="recovery">
+      <p className="muted small">
+        {exists ? 'Ya tienes un código de recuperación. Si lo perdiste, crea otro.' : 'Tu acceso está guardado solo en este navegador. Con un código puedes recuperarlo si borras los datos o cambias de dispositivo.'}
+      </p>
+      <button className={`btn small ${exists ? '' : 'primary'}`} onClick={make}>
+        {exists ? 'Crear otro código' : 'Crear código de recuperación'}
+      </button>
+      {error && <p className="error-text">{error}</p>}
+    </div>
   );
 }
 

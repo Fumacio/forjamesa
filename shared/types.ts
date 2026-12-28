@@ -344,6 +344,8 @@ export interface CampaignView extends Campaign {
   redo?: string;
   seen?: string[]; // casillas que ve ahora este jugador (con la visión activada)
   pinned?: string[]; // jugadores con PIN, en minúsculas (solo DM)
+  hasRecovery?: boolean; // solo DM: ya creó su código de recuperación
+  demo?: boolean; // solo DM: mesa de prueba temporal
   hasPin?: boolean; // si este jugador protegió su nombre con PIN
 }
 

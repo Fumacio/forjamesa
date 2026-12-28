@@ -74,6 +74,7 @@ const createLimit = new RateLimit(10, 60 * 60_000).middleware('Creaste muchas ca
 const demoLimit = new RateLimit(20, 60 * 60_000).middleware('Abriste muchas demos seguidas: espera un rato');
 const uploadLimit = new RateLimit(40, 10 * 60_000).middleware('Subiste muchos archivos seguidos: espera unos minutos');
 const audioLimit = new RateLimit(10, 60 * 60_000).middleware('Subiste mucha música seguida: espera un rato');
+const recoverLimit = new RateLimit(12, 10 * 60_000).middleware('Demasiados intentos seguidos: espera unos minutos');
 const importLimit = new RateLimit(30, 10 * 60_000).middleware(tooMany);
 app.use('/api/restore', express.json({ limit: '150mb' })); // trae las imágenes dentro
 app.use(express.json({ limit: '200kb' }));
@@ -128,6 +129,20 @@ app.post('/api/join', (req, res) => {
   const c = store.byJoinCode(String(req.body?.code ?? ''));
   if (!c) return res.status(404).json({ error: 'No existe ninguna campaña con ese código' });
   res.json(summary(c.id));
+});
+
+// Recuperar el acceso de DM: el código se pide desde la mesa y sirve en cualquier dispositivo
+app.post('/api/campaigns/:id/recovery', (req, res) => {
+  const id = req.params.id;
+  if (!store.checkGmKey(id, req.get('x-gm-key'))) return res.status(403).json({ error: 'Clave de DM incorrecta' });
+  if (store.isDemo(id)) return res.status(400).json({ error: 'La demo es temporal: no necesita código' });
+  res.json({ code: store.newRecovery(id) });
+  broadcast(id);
+});
+app.post('/api/recover', recoverLimit, (req, res) => {
+  const found = store.recover(String(req.body?.code ?? ''));
+  if (!found) return res.status(404).json({ error: 'Ese código no abre ninguna campaña. Revisa que esté completo; si creaste otro después, solo vale el último.' });
+  res.json({ id: found.campaign.id, name: found.campaign.name, gmKey: found.gmKey });
 });
 
 app.delete('/api/campaigns/:id', (req, res) => {
@@ -279,7 +294,7 @@ function broadcast(campaignId: string) {
     const view = viewFor(c, d.actor, who);
     // Solo viajan los últimos mensajes del chat; el resto queda guardado en el servidor
     if (view.chat.length > CHAT_SENT) view.chat = view.chat.slice(-CHAT_SENT);
-    s.emit('state', d.actor.isGm ? { ...view, ...historyOf(campaignId), pinned: store.pinned(campaignId) } : { ...view, hasPin: store.hasPin(campaignId, d.actor.name) });
+    s.emit('state', d.actor.isGm ? { ...view, ...historyOf(campaignId), pinned: store.pinned(campaignId), hasRecovery: store.hasRecovery(campaignId), demo: store.isDemo(campaignId) } : { ...view, hasPin: store.hasPin(campaignId, d.actor.name) });
   }
 }
 

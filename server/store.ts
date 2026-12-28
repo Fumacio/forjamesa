@@ -6,6 +6,10 @@ import type { Campaign } from '../shared/types.ts';
 interface Stored {
   campaign: Campaign;
   gmKeyHash: string;
+  /** Claves de DM entregadas después con el código de recuperación (la primera sigue valiendo). */
+  moreKeys?: string[];
+  /** Código para recuperar el acceso de DM; se guarda solo su hash. */
+  recovery?: string;
   /** PIN de cada jugador que lo pidió (nombre en minúsculas → hash). No se manda a nadie. */
   pins?: Record<string, string>;
   /** Mesa de demostración: vive solo en memoria, no se guarda en disco ni en la base. */
@@ -13,6 +17,10 @@ interface Stored {
 }
 
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+const same = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** Sin letras ni números que se confundan al copiarlos a mano (0/O, 1/I/L). */
+const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const plainCode = (s: string) => s.toUpperCase().replace(/^\s*FORJA/, '').replace(/[^A-Z0-9]/g, '');
 
 /** Persistencia en archivos JSON (uno por campaña) con escritura diferida. */
 export class Store {
@@ -64,9 +72,39 @@ export class Store {
   checkGmKey(id: string, key: unknown): boolean {
     const s = this.cache.get(id);
     if (!s || typeof key !== 'string' || !key) return false;
-    const a = Buffer.from(hash(key));
-    const b = Buffer.from(s.gmKeyHash);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    const h = hash(key);
+    return [s.gmKeyHash, ...(s.moreKeys ?? [])].some((k) => same(h, k));
+  }
+
+  /** Código nuevo para recuperar el acceso de DM: se muestra una sola vez y anula el anterior. */
+  newRecovery(id: string): string | null {
+    const s = this.cache.get(id);
+    if (!s) return null;
+    const code = Array.from({ length: 12 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    s.recovery = hash(code);
+    this.flush(id);
+    return `FORJA-${code.match(/.{4}/g)!.join('-')}`;
+  }
+
+  hasRecovery(id: string): boolean {
+    return !!this.cache.get(id)?.recovery;
+  }
+
+  isDemo(id: string): boolean {
+    return !!this.cache.get(id)?.demo;
+  }
+
+  /** Con el código correcto entrega otra clave de DM; las anteriores siguen sirviendo. */
+  recover(code: string): { campaign: Campaign; gmKey: string } | null {
+    const h = hash(plainCode(code));
+    for (const s of this.cache.values()) {
+      if (!s.recovery || !same(h, s.recovery)) continue;
+      const gmKey = crypto.randomBytes(18).toString('base64url');
+      s.moreKeys = [...(s.moreKeys ?? []), hash(gmKey)].slice(-10);
+      this.flush(s.campaign.id);
+      return { campaign: s.campaign, gmKey };
+    }
+    return null;
   }
 
   hasPin(id: string, name: string): boolean {
@@ -77,9 +115,7 @@ export class Store {
     const want = this.cache.get(id)?.pins?.[name.toLowerCase()];
     if (!want) return true;
     if (typeof pin !== 'string' || !pin) return false;
-    const a = Buffer.from(hash(`${id}:${pin}`));
-    const b = Buffer.from(want);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    return same(hash(`${id}:${pin}`), want);
   }
 
   /** Pone (o quita, con null) el PIN de un jugador. */

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CampaignSummary } from '../../shared/types.ts';
 import { forget, myCampaigns, remember, rememberDemo, savedName, saveName } from '../lib/session.ts';
-import { Avatar, classIcon, Logo } from '../components/ui.tsx';
+import { Avatar, classIcon, Logo, Modal } from '../components/ui.tsx';
 
 /** Espera a que el servidor responda: si estaba dormido, los primeros pedidos fallan. */
 async function serverReady() {
@@ -25,6 +25,7 @@ export default function Home() {
   const [player, setPlayer] = useState(savedName());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [demo, setDemo] = useState<'no' | 'abriendo' | 'despertando'>('no');
 
   // El servidor gratis se duerme: se lo despierta apenas alguien entra, antes de que toque nada
@@ -143,6 +144,9 @@ export default function Home() {
           <button className="btn primary" disabled={busy}>
             Crear campaña
           </button>
+          <button type="button" className="link" onClick={() => setRecovering(true)}>
+            Recuperar una campaña que dirijo
+          </button>
         </form>
 
         <form className="card sheet-paper" onSubmit={join}>
@@ -214,6 +218,8 @@ export default function Home() {
         </section>
       )}
 
+      {recovering && <RecoverModal onClose={() => setRecovering(false)} />}
+
       <footer className="home-foot muted small">
         <p>
           Criaturas basadas en el SRD 5.1 (CC BY 4.0). Íconos de{' '}
@@ -229,5 +235,50 @@ export default function Home() {
         <p>ForjaMesa no está afiliado a Wizards of the Coast.</p>
       </footer>
     </div>
+  );
+}
+
+/** Vuelve a dar el acceso de DM con el código creado desde la mesa. */
+function RecoverModal({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Recuperar una campaña" onClose={onClose}>
+      <form
+        className="recover-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError('');
+          try {
+            await serverReady();
+            const res = await fetch(`${API_URL}/api/recover`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            remember({ id: data.id, name: data.name, gmKey: data.gmKey });
+            nav(`/c/${data.id}`);
+          } catch (err) {
+            setError((err as Error).message || 'No se pudo recuperar la campaña');
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          Código de recuperación
+          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="FORJA-XXXX-XXXX-XXXX" autoComplete="off" spellCheck={false} autoFocus required />
+        </label>
+        <p className="muted small">Lo creaste en la mesa, en «Invitar». Si no llegaste a crearlo, abre la campaña en el navegador donde la dirigías: ahí sigue tu acceso.</p>
+        {error && (
+          <p className="error-text" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="btn primary" disabled={busy}>
+          {busy ? 'Buscando…' : 'Recuperar'}
+        </button>
+      </form>
+    </Modal>
   );
 }
