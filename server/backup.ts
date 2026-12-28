@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import type { Campaign } from '../shared/types.ts';
-import { newCampaign } from './reducer.ts';
+import { journalFromNotes, newCampaign } from './reducer.ts';
 import { cleanHomebrew } from '../shared/homebrew.ts';
 
 const FORMAT = 'forjamesa-copia';
@@ -66,7 +66,7 @@ export function importCampaign(raw: unknown, uploads: string): Campaign {
       ...base,
       characters: list<Campaign['characters'][number]>(src.characters).map((c) => ({ ...c, player: String(c.player ?? ''), attacks: list(c.attacks), saveProficiencies: Array.isArray(c.saveProficiencies) ? c.saveProficiencies : [] })),
       monsters: list(src.monsters), tokens: tokens(src.tokens), combat: combat(src.combat), map: map(src.map),
-      notes: list(src.notes), journal: src.journal ?? base.journal, chat: list<Campaign['chat'][number]>(src.chat).slice(-300),
+      journal: src.journal ?? journalFromNotes(list((src as { notes?: unknown }).notes)), chat: list<Campaign['chat'][number]>(src.chat).slice(-300),
       mapId: src.mapId, mapName: src.mapName, partyMapId: src.partyMapId,
       maps: list<NonNullable<Campaign['maps']>[number]>(src.maps).map((m) => ({ ...m, map: map(m.map), tokens: tokens(m.tokens), combat: combat(m.combat) })),
       encounters: list(src.encounters), loot: src.loot, sounds: list(src.sounds), ambience: undefined, homebrew: cleanHomebrew(src.homebrew),

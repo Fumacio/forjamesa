@@ -253,14 +253,6 @@ export interface SoundFile {
   url: string;
 }
 
-export interface Note {
-  id: string;
-  title: string;
-  body: string;
-  shared: boolean; // visible para jugadores
-  updatedAt: number;
-}
-
 export interface Journal {
   text: string;
   shared: boolean; // visible para los jugadores
@@ -329,7 +321,6 @@ export interface Campaign {
   tokens: Token[];
   combat: CombatState;
   map: MapState;
-  notes: Note[]; // formato antiguo; se fusiona en `journal`
   /** Diario de la campaña: un único documento que escribe el DM. */
   journal?: Journal;
   chat: ChatMessage[];
@@ -432,8 +423,6 @@ export type Action =
   | { type: 'map/update'; patch: Partial<Omit<MapState, 'revealed'>> }
   | { type: 'fog/paint'; cells: string[]; reveal: boolean }
   | { type: 'fog/all'; reveal: boolean }
-  | { type: 'note/upsert'; note: Note }
-  | { type: 'note/delete'; id: string }
   | { type: 'journal/update'; text?: string; shared?: boolean }
   | { type: 'map/clear' }
   | { type: 'chat/send'; text: string; whisper?: boolean; skin?: string }

@@ -72,12 +72,10 @@ test('la vista del jugador oculta secretos', () => {
   applyAction(c, { type: 'token/addMonster', monsterId: 'srd-orco', hidden: true }, gm, rng);
   applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);
   applyAction(c, { type: 'chat/send', text: '/gr 1d20' }, gm, rng);
-  applyAction(c, { type: 'note/upsert', note: { id: '', title: 'Secreto', body: '', shared: false, updatedAt: 0 } }, gm, rng);
   const v = viewFor(c, ana, []);
   assert.equal(v.tokens.length, 1);
   assert.equal(v.tokens[0].maxHp, -1);
   assert.equal(v.chat.length, 0);
-  assert.equal(v.notes.length, 0);
   assert.equal(viewFor(c, gm, []).chat.length, 1);
 });
 
@@ -160,9 +158,10 @@ test('diario único y vaciar el mapa', () => {
   // Campaña antigua con notas sueltas
   const old = newCampaign('Vieja', '');
   delete old.journal;
-  old.notes = [{ id: 'a', title: 'Sesión 2', body: 'B', shared: false, updatedAt: 0 }, { id: 'b', title: 'Sesión 1', body: 'A', shared: true, updatedAt: 0 }];
+  Object.assign(old, { notes: [{ title: 'Sesión 2', body: 'B', shared: false }, { title: 'Sesión 1', body: 'A', shared: true }] });
   const v = viewFor(old, gm, []);
   assert.equal(v.journal!.text, '## Sesión 1\n\nA\n\n## Sesión 2\n\nB');
+  assert.ok(!('notes' in old), 'las notas viejas no quedan duplicadas');
 
   applyAction(c, { type: 'token/addProp', prop: 'mesa' }, gm, rng);
   applyAction(c, { type: 'token/addMonster', monsterId: 'srd-goblin' }, gm, rng);

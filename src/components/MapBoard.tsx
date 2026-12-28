@@ -6,9 +6,8 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, tokenIcon } from './ui.tsx';
 import SpellEffects from './SpellEffects.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
-import MapEditor from './MapEditor.tsx';
+import MapEditor, { BrushSize, EDIT_TOOLS, type EditTool } from './MapEditor.tsx';
 import { brushArea, lineCells, renderPaint } from '../lib/terrainPaint.ts';
-import { TERRAINS } from '../../shared/terrains.ts';
 import { ask } from '../lib/dialogs.tsx';
 import { setDropTarget } from '../lib/tokenDrag.ts';
 import type { DropApi } from './Board3D.tsx';
@@ -24,7 +23,8 @@ import type { LivePop } from '../lib/useCampaign.ts';
 const Board3D = lazy(() => import('./Board3D.tsx'));
 const DiceOverlay = lazy(() => import('./DiceOverlay.tsx'));
 
-type Tool = 'select' | 'ruler' | 'reveal' | 'hide' | 'ping' | 'paint' | 'erase' | 'wall' | 'door';
+
+type Tool = 'select' | 'ruler' | 'ping' | EditTool;
 
 interface Props {
   state: CampaignView;
@@ -621,6 +621,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
       const t = keys[e.key.toLowerCase()];
       if (t) setTool(t);
       if (e.key === 'Escape') {
+        setTool('select');
         setSelected(null);
         setMulti([]);
         setRuler(null);
@@ -673,17 +674,13 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
     return { cells: areaCells(aim.area, aim.area.from === 'yo' && aimFrom ? aimFrom : null, at, map), placed: !!aim.at };
   }, [aim, hover, aimFrom, map]);
 
-  const tools: { id: Tool; icon: string; label: string; gm?: boolean }[] = [
+  const tools: { id: Tool; icon: string; label: string }[] = [
     { id: 'select', icon: 'mover', label: 'Mover y seleccionar (V)' },
     { id: 'ruler', icon: 'regla', label: 'Medir distancia (R)' },
     { id: 'ping', icon: 'senal', label: 'Señalar un punto (P o Alt+clic)' },
-    { id: 'reveal', icon: 'revelar', label: 'Revelar zona (F)', gm: true },
-    { id: 'hide', icon: 'niebla', label: 'Cubrir con niebla (H)', gm: true },
-    { id: 'paint', icon: 'pincel', label: 'Pintar terreno (T)', gm: true },
-    { id: 'erase', icon: 'goma', label: 'Borrar terreno pintado', gm: true },
-    { id: 'wall', icon: 'prop-muro', label: 'Dibujar paredes (W): arrastra de esquina a esquina. Clic derecho en una para borrarla', gm: true },
-    { id: 'door', icon: 'prop-puerta', label: 'Poner puertas (D): arrastra de esquina a esquina. Clic en una puerta la abre o cierra', gm: true },
   ];
+  // Herramientas del editor (o de su atajo): la barra muestra cuál está activa y cómo salir
+  const editing = EDIT_TOOLS.find((t) => t.id === tool);
 
   return (
     <div
@@ -813,32 +810,22 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           </button>
         </div>
         <div className="tb-group" role="group" aria-label="Herramientas">
-          {tools
-            .filter((t) => !t.gm || isGm)
-            .map((t) => (
-              <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}>
-                <Icon name={t.icon} size={19} />
-              </button>
-            ))}
-          {tool === 'paint' && (
-            <select value={paintTerrain} onChange={(e) => setPaintTerrain(e.target.value)} title="Suelo que pinta el pincel" aria-label="Suelo del pincel">
-              {TERRAINS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {(tool === 'reveal' || tool === 'hide' || tool === 'paint' || tool === 'erase') && (
-            <select value={brush} onChange={(e) => setBrush(Number(e.target.value))} title="Tamaño del pincel" aria-label="Tamaño del pincel">
-              <option value={1}>1×1</option>
-              <option value={2}>2×2</option>
-              <option value={3}>3×3</option>
-              <option value={5}>5×5</option>
-              <option value={9}>9×9</option>
-            </select>
-          )}
+          {tools.map((t) => (
+            <button key={t.id} className={`tool ${tool === t.id ? 'active' : ''}`} title={t.label} aria-label={t.label} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}>
+              <Icon name={t.icon} size={19} />
+            </button>
+          ))}
         </div>
+        {editing && (
+          <div className="tb-group tb-editing" role="status">
+            <Icon name={editing.icon} size={18} />
+            <span>{editing.name}</span>
+            {editing.brush && <BrushSize value={brush} onChange={setBrush} />}
+            <button className="tb-labeled on" onClick={() => setTool('select')} title="Dejar esta herramienta (V o Esc)">
+              Listo
+            </button>
+          </div>
+        )}
         <div className="tb-group" role="group" aria-label="Cámara">
           <button
             className={`tool ${follow ? 'active' : ''}`}
@@ -864,46 +851,6 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           <div className="tb-group" role="group" aria-label="Mapa">
             <button className={`tb-labeled ${mapsOpen ? 'on' : ''}`} aria-pressed={mapsOpen} onClick={() => setMapsOpen((v) => !v)} title="Cambiar de mapa o preparar otro">
               {state.mapList?.find((m) => m.active)?.name ?? 'Mapas'} ▾
-            </button>
-            <button
-              className={`tool ${map.vision ? 'active' : ''}`}
-              title={map.vision ? 'Visión activada: cada jugador ve lo que ven sus personajes (clic para desactivar)' : 'Activar visión: las paredes tapan y solo se ve lo que ven los personajes'}
-              aria-label="Visión de los personajes"
-              aria-pressed={!!map.vision}
-              onClick={() => dispatch({ type: 'map/update', patch: { vision: !map.vision } })}
-            >
-              👁
-            </button>
-            {map.vision && (
-              <button
-                className={`tool ${map.light === 'oscuridad' ? 'active' : ''}`}
-                title={map.light === 'oscuridad' ? 'Está oscuro: solo se ve con luz o visión en la oscuridad (clic para que sea de día)' : 'Es de día (clic para que esté oscuro)'}
-                aria-label="Oscuridad"
-                aria-pressed={map.light === 'oscuridad'}
-                onClick={() => dispatch({ type: 'map/update', patch: { light: map.light === 'oscuridad' ? 'dia' : 'oscuridad' } })}
-              >
-                {map.light === 'oscuridad' ? '☾' : '☀'}
-              </button>
-            )}
-            <button
-              className={`tool ${map.showGrid ? 'active' : ''}`}
-              title={map.showGrid ? 'Ocultar grilla' : 'Mostrar grilla'}
-              aria-label="Grilla"
-              aria-pressed={map.showGrid}
-              onClick={() => dispatch({ type: 'map/update', patch: { showGrid: !map.showGrid } })}
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
-                <path d="M6 1v16M12 1v16M1 6h16M1 12h16" stroke="currentColor" strokeWidth="1.6" fill="none" />
-              </svg>
-            </button>
-            <button
-              className={`tool ${map.fogEnabled ? 'active' : ''}`}
-              title={map.fogEnabled ? 'Desactivar niebla de guerra' : 'Activar niebla de guerra'}
-              aria-label="Niebla de guerra"
-              aria-pressed={map.fogEnabled}
-              onClick={() => dispatch({ type: 'map/update', patch: { fogEnabled: !map.fogEnabled } })}
-            >
-              <Icon name="oculto" size={19} />
             </button>
             <button className={`tb-labeled ${editorOpen ? 'on' : ''}`} aria-pressed={editorOpen} onClick={() => setEditorOpen((v) => !v)}>
               <Icon name="mapa" size={18} /> Editor de mapas
@@ -931,6 +878,10 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           dispatch={dispatch}
           campaignId={campaignId}
           onClose={() => setEditorOpen(false)}
+          tool={editing?.id ?? null}
+          onTool={(t) => setTool(t ?? 'select')}
+          brush={brush}
+          onBrush={setBrush}
           paintTerrain={tool === 'paint' ? paintTerrain : null}
           onPaintPick={(id) => {
             setPaintTerrain(id);

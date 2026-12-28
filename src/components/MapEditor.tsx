@@ -8,7 +8,30 @@ import { Icon, NumberField } from './ui.tsx';
 import { detectGrid } from '../lib/gridDetect.ts';
 import { ask } from '../lib/dialogs.tsx';
 
-type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'ajustes';
+type Tab = 'terrenos' | 'escenas' | 'atrezo' | 'paredes' | 'ajustes';
+
+export type EditTool = 'reveal' | 'hide' | 'paint' | 'erase' | 'wall' | 'door';
+/** Herramientas que se usan sobre el mapa desde el editor. */
+export const EDIT_TOOLS: { id: EditTool; icon: string; name: string; key?: string; hint: string; brush?: boolean }[] = [
+  { id: 'wall', icon: 'prop-muro', name: 'Paredes', key: 'W', hint: 'Arrastra de esquina a esquina. Clic derecho en una para borrarla.' },
+  { id: 'door', icon: 'prop-puerta', name: 'Puertas', key: 'D', hint: 'Arrastra de esquina a esquina. Un clic la abre o la cierra.' },
+  { id: 'reveal', icon: 'revelar', name: 'Revelar', key: 'F', hint: 'Pinta las casillas que los jugadores pueden ver.', brush: true },
+  { id: 'hide', icon: 'niebla', name: 'Cubrir', key: 'H', hint: 'Vuelve a tapar casillas con niebla.', brush: true },
+  { id: 'paint', icon: 'pincel', name: 'Pintar terreno', key: 'T', hint: 'Pinta otro suelo por encima.', brush: true },
+  { id: 'erase', icon: 'goma', name: 'Borrar terreno', hint: 'Quita el terreno pintado.', brush: true },
+];
+
+export function BrushSize({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(Number(e.target.value))} title="Tamaño del pincel" aria-label="Tamaño del pincel">
+      {[1, 2, 3, 5, 9].map((n) => (
+        <option key={n} value={n}>
+          {n}×{n}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** Panel lateral del DM para el mapa: terrenos, escenas preajustadas, atrezo y medidas. */
 export default function MapEditor({
@@ -17,6 +40,10 @@ export default function MapEditor({
   campaignId,
   onPlaceProp,
   onClose,
+  tool,
+  onTool,
+  brush,
+  onBrush,
   paintTerrain,
   onPaintPick,
   onStopPaint,
@@ -24,6 +51,11 @@ export default function MapEditor({
   state: CampaignView;
   dispatch: Dispatch;
   campaignId: string;
+  /** Herramienta del editor en uso; null = mover y seleccionar. */
+  tool: EditTool | null;
+  onTool: (t: EditTool | null) => void;
+  brush: number;
+  onBrush: (n: number) => void;
   onPlaceProp: (id: string) => void;
   onClose: () => void;
   /** Suelo activo del pincel (null si no se está pintando). */
@@ -36,6 +68,7 @@ export default function MapEditor({
     { id: 'terrenos', label: 'Terrenos' },
     { id: 'escenas', label: 'Escenas' },
     { id: 'atrezo', label: 'Atrezo' },
+    { id: 'paredes', label: 'Paredes y niebla' },
     { id: 'ajustes', label: 'Ajustes' },
   ];
   return (
@@ -55,10 +88,11 @@ export default function MapEditor({
       </div>
       <div className="me-body">
         {tab === 'terrenos' && (
-          <TerrainTab state={state} dispatch={dispatch} campaignId={campaignId} paintTerrain={paintTerrain} onPaintPick={onPaintPick} onStopPaint={onStopPaint} />
+          <TerrainTab state={state} dispatch={dispatch} campaignId={campaignId} tool={tool} onTool={onTool} brush={brush} onBrush={onBrush} paintTerrain={paintTerrain} onPaintPick={onPaintPick} onStopPaint={onStopPaint} />
         )}
         {tab === 'escenas' && <ScenesTab state={state} dispatch={dispatch} />}
         {tab === 'atrezo' && <PropsTab state={state} dispatch={dispatch} onPlace={onPlaceProp} />}
+        {tab === 'paredes' && <WallsTab state={state} dispatch={dispatch} tool={tool} onTool={onTool} brush={brush} onBrush={onBrush} />}
         {tab === 'ajustes' && <SettingsTab state={state} dispatch={dispatch} />}
       </div>
     </aside>
@@ -81,6 +115,10 @@ function TerrainTab({
   state,
   dispatch,
   campaignId,
+  tool,
+  onTool,
+  brush,
+  onBrush,
   paintTerrain,
   onPaintPick,
   onStopPaint,
@@ -88,6 +126,10 @@ function TerrainTab({
   state: CampaignView;
   dispatch: Dispatch;
   campaignId: string;
+  tool: EditTool | null;
+  onTool: (t: EditTool | null) => void;
+  brush: number;
+  onBrush: (n: number) => void;
   paintTerrain: string | null;
   onPaintPick: (id: string) => void;
   onStopPaint: () => void;
@@ -143,11 +185,18 @@ function TerrainTab({
         </button>
       </div>
       {mode === 'paint' && (
-        <p className="me-help">
-          {paintTerrain
-            ? 'Arrastra sobre el tablero para pintar (caminos, suelos, charcas…). Cambia el tamaño del pincel en la barra superior; la goma borra lo pintado.'
-            : 'Elige un suelo y arrastra sobre el tablero para pintarlo encima del terreno base.'}
-        </p>
+        <>
+          <div className="row gap wrap">
+            <span className="small">Pincel</span>
+            <BrushSize value={brush} onChange={onBrush} />
+            <button className={`btn small ${tool === 'erase' ? 'primary' : ''}`} aria-pressed={tool === 'erase'} onClick={() => onTool(tool === 'erase' ? null : 'erase')}>
+              <Icon name="goma" size={16} /> Goma
+            </button>
+          </div>
+          <p className="me-help">
+            {tool === 'erase' ? 'Arrastra sobre el tablero para borrar lo pintado.' : paintTerrain ? 'Arrastra sobre el tablero para pintar.' : 'Elige un suelo y arrastra sobre el tablero para pintarlo encima del terreno base.'}
+          </p>
+        </>
       )}
       <input className="me-search" placeholder="Buscar terrenos…" value={q} onChange={(e) => setQ(e.target.value)} />
       <Chips values={cats} value={cat} onChange={setCat} />
@@ -264,6 +313,75 @@ function PropsTab({ state, dispatch, onPlace }: { state: CampaignView; dispatch:
   );
 }
 
+function ToolButtons({ ids, tool, onTool }: { ids: EditTool[]; tool: EditTool | null; onTool: (t: EditTool | null) => void }) {
+  const list = EDIT_TOOLS.filter((t) => ids.includes(t.id));
+  const on = list.find((t) => t.id === tool);
+  return (
+    <>
+      <div className="me-tools">
+        {list.map((t) => (
+          <button key={t.id} className={tool === t.id ? 'on' : ''} aria-pressed={tool === t.id} title={t.key ? `${t.name} (${t.key})` : t.name} onClick={() => onTool(tool === t.id ? null : t.id)}>
+            <Icon name={t.icon} size={20} /> {t.name}
+            {t.key && <kbd>{t.key}</kbd>}
+          </button>
+        ))}
+      </div>
+      {on && <p className="small">{on.hint}</p>}
+    </>
+  );
+}
+
+/** Paredes, puertas, qué ven los personajes y niebla a mano. */
+function WallsTab({ state, dispatch, tool, onTool, brush, onBrush }: { state: CampaignView; dispatch: Dispatch; tool: EditTool | null; onTool: (t: EditTool | null) => void; brush: number; onBrush: (n: number) => void }) {
+  const m = state.map;
+  const set = (patch: Partial<Omit<MapState, 'revealed'>>) => dispatch({ type: 'map/update', patch });
+  return (
+    <>
+      <h4>Paredes y puertas</h4>
+      <ToolButtons ids={['wall', 'door']} tool={tool} onTool={onTool} />
+      <h4>Qué ven los jugadores</h4>
+      <label className="check">
+        <input type="checkbox" checked={!!m.vision} onChange={(e) => set({ vision: e.target.checked })} />
+        <span>
+          Solo lo que ven sus personajes
+          <small className="muted">Las paredes y las puertas cerradas tapan la vista.</small>
+        </span>
+      </label>
+      {m.vision && (
+        <label className="check">
+          <input type="checkbox" checked={m.light === 'oscuridad'} onChange={(e) => set({ light: e.target.checked ? 'oscuridad' : 'dia' })} />
+          <span>
+            Está oscuro
+            <small className="muted">Hace falta una luz o visión en la oscuridad.</small>
+          </span>
+        </label>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={m.fogEnabled} onChange={(e) => set({ fogEnabled: e.target.checked })} />
+        <span>
+          Niebla a mano
+          <small className="muted">Tapa el mapa y tú destapas las zonas.</small>
+        </span>
+      </label>
+      {m.fogEnabled && (
+        <>
+          <ToolButtons ids={['reveal', 'hide']} tool={tool} onTool={onTool} />
+          <div className="row gap wrap">
+            <span className="small">Pincel</span>
+            <BrushSize value={brush} onChange={onBrush} />
+            <button className="btn small" onClick={() => dispatch({ type: 'fog/all', reveal: true })}>
+              Revelar todo
+            </button>
+            <button className="btn small" onClick={() => dispatch({ type: 'fog/all', reveal: false })}>
+              Cubrir todo
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function SettingsTab({ state, dispatch }: { state: CampaignView; dispatch: Dispatch }) {
   const m = state.map;
   const set = (patch: Partial<Omit<MapState, 'revealed'>>) => dispatch({ type: 'map/update', patch });
@@ -332,19 +450,6 @@ function SettingsTab({ state, dispatch }: { state: CampaignView; dispatch: Dispa
       <label className="check span2">
         <input type="checkbox" checked={m.showGrid} onChange={(e) => set({ showGrid: e.target.checked })} /> Mostrar grilla
       </label>
-      <label className="check span2">
-        <input type="checkbox" checked={m.fogEnabled} onChange={(e) => set({ fogEnabled: e.target.checked })} /> Niebla de guerra
-      </label>
-      {m.fogEnabled && (
-        <div className="row gap span2">
-          <button className="btn small" onClick={() => dispatch({ type: 'fog/all', reveal: true })}>
-            Revelar todo
-          </button>
-          <button className="btn small" onClick={() => dispatch({ type: 'fog/all', reveal: false })}>
-            Cubrir todo
-          </button>
-        </div>
-      )}
       <div className="span2 me-danger">
         <button
           className="btn small danger"

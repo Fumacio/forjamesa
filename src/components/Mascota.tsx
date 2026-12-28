@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 const KEY = 'forjamesa.charlotte';
 const read = () => {
   try {
-    return localStorage.getItem(KEY) !== '0';
+    return localStorage.getItem(KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 };
 
-/** Charlotte, la gata tabaxi de la mesa, bailando abajo a la izquierda. */
+/** Charlotte, la gata tabaxi de la mesa, bailando abajo a la izquierda. Está oculta hasta que alguien la llama. */
 export default function Mascota() {
   const [on, setOn] = useState(read);
   const [video, setVideo] = useState(true);

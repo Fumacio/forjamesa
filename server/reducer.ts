@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import type { Action, Campaign, ChatMessage, Token, CampaignView } from '../shared/types.ts';
+import type { Action, Campaign, ChatMessage, Journal, Token, CampaignView } from '../shared/types.ts';
 import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice.ts';
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
 import { SRD_MONSTERS } from '../shared/srd.ts';
@@ -46,7 +46,6 @@ export function newCampaign(name: string, description: string): Campaign {
       background: '/textures/mazmorra.jpg', bgTile: 4, cols: 30, rows: 20, cellPx: 64,
       showGrid: true, fogEnabled: false, revealed: [], feetPerCell: 5,
     },
-    notes: [],
     journal: { text: '', shared: false, updatedAt: now },
     chat: [],
   };
@@ -635,22 +634,6 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       break;
     }
 
-    // ---------- Notas ----------
-    case 'note/upsert': {
-      requireGm(actor);
-      const n = { ...action.note, title: String(action.note.title || 'Sin título').slice(0, 120), updatedAt: Date.now() };
-      if (!n.id) n.id = nanoid(8);
-      const i = c.notes.findIndex((x) => x.id === n.id);
-      if (i >= 0) c.notes[i] = n;
-      else c.notes.unshift(n);
-      break;
-    }
-    case 'note/delete': {
-      requireGm(actor);
-      c.notes = c.notes.filter((x) => x.id !== action.id);
-      break;
-    }
-
     // ---------- Chat y dados ----------
     case 'chat/send': {
       const text = String(action.text || '').trim().slice(0, 1000);
@@ -897,15 +880,19 @@ function tickConditions(c: Campaign, t: Token) {
   }
 }
 
-/** Campañas antiguas: fusiona las notas sueltas en el diario único. */
-export function ensureJournal(c: Campaign) {
-  if (c.journal) return;
-  const text = c.notes
+/** Notas sueltas de campañas antiguas, unidas en el diario único. */
+export function journalFromNotes(notes: { title?: string; body?: string; shared?: boolean }[]): Journal {
+  const text = notes
     .slice()
     .reverse()
-    .map((n) => `## ${n.title}\n\n${n.body}`.trim())
+    .map((n) => `## ${n.title ?? 'Sin título'}\n\n${n.body ?? ''}`.trim())
     .join('\n\n');
-  c.journal = { text, shared: c.notes.some((n) => n.shared), updatedAt: Date.now() };
+  return { text, shared: notes.some((n) => n.shared), updatedAt: Date.now() };
+}
+export function ensureJournal(c: Campaign) {
+  const old = c as Campaign & { notes?: Parameters<typeof journalFromNotes>[0] };
+  c.journal ??= journalFromNotes(old.notes ?? []);
+  delete old.notes;
 }
 
 /** 0 = caído, 1 = crítico (≤25 %), 2 = malherido (≤50 %), 3 = herido, 4 = ileso. */
@@ -965,7 +952,6 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
       ...c.combat,
       turnTokenId: c.combat.turnTokenId && hiddenIds.has(c.combat.turnTokenId) ? null : c.combat.turnTokenId,
     },
-    notes: [],
     journal: c.journal?.shared ? c.journal : { text: '', shared: false, updatedAt: c.journal?.updatedAt ?? 0 },
     chat: c.chat.filter((m) => !m.whisper || m.author.toLowerCase() === me || m.to?.toLowerCase() === me),
     monsters: [],

@@ -2,8 +2,8 @@
 import type { Action, Campaign } from '../shared/types.ts';
 
 // El chat, el diario y la música no se deshacen: se conserva siempre lo actual
-const KEEP = ['id', 'name', 'description', 'joinCode', 'createdAt', 'updatedAt', 'notes', 'journal', 'chat', 'sounds', 'ambience'] as const;
-const IGNORED = /^(chat|journal|note|sound|history|campaign)\//;
+const KEEP = ['id', 'name', 'description', 'joinCode', 'createdAt', 'updatedAt', 'journal', 'chat', 'sounds', 'ambience'] as const;
+const IGNORED = /^(chat|journal|sound|history|campaign)\//;
 const JOINED = new Set(['character/upsert', 'monster/upsert', 'token/update', 'terrain/paint', 'fog/paint', 'map/update', 'walls/add', 'encounter/save', 'loot/update']);
 const LIMIT = 30;
 
