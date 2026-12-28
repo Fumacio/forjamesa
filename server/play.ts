@@ -8,7 +8,7 @@ import type { Ask } from './combat.ts';
 import { resetPops } from './pops.ts';
 
 export const PAUSABLE = new Set<Action['type']>(['turn/attack', 'turn/act', 'token/move', 'spell/cast', 'feature/use', 'effect/use', 'combat/next', 'token/damage']);
-const SECONDS = 45;
+const SECONDS = 20;
 
 class Paused extends Error {
   ask: Ask;
