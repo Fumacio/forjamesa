@@ -5,6 +5,7 @@ import type { Action, CampaignView, DiceEvent, Ping, Pop, SpellFx } from '../../
 import { getDiceSkin } from './rollPrefs.ts';
 import { setOutcome } from './aim.ts';
 import { applyHomebrew } from '../../shared/homebrew.ts';
+import { applyPatch, type Patch } from '../../shared/patch.ts';
 
 export type Dispatch = (action: Action) => Promise<boolean>;
 
@@ -59,7 +60,7 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string, pi
 
   useEffect(() => {
     if (!name && !gmKey) return;
-    const socket = io(API_URL || undefined, { auth: { campaignId, name, gmKey, pin, previewKey }, transports: ['websocket', 'polling'] });
+    const socket = io(API_URL || undefined, { auth: { campaignId, name, gmKey, pin, previewKey, patches: 1 }, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);
@@ -73,9 +74,23 @@ export function useCampaign(campaignId: string, name: string, gmKey?: string, pi
       if (e.message === 'Campaña no encontrada') setKicked('Esta mesa ya no está disponible. Si era una demo, puedes abrir otra desde el inicio.');
       setNeedPin(!!e.data?.pin);
     });
-    socket.on('state', (s: CampaignView) => {
-      applyHomebrew(s.homebrew); // razas y clases propias de esta campaña
+    // Primero llega el estado entero y después solo los cambios, numerados
+    let current: CampaignView | null = null;
+    let seq = 0;
+    const show = (s: CampaignView) => {
+      if (s.homebrew !== current?.homebrew || !current) applyHomebrew(s.homebrew); // razas y clases propias de esta campaña
+      current = s;
       setState(s);
+    };
+    socket.on('state', (s: CampaignView, n?: number) => {
+      seq = n ?? 0;
+      show(s);
+    });
+    socket.on('patch', (p: Patch) => {
+      const next = current && p.seq === seq + 1 ? applyPatch(current, p) : null;
+      if (!next) return void socket.emit('resync');
+      seq = p.seq;
+      show(next);
     });
     socket.on('kicked', (msg: string) => setKicked(msg));
     socket.on('dice', (d: DiceEvent) => {

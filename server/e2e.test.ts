@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
+import { applyPatch, type Patch } from '../shared/patch.ts';
 import type { CampaignView } from '../shared/types.ts';
 
 const PORT = 3700 + Math.floor(Math.random() * 200);
@@ -65,6 +66,40 @@ test('la demo abre un combate propio, editable y sin guardarse en disco', async 
   assert.equal(other.view.tokens.find((t) => t.name === 'Farmo')!.hp, 60);
   await new Promise((r) => setTimeout(r, 700));
   assert.deepEqual(fs.readdirSync(path.join(DATA, 'campaigns')).filter((f) => f.includes(a.id) || f.includes(b.id)), []);
+});
+
+test('con «patches» solo viajan los cambios y se llega al mismo estado', async () => {
+  const { id, gmKey } = (await (await fetch(`${URL}/api/demo`, { method: 'POST' })).json()) as { id: string; gmKey: string };
+  const full = await join({ campaignId: id, gmKey });
+  const lean = await join({ campaignId: id, gmKey, patches: 1 });
+  let whole = full.view;
+  let mine: CampaignView | null = lean.view;
+  let seq = 0;
+  let bytes = 0;
+  let resent = 0;
+  full.s.on('state', (v: CampaignView) => (whole = v));
+  lean.s.on('state', (v: CampaignView) => ((mine = v), resent++));
+  lean.s.on('patch', (p: Patch) => {
+    assert.equal(p.seq, ++seq);
+    bytes += JSON.stringify(p).length;
+    mine = applyPatch(mine!, p);
+  });
+  const run = async (a: object) => assert.equal((await call<{ ok: boolean }>(lean.s, 'action', a)).ok, true);
+  const farmo = whole.tokens.find((t) => t.name === 'Farmo')!;
+  await run({ type: 'token/damage', id: farmo.id, amount: 5 });
+  await run({ type: 'chat/roll', expression: '1d20+3', label: 'Prueba' });
+  await run({ type: 'combat/next' });
+  await run({ type: 'token/remove', id: whole.tokens.at(-1)!.id });
+  await run({ type: 'history/undo' });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(mine, whole);
+  assert.equal(resent, 0);
+  assert.ok(bytes < JSON.stringify(whole).length / 3, `${bytes} bytes en cambios`);
+  // Si a la web le falta algo, pide todo de nuevo
+  lean.s.emit('resync');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(resent, 1);
+  console.log(`estado ${JSON.stringify(whole).length} bytes, 5 acciones ${bytes} bytes`);
 });
 
 test('DM y jugador comparten la mesa en tiempo real, y el PIN protege al jugador', async () => {

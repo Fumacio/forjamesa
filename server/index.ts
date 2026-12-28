@@ -16,6 +16,7 @@ import { applyAction, newCampaign, viewFor, ActionError, type Actor } from './re
 import { BackupError, deleteCopies, exportCampaign, importCampaign, listCopies, looksLikeMedia, restoreCopy, saveCopy } from './backup.ts';
 import { forgetHistory, historyOf, remember, travel } from './history.ts';
 import { takePops } from './pops.ts';
+import { Sent, type Memo } from './patch.ts';
 import { fetchPortrait, ImportError } from './nivel20.ts';
 import type { Action, CampaignSummary, ChatMessage, DiceEvent, Ping } from '../shared/types.ts';
 import type { Rng } from '../shared/dice.ts';
@@ -263,7 +264,7 @@ if (PROD && fs.existsSync(path.join(dist, 'index.html'))) {
 const server = http.createServer(app);
 const io = new Server(server, {
   maxHttpBufferSize: 1e6,
-  // El estado viaja entero en cada cambio: comprimido pesa varias veces menos
+  // El primer estado viaja entero (después, solo los cambios): comprimido pesa varias veces menos
   perMessageDeflate: { threshold: 2048 },
   ...(ORIGINS.length && { cors: { origin: (o: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, !o || allowed(o)) } }),
 });
@@ -271,6 +272,8 @@ const io = new Server(server, {
 interface SocketData {
   campaignId: string;
   actor: Actor;
+  /** Lo último que recibió, para mandarle solo los cambios. Sin esto (webs viejas abiertas) va el estado entero. */
+  sent?: Sent;
 }
 
 function online(campaignId: string): Actor[] {
@@ -288,13 +291,17 @@ function broadcast(campaignId: string) {
   const c = store.get(campaignId);
   if (!c) return;
   const who = online(campaignId);
+  const memo: Memo = new Map();
   for (const [, s] of io.of('/').sockets) {
     const d = s.data as SocketData;
     if (d.campaignId !== campaignId) continue;
     const view = viewFor(c, d.actor, who);
     // Solo viajan los últimos mensajes del chat; el resto queda guardado en el servidor
     if (view.chat.length > CHAT_SENT) view.chat = view.chat.slice(-CHAT_SENT);
-    s.emit('state', d.actor.isGm ? { ...view, ...historyOf(campaignId), pinned: store.pinned(campaignId), hasRecovery: store.hasRecovery(campaignId), demo: store.isDemo(campaignId) } : { ...view, hasPin: store.hasPin(campaignId, d.actor.name) });
+    const out = d.actor.isGm ? { ...view, ...historyOf(campaignId), pinned: store.pinned(campaignId), hasRecovery: store.hasRecovery(campaignId), demo: store.isDemo(campaignId) } : { ...view, hasPin: store.hasPin(campaignId, d.actor.name) };
+    const next = d.sent ? d.sent.next(out, memo) : { full: true as const, seq: 0 };
+    if (next && 'full' in next) s.emit('state', out, next.seq);
+    else if (next) s.emit('patch', next.patch);
   }
 }
 
@@ -345,7 +352,7 @@ function emitPops(campaignId: string, by: Actor) {
 }
 
 io.use((socket, next) => {
-  const { campaignId, name, gmKey, pin, previewKey } = socket.handshake.auth ?? {};
+  const { campaignId, name, gmKey, pin, previewKey, patches } = socket.handshake.auth ?? {};
   const c = typeof campaignId === 'string' ? store.get(campaignId) : undefined;
   if (!c) return next(new Error('Campaña no encontrada'));
   const isGm = store.checkGmKey(c.id, gmKey);
@@ -357,7 +364,7 @@ io.use((socket, next) => {
     err.data = { pin: true };
     return next(err);
   }
-  (socket.data as SocketData) = { campaignId: c.id, actor: { name: cleanName, isGm } };
+  (socket.data as SocketData) = { campaignId: c.id, actor: { name: cleanName, isGm }, ...(patches === 1 && { sent: new Sent() }) };
   next();
 });
 
@@ -428,6 +435,13 @@ io.on('connection', (socket: Socket) => {
     if (!pingLimit.take(socket.id)) return;
     if (typeof p?.x !== 'number' || typeof p?.y !== 'number') return;
     io.to(campaignId).emit('ping-map', { x: p.x, y: p.y, by: actor.name, color: String(p.color ?? '#e0a84f').slice(0, 20) });
+  });
+
+  // La web notó que le falta un cambio: se le manda todo de nuevo
+  socket.on('resync', () => {
+    if (!actionLimit.take(socket.id)) return;
+    (socket.data as SocketData).sent?.reset();
+    broadcast(campaignId);
   });
 
   socket.on('disconnect', () => broadcast(campaignId));
