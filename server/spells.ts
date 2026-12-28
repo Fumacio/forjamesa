@@ -2,7 +2,7 @@
 import type { Action, Campaign, Character, ChatMessage, RollResult, SpellFx, Token } from '../shared/types.ts';
 import { critDamage, formatMod, type Rng } from '../shared/dice.ts';
 import { ABILITY_LABEL, abilityMod, proficiencyBonus } from '../shared/rules.ts';
-import { SRD_MONSTERS } from '../shared/srd.ts';
+import { findMonster } from '../shared/srd.ts';
 import { maxTargets, spellAttack, spellDc, spellDice, spellOf } from '../shared/spells.ts';
 import { attackEdge, distanceFeet, limited, turnOf, whyNot, type Cost } from '../shared/turns.ts';
 import { areaCells, areaOf, tokensIn } from '../shared/areas.ts';
@@ -23,7 +23,7 @@ interface Deps {
 export function rollSave(c: Campaign, t: Token, ability: NonNullable<Character['spellAbility']>, dc: number, rng: Rng) {
   let mod = 0;
   const ch = t.kind === 'pc' ? c.characters.find((x) => x.id === t.refId) : undefined;
-  const mon = t.kind === 'monster' ? [...SRD_MONSTERS, ...c.monsters].find((x) => x.id === t.refId) : undefined;
+  const mon = t.kind === 'monster' ? findMonster(c.monsters, t.refId) : undefined;
   if (ch) mod = abilityMod(ch.abilities[ability]) + (ch.saveProficiencies.includes(ability) ? proficiencyBonus(ch.level) : 0);
   else if (mon) mod = mon.saves?.[ability] ?? abilityMod(mon.abilities[ability]);
   const has = (...names: string[]) => names.some((n) => t.conditions.includes(n));

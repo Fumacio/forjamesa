@@ -129,18 +129,17 @@ export default function CombatPanel({
             ))}
           </details>
         )}
+        {isGm && combat.active && combat.log.length > 0 && (
+          <details className="combat-log">
+            <summary className="muted small">Registro del combate</summary>
+            <ul>
+              {combat.log.slice(-30).reverse().map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
-
-      {isGm && combat.active && combat.log.length > 0 && (
-        <details className="combat-log">
-          <summary className="muted small">Registro del combate</summary>
-          <ul>
-            {combat.log.slice(-30).reverse().map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-        </details>
-      )}
 
       {adding && <AddCombatant state={state} dispatch={dispatch} onClose={() => setAdding(false)} />}
     </section>

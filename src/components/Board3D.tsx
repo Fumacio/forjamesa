@@ -13,7 +13,7 @@ import { brushArea, lineCells } from '../lib/terrainPaint.ts';
 import { characterFigure, customMonsterFigure, figureModel, monsterFigure, NPC_FIGURE, updateFigures } from '../three/gltfCharacters.ts';
 import { dragLimit, moveCost } from '../../shared/turns.ts';
 import { PROP_BY_ID } from '../../shared/props.ts';
-import { monsterLook } from '../../shared/monsterLook.ts';
+import { hasLook, lookOf } from '../../shared/monsterLook.ts';
 import { aimPick, aimPlace, getAim, useAim } from '../lib/aim.ts';
 import { areaCells } from '../../shared/areas.ts';
 import type { Dark, FogStroke } from '../lib/fogCells.ts';
@@ -1217,16 +1217,17 @@ function modelFor(t: Token, characters: Character[]): { key: string; build: () =
     return { key: `pc:${race}:${cls}:${look ? JSON.stringify(look) : ''}:${hbr?.hb ? hbr.body + JSON.stringify(hbr.look ?? '') : ''}:${CLASS_BY_ID.get(classLevels({ className: cls, level: 1 })[0]?.name ?? '')?.outfit ?? ''}`, build: () => figureModel(characterFigure(race, cls, look), () => buildCharacter(race, cls, t.color)) };
   }
   if (t.kind === 'monster') {
-    const k = monsterLook(t.refId, t.name);
+    const { key: k, color: own } = lookOf(t.refId, t.name);
     if (k === 'mimico') {
       const def = PROP_BY_ID.get('cofre')!;
       return { key: 'mon:mimico', build: () => propModel(def) };
     }
     const fig = monsterFigure(k);
     if (fig) return { key: `mon:${k}`, build: () => figureModel(fig, () => buildMonster(k, t.color)) };
-    if (t.refId && !t.refId.startsWith('srd-'))
+    // Con familia conocida (bestia, dragón, elemental…) hay figura propia aunque sea una criatura creada por el DM
+    if (t.refId && !hasLook(t.refId, t.name))
       return { key: `mon:custom:${t.color}`, build: () => figureModel(customMonsterFigure(t.color), () => buildMonster(k, t.color)) };
-    return { key: `mon:${k}:${t.color}`, build: () => buildMonster(k, t.color) };
+    return { key: `mon:${k}:${own ?? t.color}`, build: () => buildMonster(k, t.color, own) };
   }
   if (t.kind === 'object') return { key: 'prop:caja', build: () => propModel(PROP_BY_ID.get('caja')!) };
   return { key: 'npc', build: () => figureModel(NPC_FIGURE, () => buildNpc(t.color)) };

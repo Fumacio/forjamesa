@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import type { CampaignView, Monster } from '../../shared/types.ts';
+import type { CampaignView, Monster, MonsterAction } from '../../shared/types.ts';
 import { ABILITIES } from '../../shared/types.ts';
 import { ABILITY_LABEL, abilityMod, defaultAbilities, SIZE_CELLS } from '../../shared/rules.ts';
-import { crValue, SRD_MONSTERS } from '../../shared/srd.ts';
+import { crValue, MONSTER_ALIAS, SRD_MONSTERS } from '../../shared/srd.ts';
+import { norm } from '../../shared/classes.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { Icon, Modal, monsterIcon, NumberField } from './ui.tsx';
@@ -13,9 +14,46 @@ import { isPrivateRoll } from '../lib/rollPrefs.ts';
 
 const SIZES: Monster['size'][] = ['Diminuto', 'Pequeño', 'Mediano', 'Grande', 'Enorme', 'Gargantuesco'];
 
+// Tramos de valor de desafío, en vez de un tope: se busca «algo para nivel 5», no «todo hasta 5»
+const CR_BANDS: [string, number, number][] = [
+  ['Cualquier VD', 0, 30], ['VD 0 a 1/2', 0, 0.5], ['VD 1 a 2', 1, 2], ['VD 3 a 5', 3, 5], ['VD 6 a 10', 6, 10], ['VD 11 a 16', 11, 16], ['VD 17 o más', 17, 30],
+];
+const KINDS = ['Aberración', 'Autómata', 'Bestia', 'Celestial', 'Cieno', 'Dragón', 'Elemental', 'Feérico', 'Gigante', 'Humanoide', 'Infernal', 'Monstruosidad', 'No muerto', 'Planta'];
+
+/** Acciones, reacciones y acciones legendarias, cada grupo con su título. */
+function sections(list: MonsterAction[]): [string, MonsterAction[]][] {
+  const of = (a: MonsterAction) => (/\(legendaria/.test(a.name) ? 'Acciones legendarias' : /reacci[oó]n\)/i.test(a.name) ? 'Reacciones' : 'Acciones');
+  return ['Acciones', 'Reacciones', 'Acciones legendarias'].map((t) => [t, list.filter((a) => of(a) === t)] as [string, MonsterAction[]]).filter(([, l]) => l.length);
+}
+
+/** Rasgos: uno por línea, con el nombre destacado y los conjuros separados por nivel. */
+function Traits({ text }: { text: string }) {
+  return (
+    <>
+      {text.split('\n').filter(Boolean).map((line, i) => {
+        const [first, ...levels] = line.split(/ (?=Nivel \d \(|A voluntad(?: \([^)]*\))?: |\d\/día(?: cada uno)?: )/);
+        const cut = /^([^.:]{3,70})([.:]) ?(.*)$/s.exec(first);
+        return (
+          <p key={i}>
+            {cut ? (
+              <>
+                <b>{cut[1]}{cut[2]}</b> {cut[3]}
+              </>
+            ) : first}
+            {levels.map((l, j) => (
+              <span key={j} className="sb-spells">{l}</span>
+            ))}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
 export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: CampaignView; dispatch: Dispatch; onGoToTable: () => void }) {
   const [q, setQ] = useState('');
-  const [maxCr, setMaxCr] = useState(30);
+  const [band, setBand] = useState(0);
+  const [kind, setKind] = useState('');
   const [selectedId, setSelectedId] = useState<string>(SRD_MONSTERS[0].id);
   const [count, setCount] = useState(1);
   const [hidden, setHidden] = useState(false);
@@ -23,10 +61,18 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
   const [draft, setDraft] = useState<Draft | null>(null);
 
   const all = useMemo(() => [...state.monsters, ...SRD_MONSTERS], [state.monsters]);
-  const filtered = all
-    .filter((m) => m.name.toLowerCase().includes(q.toLowerCase()) || m.type.toLowerCase().includes(q.toLowerCase()))
-    .filter((m) => crValue(m.cr) <= maxCr)
-    .sort((a, b) => crValue(a.cr) - crValue(b.cr) || a.name.localeCompare(b.name));
+  const filtered = useMemo(() => {
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    const [, lo, hi] = CR_BANDS[band];
+    return all
+      .filter((m) => {
+        const text = norm(`${m.name} ${m.type} ${MONSTER_ALIAS[m.id] ?? ''}`);
+        const cr = crValue(m.cr);
+        return cr >= lo && cr <= hi && words.every((w) => text.includes(w)) && (!kind || norm(m.type).includes(norm(kind)));
+      })
+      // Primero las que empiezan por lo escrito: «ent» debe dar el ent antes que la serpiente
+      .sort((a, b) => (words.length ? Number(norm(b.name).startsWith(words[0])) - Number(norm(a.name).startsWith(words[0])) : 0) || crValue(a.cr) - crValue(b.cr) || a.name.localeCompare(b.name));
+  }, [all, q, band, kind]);
   const sel = all.find((m) => m.id === selectedId);
 
   const add = async () => {
@@ -54,15 +100,25 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
         </div>
         <Encounters {...{ state, dispatch, all, draft, setDraft }} />
         <div className="filters">
-          <input placeholder="Buscar nombre o tipo…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={maxCr} onChange={(e) => setMaxCr(Number(e.target.value))} title="VD máximo">
-            {[30, 10, 5, 3, 2, 1, 0.5, 0.25].map((v) => (
-              <option key={v} value={v}>
-                VD ≤ {v === 0.5 ? '1/2' : v === 0.25 ? '1/4' : v}
-              </option>
+          <input type="search" placeholder={`Buscar entre ${all.length} criaturas…`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar criatura" />
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo de criatura">
+            <option value="">Cualquier tipo</option>
+            {KINDS.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <select value={band} onChange={(e) => setBand(Number(e.target.value))} aria-label="Valor de desafío">
+            {CR_BANDS.map(([label], i) => (
+              <option key={label} value={i}>{label}</option>
             ))}
           </select>
         </div>
+        {!filtered.length && (
+          <p className="muted small pad">
+            Ninguna criatura coincide.{' '}
+            <button className="link-btn" onClick={() => { setQ(''); setKind(''); setBand(0); }}>Quitar filtros</button>
+          </p>
+        )}
         {filtered.map((m) => (
           <button
             key={m.id}
@@ -82,12 +138,12 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                 {m.size} · {m.type}
               </div>
             </div>
-            <span className="muted small">{m.xp} PX</span>
+            <span className="muted small">{m.xp.toLocaleString('es')} PX</span>
           </button>
         ))}
       </aside>
 
-      <section className="detail-pane">
+      <section className="detail-pane" key={selectedId}>
         {sel ? (
           <div className="statblock">
             <div className="statblock-head">
@@ -95,7 +151,7 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
               <div>
                 <h2>{sel.name}</h2>
                 <p className="muted">
-                  {sel.type} {sel.size.toLowerCase()} · VD {sel.cr} ({sel.xp} PX)
+                  {sel.type} {sel.size.toLowerCase()} · VD {sel.cr} ({sel.xp.toLocaleString('es')} PX)
                 </p>
               </div>
               <span className="spacer" />
@@ -134,14 +190,16 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
             {sel.traits && (
               <>
                 <hr />
-                <p>{sel.traits}</p>
+                <Traits text={sel.traits} />
               </>
             )}
-            <h4>Acciones</h4>
-            {sel.actions.map((a) => (
+            {sections(sel.actions).map(([title, list]) => (
+              <div key={title}>
+            <h4>{title}</h4>
+            {list.map((a) => (
               <p key={a.name} className="sb-action">
-                <b>{a.name}.</b> {a.toHit !== undefined && <>Ataque {formatMod(a.toHit)} al impacto. </>}
-                {a.damage && <>Daño {a.damage}. </>}
+                <b>{a.name.replace(/ \((?:reacción|legendaria)\)$/, '').replace('(legendaria, ', '(')}.</b> {a.toHit !== undefined && <>Ataque {formatMod(a.toHit)} al impacto. </>}
+                {a.damage && !/\d\)? de daño/.test(a.text) && <>Daño {a.damage}. </>}
                 {a.text}
                 <span className="sb-roll">
                   {a.toHit !== undefined && (
@@ -156,6 +214,8 @@ export default function BestiaryTab({ state, dispatch, onGoToTable }: { state: C
                   )}
                 </span>
               </p>
+            ))}
+              </div>
             ))}
             <div className="add-box">
               <label className="inline">

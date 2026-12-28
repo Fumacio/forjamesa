@@ -51,6 +51,14 @@ const MONSTERS: Record<string, FigureSpec> = {
   ogro: { model: 'Barbarian', gear: ['1H_Axe'], tint: '#d9b48a', width: 1.25 },
   trol: { model: 'Barbarian', gear: [], tint: '#7fa46a', hideHat: true, width: 0.95 },
   minotauro: { model: 'Barbarian', gear: ['2H_Axe'], tint: '#b07a55', width: 1.2 },
+  gigante: { model: 'Barbarian', gear: ['2H_Axe'], tint: '#c9b8a8', width: 1.15 },
+  enano: { model: 'Barbarian', gear: ['1H_Axe', 'Barbarian_Round_Shield'], tint: '#b9a9b8', scale: 0.72, width: 1.2 },
+  guerrero: { model: 'Barbarian', gear: ['2H_Axe'] },
+  mago: { model: 'Mage', gear: ['2H_Staff'] },
+  aldeano: { model: 'Rogue', gear: [] },
+  momia: { model: 'Skeleton_Minion', tint: '#e3d3a8' },
+  vampiro: { model: 'Rogue_Hooded', gear: [], tint: '#c05a6a' },
+  liche: { model: 'Skeleton_Mage', tint: '#9ac8b8', scale: 1.05 },
 };
 
 export function monsterFigure(key: string): FigureSpec | null {

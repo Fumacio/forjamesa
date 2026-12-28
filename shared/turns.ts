@@ -3,7 +3,7 @@
 import type { Campaign, Character, Monster, Token, TurnState } from './types.ts';
 import { classLevels, levelIn, norm } from './classes.ts';
 import { abilityMod, proficiencyBonus } from './rules.ts';
-import { SRD_MONSTERS } from './srd.ts';
+import { findMonster } from './srd.ts';
 
 export type Cost = 'accion' | 'adicional' | 'reaccion' | 'libre';
 export const COST_LABEL: Record<Cost, string> = { accion: 'Acción', adicional: 'Adicional', reaccion: 'Reacción', libre: 'Gratis' };
@@ -23,7 +23,7 @@ const IMMOBILE = ['Agarrado', 'Apresado', 'Aturdido', 'Paralizado', 'Petrificado
 const firstOf = (t: Token, names: string[]) => names.find((n) => t.conditions.includes(n));
 
 export const monsterOf = (c: Pick<Campaign, 'monsters'>, t: Token): Monster | undefined =>
-  t.kind === 'monster' ? [...SRD_MONSTERS, ...c.monsters].find((m) => m.id === t.refId) : undefined;
+  t.kind === 'monster' ? findMonster(c.monsters, t.refId) : undefined;
 export const characterOf = (c: Pick<Campaign, 'characters'>, t: Token): Character | undefined =>
   t.kind === 'pc' ? c.characters.find((x) => x.id === t.refId) : undefined;
 
@@ -41,7 +41,11 @@ export function speedOf(c: Pick<Campaign, 'characters' | 'monsters'>, t: Token):
   const ch = characterOf(c, t);
   if (ch) return ch.speed;
   const m = monsterOf(c, t);
-  return m ? parseFeet(m.speed) : 30;
+  if (!m) return 30;
+  // «3 m, volar 18 m»: vale la mejor entre caminar y volar; nadar o cavar, solo si no camina
+  const [walk, ...rest] = m.speed.split(',');
+  const best = Math.max(parseFeet(walk), ...rest.filter((x) => /volar/i.test(x)).map((x) => parseFeet(x)));
+  return best || Math.max(0, ...rest.map((x) => parseFeet(x)));
 }
 
 /** Pies que le quedan por moverse en este turno. */
@@ -89,7 +93,7 @@ export function whyNotAttack(c: Pick<Campaign, 'combat'>, t: Token, cost: Cost):
   return cost === 'adicional' && !turn.attacked ? 'El ataque adicional exige haber atacado antes con la acción' : null;
 }
 
-const NUM: Record<string, number> = { dos: 2, tres: 3, cuatro: 4, cinco: 5 };
+const NUM: Record<string, number> = { un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7 };
 
 /** Golpes que da la acción de atacar. */
 export function attacksPerAction(ch: Character | undefined, m: Monster | undefined): number {
@@ -105,8 +109,13 @@ export function attacksPerAction(ch: Character | undefined, m: Monster | undefin
   }
   if (!m) return 1;
   const text = [m.traits, ...m.actions.map((a) => `${a.name}: ${a.text}`)].join(' ');
-  const multi = /(?:multiataque|ataque múltiple)[:.]?\s*([^.]*)/i.exec(text)?.[1].toLowerCase();
-  if (!multi) return 1;
+  const found = /(?:multiataque|ataque múltiple)(?: \([^)]*\))?[:.]?\s*([^.]*)(\.[^.\n]*)?/i.exec(text);
+  if (!found) return 1;
+  const multi = found[1].toLowerCase();
+  // «realiza tres ataques: uno con su mordisco y dos con sus garras» = 3
+  if (/por cada cabeza/.test(multi)) return 5;
+  const said = NUM[/(?:realizar?|hace) (\p{L}+) ataques?\b/u.exec(multi + (found[2] ?? '').toLowerCase())?.[1] ?? ''];
+  if (said) return said + (/ataques con sus [^:]*(?: y uno con | y lleva a cabo un ataque )/.test(multi) ? 1 : 0);
   // «mordisco y dos garras» = 3; «dos espadas o dos arcos» = 2
   const option = multi.split(/ o |;/)[0];
   const total = option.split(/,| y /).reduce((a, part) => {

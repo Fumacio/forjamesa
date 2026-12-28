@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CampaignView, Token } from '../../shared/types.ts';
 import { CONDITIONS } from '../../shared/rules.ts';
-import { SRD_MONSTERS } from '../../shared/srd.ts';
+import { findMonster } from '../../shared/srd.ts';
 import { formatMod } from '../../shared/dice.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
 import { HpBar, NumberField } from './ui.tsx';
@@ -28,7 +28,7 @@ export default function TokenCard({ state, token, dispatch, compact }: { state: 
     update({ conditions: has ? token.conditions.filter((c) => c !== name) : [...token.conditions, name], condRounds });
   };
 
-  const monster = token.kind === 'monster' && isGm ? [...SRD_MONSTERS, ...state.monsters].find((m) => m.id === token.refId) : undefined;
+  const monster = token.kind === 'monster' && isGm ? findMonster(state.monsters, token.refId) : undefined;
 
   // Entrada rápida: "7" o "-7" = daño, "+7" = curación
   const parsed = /^\s*([+-]?)\s*(\d+)\s*$/.exec(amount);

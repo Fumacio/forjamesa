@@ -2,7 +2,8 @@ import { nanoid } from 'nanoid';
 import type { Action, Campaign, ChatMessage, Journal, Token, CampaignView } from '../shared/types.ts';
 import { roll as rollDice, DiceError, type Rng, formatMod } from '../shared/dice.ts';
 import { abilityMod, SIZE_CELLS, TOKEN_COLORS } from '../shared/rules.ts';
-import { SRD_MONSTERS } from '../shared/srd.ts';
+import './bestiary.ts';
+import { findMonster } from '../shared/srd.ts';
 import { PROP_BY_ID } from '../shared/props.ts';
 import { skinById } from '../shared/diceSkins.ts';
 import { cleanSpell, SPELL_BY_ID } from '../shared/spells.ts';
@@ -740,7 +741,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
 
 /** Añade monstruos con sus PG tirados; en grupo se reparten alrededor del punto. */
 function addMonster(c: Campaign, id: string, count: number, rng: Rng, opts: { at?: { x: number; y: number }; exact?: boolean; inCombat?: boolean; hidden?: boolean }) {
-  const m = [...SRD_MONSTERS, ...c.monsters].find((x) => x.id === id);
+  const m = findMonster(c.monsters, id);
   if (!m) throw new ActionError('Monstruo no encontrado');
   // El número más alto ya usado: así no se repite al volver a añadir
   const same = c.tokens.filter((t) => t.refId === m.id);

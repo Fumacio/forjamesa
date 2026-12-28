@@ -2,45 +2,8 @@
 // para una huella de 1×1 casilla (1 unidad); Board3D escala el resultado según el tamaño de la ficha.
 // El suelo de la figura está en y = 0 (encima de la peana).
 import * as THREE from 'three';
-
-// ---------- Utilidades ----------
-
-const matCache = new Map<string, THREE.MeshStandardMaterial>();
-function mat(color: string, opts: { metal?: number; rough?: number; emissive?: string; opacity?: number } = {}) {
-  const key = `${color}|${opts.metal ?? 0}|${opts.rough ?? 0.75}|${opts.emissive ?? ''}|${opts.opacity ?? 1}`;
-  let m = matCache.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({
-      color,
-      metalness: opts.metal ?? 0,
-      roughness: opts.rough ?? 0.75,
-      emissive: opts.emissive ? new THREE.Color(opts.emissive) : undefined,
-      emissiveIntensity: opts.emissive ? 1.2 : 0,
-      transparent: (opts.opacity ?? 1) < 1,
-      opacity: opts.opacity ?? 1,
-      depthWrite: (opts.opacity ?? 1) >= 1,
-    });
-    m.userData.shared = true; // compartido entre modelos: no se libera al quitar una ficha
-    matCache.set(key, m);
-  }
-  return m;
-}
-
-type V3 = [number, number, number];
-
-function add(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]) {
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(...pos);
-  m.rotation.set(...rot);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  parent.add(m);
-  return m;
-}
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (rt: number, rb: number, h: number, seg = 14) => new THREE.CylinderGeometry(rt, rb, h, seg);
-const sph = (r: number, seg = 16) => new THREE.SphereGeometry(r, seg, Math.max(8, seg - 4));
-const cone = (r: number, h: number, seg = 14) => new THREE.ConeGeometry(r, h, seg);
+import { buildCreature, featherWings } from './creatures.ts';
+import { add, box, cone, cyl, mat, sph } from './prims.ts';
 
 const METAL = '#9aa3ad';
 const STEEL = '#c9d0d6';
@@ -95,6 +58,7 @@ export interface HumanoidSpec extends RaceSpec {
   right?: Weapon;
   left?: Weapon;
   back?: 'quiver' | 'cloak' | 'wings';
+  feathers?: string; // alas de plumas de ese color, en vez de membranosas
   holySymbol?: boolean;
   bones?: boolean; // esqueleto
   glowEyes?: string;
@@ -338,7 +302,8 @@ export function buildHumanoid(h: HumanoidSpec): THREE.Group {
     for (let i = 0; i < 3; i++) add(torso, cyl(0.006, 0.006, 0.1, 4), mat('#f0f0f0'), [0.04 + i * 0.02, torsoH * 0.7 + 0.18, -0.17 * W], [0.3, 0, 0.3]);
   }
   if (h.back === 'cloak') add(torso, box(0.3 * W, torsoH + legH * 0.7, 0.025), mat(h.hood ?? h.cloth), [0, torsoH - (torsoH + legH * 0.7) / 2 + 0.02, -0.15 * W], [0.08, 0, 0]);
-  if (h.back === 'wings')
+  if (h.back === 'wings' && h.feathers) featherWings(torso, h.feathers, torsoH * 0.85, -0.16, 0.36);
+  else if (h.back === 'wings')
     for (const sx of [-1, 1]) {
       const wing = add(torso, new THREE.ConeGeometry(0.28, 0.5, 3), mat('#3a1416'), [sx * 0.25, torsoH * 0.8, -0.15], [0.3, 0, sx * 1.1]);
       wing.scale.set(1, 1, 0.1);
@@ -376,7 +341,7 @@ export function buildCharacter(race: string, className: string, color: string): 
 
 // ---------- Criaturas ----------
 
-function quadruped(o: { body: string; length: number; height: number; head: 'wolf' | 'bear' | 'rat' | 'owlbear' | 'dragon'; belly?: string; tail?: boolean; wings?: boolean; horns?: boolean }) {
+function quadruped(o: { body: string; length: number; height: number; head: 'wolf' | 'bear' | 'rat' | 'owlbear' | 'dragon'; belly?: string; tail?: boolean; wings?: string; horns?: boolean }) {
   const g = new THREE.Group();
   const m = mat(o.body, { rough: 0.85 });
   const L = o.length;
@@ -412,7 +377,7 @@ function quadruped(o: { body: string; length: number; height: number; head: 'wol
   if (o.tail) add(g, cone(Hh * 0.08, L * (o.head === 'dragon' ? 1.0 : 0.6), 8), m, [0, legH + Hh * 0.15, -L * 0.75], [-Math.PI / 2 - 0.2, 0, 0]);
   if (o.wings)
     for (const sx of [-1, 1]) {
-      const w = add(g, new THREE.ConeGeometry(L * 0.5, L * 0.75, 3), mat('#5e1a12', { rough: 0.9 }), [sx * L * 0.42, legH + Hh * 0.62, -L * 0.05], [0.2, 0, sx * 1.25]);
+      const w = add(g, new THREE.ConeGeometry(L * 0.5, L * 0.75, 3), mat(o.wings, { rough: 0.9 }), [sx * L * 0.42, legH + Hh * 0.62, -L * 0.05], [0.2, 0, sx * 1.25]);
       w.scale.set(1, 1, 0.08);
     }
   if (o.head === 'dragon') {
@@ -466,9 +431,42 @@ function mimic() {
   return g;
 }
 
-/** Miniatura de un monstruo del bestiario (clave sin "srd-"). */
-export function buildMonster(key: string, color: string): THREE.Group {
+/** Miniatura de un monstruo según su aspecto (`lookOf`). `tint` es el color propio de la criatura; `color`, el de la ficha. */
+export function buildMonster(key: string, color: string, tint?: string): THREE.Group {
   const H = (o: Partial<HumanoidSpec> & Pick<HumanoidSpec, 'height' | 'width' | 'skin' | 'cloth'>) => buildHumanoid({ hair: null, ...o });
+  const c = tint ?? color;
+  switch (key) {
+    case 'dragon':
+      return quadruped({ body: c, belly: shadeHex(c, 0.35), length: 0.95, height: 0.6, head: 'dragon', tail: true, wings: shadeHex(c, -0.35), horns: true });
+    case 'licantropo':
+      return H({ height: 1.05, width: 1.15, skin: c, cloth: '#3a2f28', snout: 'hyena', ears: 'pointed', right: 'claws', left: 'claws', hunch: 0.3, bareArms: true, tail: c });
+    case 'lagarto-humano':
+      return H({ height: 1, width: 1.08, skin: c, cloth: '#5b4a2e', snout: 'reptile', tail: c, right: 'spear', left: 'shield', bareArms: true });
+    case 'sirenido':
+      return H({ height: 1, width: 1, skin: c, cloth: '#2f5a5c', snout: 'reptile', right: 'spear', ears: 'pointed', bareArms: true, tail: c });
+    case 'bruja':
+      return H({ height: 0.95, width: 0.95, skin: '#8a9a6a', hair: '#b8b4ac', cloth: '#3a2f3e', robe: true, right: 'claws', left: 'claws', hunch: 0.35, bigNose: true });
+    case 'arpia':
+      return H({ height: 0.95, width: 0.9, skin: '#c9a58a', hair: '#4a3a4a', cloth: c, right: 'claws', left: 'claws', back: 'wings', feathers: '#7a5a48', bareArms: true });
+    case 'medusa':
+      return H({ height: 1, width: 0.95, skin: '#8aa06a', hair: '#3f6a3a', cloth: '#6a5a3a', robe: true, right: 'bow', glowEyes: '#e8ff7a' });
+    case 'demonio':
+      return H({ height: 1.08, width: 1.2, skin: c, cloth: '#2a1512', horns: 'curved', tail: c, right: 'claws', left: 'claws', back: 'wings', bareArms: true, glowEyes: '#ffcf4a' });
+    case 'diablillo':
+      return H({ height: 0.6, width: 0.9, skin: c, cloth: '#2a1d1a', horns: 'back', tail: c, right: 'claws', left: 'claws', back: 'wings', ears: 'pointed', bareArms: true, glowEyes: '#ffcf4a' });
+    case 'gargola':
+      return H({ height: 0.95, width: 1.1, skin: c, cloth: shadeHex(c, -0.2), horns: 'curved', tail: c, right: 'claws', left: 'claws', back: 'wings', bareArms: true, hunch: 0.25 });
+    case 'angel':
+      return H({ height: 1.08, width: 1.05, skin: '#e8c9a8', hair: '#e8d38a', cloth: '#efe9da', armor: 'plate', right: 'sword', back: 'wings', feathers: '#ffffff', glowEyes: '#fff2b0' });
+    case 'genio':
+      return H({ height: 1.05, width: 1.2, skin: c, hair: '#1a1410', cloth: '#c9a04a', bareArms: true, right: 'scimitar' });
+    case 'hada':
+      return H({ height: 0.7, width: 0.85, skin: '#d9c79a', hair: '#7a4a2a', cloth: c, ears: 'pointed', right: 'bow', back: 'wings', feathers: '#d8f0c8' });
+    default: {
+      const made = buildCreature(key, c);
+      if (made) return made;
+    }
+  }
   switch (key) {
     case 'goblin':
       return H({ height: 0.6, width: 0.9, skin: '#6e9a3e', cloth: '#5b4a2e', ears: 'big', right: 'scimitar', armor: 'leather', bigNose: true });
@@ -507,17 +505,17 @@ export function buildMonster(key: string, color: string): THREE.Group {
     case 'lobo':
       return quadruped({ body: '#7a7570', belly: '#a8a39c', length: 0.85, height: 0.55, head: 'wolf', tail: true });
     case 'lobo-terrible':
-      return quadruped({ body: '#3e3a38', belly: '#5e5854', length: 0.92, height: 0.62, head: 'wolf', tail: true });
+      return quadruped({ body: tint ?? '#3e3a38', belly: '#5e5854', length: 0.92, height: 0.62, head: 'wolf', tail: true });
     case 'rata-gigante':
       return quadruped({ body: '#5e4a3a', length: 0.7, height: 0.38, head: 'rat', tail: true });
     case 'oso-pardo':
-      return quadruped({ body: '#5a3a22', length: 0.9, height: 0.7, head: 'bear' });
+      return quadruped({ body: tint ?? '#5a3a22', length: 0.9, height: 0.7, head: 'bear' });
     case 'lechuzoso':
       return quadruped({ body: '#6a4a2a', belly: '#a48a5e', length: 0.88, height: 0.75, head: 'owlbear' });
     case 'arana-gigante':
       return spider();
     case 'dragon-rojo-joven':
-      return quadruped({ body: '#a3261c', belly: '#e0a050', length: 0.95, height: 0.6, head: 'dragon', tail: true, wings: true, horns: true });
+      return quadruped({ body: '#a3261c', belly: '#e0a050', length: 0.95, height: 0.6, head: 'dragon', tail: true, wings: '#5e1a12', horns: true });
     case 'cubo-gelatinoso':
       return gelatinousCube();
     case 'mimico':

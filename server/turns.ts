@@ -211,7 +211,8 @@ export function act(c: Campaign, t: Token, action: Extract<Action, { type: 'turn
   if (id.startsWith('m:')) {
     const a = monsterOf(c, t)?.actions.find((x) => x.name === id.slice(2));
     if (!a) return d.fail('Esa acción no existe');
-    spend(c, t, /reacci[oó]n/i.test(a.name) ? 'reaccion' : 'accion', d.fail);
+    // Las legendarias se usan al final del turno de otra criatura: no gastan la acción
+    if (!/\(legendaria/i.test(a.name)) spend(c, t, /reacci[oó]n/i.test(a.name) ? 'reaccion' : 'accion', d.fail);
     d.say({ text: `✦ ${t.name} usa ${a.name}.` }, whisper);
     if (a.damage) d.roll(a.damage, `${t.name}: ${a.name}`, whisper);
     return;

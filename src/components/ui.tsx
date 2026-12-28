@@ -29,16 +29,24 @@ export function classIcon(className: string): string {
   return CLASS_ICONS.has(k) ? `clase-${k}` : 'pnj';
 }
 
+// Iconos propios de una criatura y, con «mon-» delante, los de cada familia
 const MONSTER_ICONS = new Set([
   'kobold', 'bandido', 'guardia', 'sectario', 'rata-gigante', 'goblin', 'esqueleto', 'zombi', 'lobo', 'orco', 'hobgoblin', 'gnoll',
   'bugbear', 'lobo-terrible', 'arana-gigante', 'necrofago', 'oso-pardo', 'capitan-bandido', 'ogro', 'mimico', 'cubo-gelatinoso',
   'lechuzoso', 'minotauro', 'tumulario', 'trol', 'dragon-rojo-joven',
 ]);
+const FAMILY_ICONS = new Set([
+  'dragon', 'demonio', 'diablillo', 'angel', 'ave', 'serpiente', 'pez', 'pulpo', 'felino', 'caballo', 'caballo-alado', 'ciervo', 'jabali',
+  'elefante', 'rinoceronte', 'simio', 'reptil', 'rana', 'cangrejo', 'escorpion', 'insecto', 'murcielago', 'fuego', 'agua', 'aire', 'tierra',
+  'golem', 'cieno', 'planta', 'hongo', 'fantasma', 'momia', 'vampiro', 'liche', 'gigante', 'hidra', 'dinosaurio', 'licantropo', 'arpia',
+  'bruja', 'gargola', 'enjambre', 'centauro', 'gusano', 'grifo', 'hada', 'sirenido', 'medusa', 'genio', 'perro', 'manto', 'tortuga', 'lagarto-humano',
+]);
+const LOOK_ICONS: Record<string, string> = { drow: 'capitan-bandido', mago: 'clase-mago', guerrero: 'clase-barbaro', enano: 'clase-guerrero', aldeano: 'pnj', espada: 'clase-guerrero' };
 
 export function monsterIcon(id: string | null | undefined, name?: string): string {
   const k = monsterLook(id, name);
-  if (k === 'drow') return 'capitan-bandido';
-  return MONSTER_ICONS.has(k) ? k : 'monstruo';
+  if (MONSTER_ICONS.has(k)) return k;
+  return FAMILY_ICONS.has(k) ? `mon-${k}` : (LOOK_ICONS[k] ?? 'monstruo');
 }
 
 export function tokenIcon(t: Pick<Token, 'kind' | 'refId' | 'prop' | 'name'>, characters: Character[]): string {

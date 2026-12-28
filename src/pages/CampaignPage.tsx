@@ -33,7 +33,7 @@ interface DockPrefs {
 }
 const DOCK_KEY = 'forjamesa.paneles';
 const readDock = (): DockPrefs => {
-  const def: DockPrefs = { panelSide: 'left', sideSide: 'right', panelMin: false, sideMin: false, chatPct: 55, chatBig: false };
+  const def: DockPrefs = { panelSide: 'left', sideSide: 'right', panelMin: false, sideMin: false, chatPct: 50, chatBig: false };
   try {
     return { ...def, ...JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}') };
   } catch {

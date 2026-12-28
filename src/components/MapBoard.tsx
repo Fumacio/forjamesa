@@ -853,7 +853,7 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
               {state.mapList?.find((m) => m.active)?.name ?? 'Mapas'} ▾
             </button>
             <button className={`tb-labeled ${editorOpen ? 'on' : ''}`} aria-pressed={editorOpen} onClick={() => setEditorOpen((v) => !v)}>
-              <Icon name="mapa" size={18} /> Editor de mapas
+              <Icon name="mapa" size={18} /> Editor<span className="wide-only"> de mapas</span>
             </button>
           </div>
         )}

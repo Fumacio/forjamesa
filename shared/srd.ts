@@ -219,4 +219,27 @@ const slug = (s: string) =>
 
 export const SRD_MONSTERS: Monster[] = LIST.map((m) => ({ ...m, id: `srd-${slug(m.name)}` }));
 
+const byId = new Map(SRD_MONSTERS.map((m) => [m.id, m]));
+
+/** Suma el resto del SRD (`srdMore.json`). Va aparte para que la página de inicio no lo descargue. */
+export function addSrd(list: M[]) {
+  for (const m of list) {
+    const full = { ...m, id: `srd-${slug(m.name)}` };
+    if (byId.has(full.id)) continue;
+    byId.set(full.id, full);
+    SRD_MONSTERS.push(full);
+  }
+}
+
+/** Monstruo del bestiario o creado en la campaña. */
+export const findMonster = (custom: Monster[], id: string | null | undefined) => (id ? (byId.get(id) ?? custom.find((m) => m.id === id)) : undefined);
+
+/** Otros nombres con los que se conoce a una criatura, para el buscador. */
+export const MONSTER_ALIAS: Record<string, string> = {
+  'srd-necrofago': 'gul ghoul', 'srd-lechuzoso': 'oso lechuza owlbear', 'srd-mimico': 'mimeto mimic', 'srd-bugbear': 'osgo', 'srd-goblin': 'trasgo',
+  'srd-trol': 'troll', 'srd-guiverno': 'wyvern', 'srd-cocatriz': 'cockatrice', 'srd-dragon-de-oropel-adulto': 'laton', 'srd-dragon-de-oropel-joven': 'laton',
+  'srd-dragon-de-oropel-anciano': 'laton', 'srd-cria-de-dragon-de-oropel': 'laton', 'srd-monstruo-corrosivo': 'oxidador rust monster', 'srd-perro-intermitente': 'blink dog',
+  'srd-cieno-gris': 'limo ooze', 'srd-pudin-negro': 'black pudding', 'srd-aparicion': 'wraith', 'srd-espectro': 'specter', 'srd-fantasma': 'ghost', 'srd-huargo': 'worg',
+};
+
 export const crValue = (cr: string) => (cr.includes('/') ? Number(cr.split('/')[0]) / Number(cr.split('/')[1]) : Number(cr));
