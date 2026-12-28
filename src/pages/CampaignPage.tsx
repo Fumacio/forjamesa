@@ -5,7 +5,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getKnown, remember, savedName, saveName } from '../lib/session.ts';
 import { useCampaign, type CampaignConnection } from '../lib/useCampaign.ts';
 import type { CampaignView } from '../../shared/types.ts';
-import { Icon, Logo, Modal } from '../components/ui.tsx';
+import { Icon, Logo, Modal, Popover } from '../components/ui.tsx';
+import { usePhoneView, type PhoneView } from '../lib/usePhone.ts';
 import MapBoard from '../components/MapBoard.tsx';
 import CombatPanel from '../components/CombatPanel.tsx';
 import ChatPanel from '../components/ChatPanel.tsx';
@@ -14,6 +15,8 @@ import CharactersTab from '../components/CharactersTab.tsx';
 import BestiaryTab from '../components/BestiaryTab.tsx';
 import JournalPanel from '../components/JournalPanel.tsx';
 import QuickBar from '../components/QuickBar.tsx';
+import { canControl } from '../components/TokenCard.tsx';
+import Guide, { type GuideTarget } from '../components/Guide.tsx';
 import Mascota from '../components/Mascota.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
 import { playDice } from '../lib/sfx.ts';
@@ -93,6 +96,7 @@ export default function CampaignPage() {
     setPanel((cur) => (cur === id && !dock.panelMin ? null : id));
     setDock({ panelMin: false });
   };
+  const { phone, view, choose, aiming, unread } = usePhoneView(state?.chat.at(-1)?.id ?? null, state?.chat);
   const [showInvite, setShowInvite] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showBackup, setShowBackup] = useState(false);
@@ -124,6 +128,7 @@ export default function CampaignPage() {
       setPasted(p);
       setPanel('personajes');
       setDock({ panelMin: false });
+      choose('fichas');
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -147,6 +152,42 @@ export default function CampaignPage() {
   }, [id, state?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGm = !!state?.me.isGm;
+
+  // Guía de la primera partida: sale sola en las campañas vacías y se reabre desde la ayuda
+  const [guide, setGuideState] = useState<boolean | null>(null);
+  const setGuide = (open: boolean) => {
+    setGuideState(open);
+    try {
+      localStorage.setItem(`forjamesa.guia.${id}`, open ? 'abierta' : 'cerrada');
+    } catch {
+      /* sin almacenamiento */
+    }
+  };
+  useEffect(() => {
+    if (guide !== null || !isGm || !state) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(`forjamesa.guia.${id}`);
+    } catch {
+      /* sin almacenamiento */
+    }
+    if (saved) setGuideState(saved === 'abierta');
+    else setGuide(!state.demo && !state.characters.length && !state.tokens.length);
+  }, [isGm, state, guide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guideGo = (t: GuideTarget) => {
+    if (t === 'invitar') return setShowInvite(true);
+    if (t === 'editor') {
+      choose('mapa');
+      return void window.dispatchEvent(new CustomEvent('forjamesa:editor', { detail: 'escenas' }));
+    }
+    if (t === 'iniciativa') {
+      choose('turno');
+      return setDock({ sideMin: false, chatBig: false });
+    }
+    choose('fichas');
+    setPanel(t);
+    setDock({ panelMin: false });
+  };
 
   const tabs = useMemo(
     () =>
@@ -200,8 +241,44 @@ export default function CampaignPage() {
 
   const inviteUrl = `${location.origin}/c/${id}`;
 
+  // Preferencias de la mesa: en la barra de arriba o, en el celular, dentro del menú «⋯»
+  const extras = (
+    <>
+      {isGm && identity.gmKey && (
+        <button className="btn small ghost" onClick={() => setShowBackup(true)} title="Descargar o cargar copias de la campaña">
+          Copias
+        </button>
+      )}
+    </>
+  );
+  const sounds = (
+    <>
+      <button
+        className="btn ghost small icon-btn"
+        onClick={() => alert.setSound(!alert.sound)}
+        aria-pressed={alert.sound}
+        title={alert.sound ? 'Sonidos activados (dados y aviso de turno)' : 'Sonidos desactivados'}
+      >
+        {alert.sound ? '🔔' : '🔕'}
+        {phone && (alert.sound ? ' Sonidos activados' : ' Sonidos desactivados')}
+      </button>
+      <span className="amb-anchor">
+        <button className={`btn ghost small icon-btn ${amb.playing && !amb.prefs.muted ? 'playing' : ''}`} onClick={() => setShowSound((v) => !v)} aria-expanded={showSound} title="Música y sonido de ambiente" aria-label="Música y sonido de ambiente">
+          {amb.playing && !amb.prefs.muted ? '♫' : '♪'}
+          {phone && ' Música y ambiente'}
+        </button>
+        {showSound && <AmbiencePanel state={state} dispatch={dispatch} campaignId={id} gmKey={identity.gmKey} prefs={amb.prefs} update={amb.update} onClose={() => setShowSound(false)} />}
+      </span>
+      <button className="btn ghost small icon-btn" onClick={() => setShowHelp(true)} title="Ayuda y atajos (?)" aria-label="Ayuda y atajos">
+        ?{phone && ' Ayuda'}
+      </button>
+    </>
+  );
+  const shown: Panel | null = phone ? (panel ?? 'personajes') : panel;
+  const myTurn = state.combat.active && state.tokens.some((t) => t.id === state.combat.turnTokenId && canControl(state, t));
+
   return (
-    <div className="app">
+    <div className={`app ${phone ? `phone view-${view} ${aiming ? 'aiming' : ''}` : ''}`}>
       <header className="topbar">
         <Link to="/" className="nolink">
           <Logo />
@@ -229,13 +306,9 @@ export default function CampaignPage() {
           ))}
         </nav>
         <div className="topbar-right">
-          {isGm && identity.gmKey && (
-            <button className="btn small ghost" onClick={() => setShowBackup(true)} title="Descargar o cargar copias de la campaña">
-              Copias
-            </button>
-          )}
+          {!phone && extras}
           <button className="btn small" onClick={() => setShowInvite(true)}>
-            Invitar <b className="code">{state.joinCode}</b>
+            Invitar {!phone && <b className="code">{state.joinCode}</b>}
           </button>
           <div className="online" title={state.online.map((o) => o.name + (o.isGm ? ' (DM)' : '')).join(', ')}>
             {state.online.map((o) => (
@@ -244,23 +317,14 @@ export default function CampaignPage() {
               </span>
             ))}
           </div>
-          <button
-            className="btn ghost small icon-btn"
-            onClick={() => alert.setSound(!alert.sound)}
-            aria-pressed={alert.sound}
-            title={alert.sound ? 'Sonidos activados (dados y aviso de turno)' : 'Sonidos desactivados'}
-          >
-            {alert.sound ? '🔔' : '🔕'}
-          </button>
-          <span className="amb-anchor">
-            <button className={`btn ghost small icon-btn ${amb.playing && !amb.prefs.muted ? 'playing' : ''}`} onClick={() => setShowSound((v) => !v)} aria-expanded={showSound} title="Música y sonido de ambiente" aria-label="Música y sonido de ambiente">
-              {amb.playing && !amb.prefs.muted ? '♫' : '♪'}
-            </button>
-            {showSound && <AmbiencePanel state={state} dispatch={dispatch} campaignId={id} gmKey={identity.gmKey} prefs={amb.prefs} update={amb.update} onClose={() => setShowSound(false)} />}
-          </span>
-          <button className="btn ghost small icon-btn" onClick={() => setShowHelp(true)} title="Atajos de teclado (?)" aria-label="Atajos de teclado">
-            ?
-          </button>
+          {phone ? (
+            <Popover label="Más opciones" button="⋯">
+              {extras}
+              {sounds}
+            </Popover>
+          ) : (
+            sounds
+          )}
           <span className={`conn ${conn.connected ? 'ok' : 'bad'}`} title={conn.connected ? 'Conectado' : 'Reconectando…'} />
           <span className="me">
             {state.me.name}
@@ -271,8 +335,8 @@ export default function CampaignPage() {
 
       <main className="content">
         {(() => {
-          const info = tabs.find((t) => t.id === panel);
-          const panelEl = !panel ? null : dock.panelMin ? (
+          const info = tabs.find((t) => t.id === shown);
+          const panelEl = !shown ? null : dock.panelMin && !phone ? (
             <div key="panel" className={`rail rail-panel at-${dock.panelSide}`}>
               <button onClick={() => setDock({ panelMin: false })} title={`Mostrar ${info?.label.toLowerCase()}`}>
                 <Icon name={info?.icon ?? 'diario'} size={20} />
@@ -280,7 +344,16 @@ export default function CampaignPage() {
               </button>
             </div>
           ) : (
-            <aside key="panel" className={`side-panel sheet-paper panel-${panel} at-${dock.panelSide}`} aria-label={info?.label}>
+            <aside key="panel" className={`side-panel sheet-paper panel-${shown} at-${dock.panelSide}`} aria-label={info?.label}>
+              {phone && (
+                <nav className="tabs phone-tabs">
+                  {tabs.map((t) => (
+                    <button key={t.id} className={`tab ${shown === t.id ? 'active' : ''}`} aria-pressed={shown === t.id} onClick={() => setPanel(t.id)}>
+                      {t.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
               <div className="side-panel-head">
                 <h3>
                   <Icon name={info?.icon ?? 'diario'} size={20} /> {info?.label}
@@ -298,14 +371,14 @@ export default function CampaignPage() {
                 </div>
               </div>
               <div className="side-panel-body">
-                {panel === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} pasted={pasted} onPasted={() => setPasted(null)} />}
-                {panel === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
-                {panel === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
-                {panel === 'botin' && <LootPanel state={state} dispatch={dispatch} />}
+                {shown === 'personajes' && <CharactersTab state={state} dispatch={dispatch} campaignId={id} pasted={pasted} onPasted={() => setPasted(null)} />}
+                {shown === 'bestiario' && isGm && <BestiaryTab state={state} dispatch={dispatch} onGoToTable={() => {}} />}
+                {shown === 'diario' && <JournalPanel state={state} dispatch={dispatch} />}
+                {shown === 'botin' && <LootPanel state={state} dispatch={dispatch} />}
               </div>
             </aside>
           );
-          const sideEl = dock.sideMin ? (
+          const sideEl = dock.sideMin && !phone ? (
             <div key="side" className={`rail rail-side at-${dock.sideSide}`}>
               <button onClick={() => setDock({ sideMin: false })} title="Mostrar iniciativa y chat">
                 <Icon name="espadas" size={20} />
@@ -317,7 +390,7 @@ export default function CampaignPage() {
               </button>
             </div>
           ) : (
-            <aside key="side" className={`sidebar at-${dock.sideSide} ${dock.chatBig ? 'chat-big' : ''}`} style={{ ['--chat' as string]: `${dock.chatPct}%` }}>
+            <aside key="side" className={`sidebar at-${dock.sideSide} ${dock.chatBig && !phone ? 'chat-big' : ''}`} style={{ ['--chat' as string]: `${dock.chatPct}%` }}>
               <div className="dock-bar">
                 <span>Iniciativa y chat</span>
                 <span className="spacer" />
@@ -355,6 +428,7 @@ export default function CampaignPage() {
                 />
                 <QuickBar state={state} dispatch={dispatch} selected={selected} onFocus={focusToken} />
                 <Mascota />
+                {isGm && guide && <Guide state={state} onGo={guideGo} onClose={() => setGuide(false)} small={phone} />}
               </div>
               <div className="dock dock-right">{right}</div>
             </div>
@@ -362,10 +436,44 @@ export default function CampaignPage() {
         })()}
       </main>
 
+      {phone && (
+        <nav className="phone-bar" aria-label="Vistas de la mesa">
+          {(
+            [
+              ['mapa', 'Mapa', 'mapa'],
+              ['turno', 'Turno', 'espadas'],
+              ['dados', 'Dados', 'd20'],
+              ['fichas', isGm ? 'Fichas' : 'Ficha', 'personajes'],
+            ] as [PhoneView, string, string][]
+          ).map(([v, label, icon]) => (
+            <button key={v} className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => choose(v)}>
+              <Icon name={icon} size={22} />
+              {label}
+              {v === 'turno' && myTurn && <i className="mine" title="Es tu turno" />}
+              {v === 'dados' && unread > 0 && <i className="count">{unread > 9 ? '9+' : unread}</i>}
+            </button>
+          ))}
+        </nav>
+      )}
+
       {conn.toast && <div className="toast">{conn.toast}</div>}
 
       {showHelp && (
-        <Modal title="Atajos de teclado" onClose={() => setShowHelp(false)}>
+        <Modal title="Ayuda" onClose={() => setShowHelp(false)}>
+          {isGm && (
+            <p className="row gap">
+              <button
+                className="btn small primary"
+                onClick={() => {
+                  setGuide(true);
+                  choose('mapa');
+                  setShowHelp(false);
+                }}
+              >
+                Ver la guía para empezar
+              </button>
+            </p>
+          )}
           <table className="keys">
             <tbody>
               {[

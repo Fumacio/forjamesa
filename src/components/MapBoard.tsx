@@ -114,6 +114,16 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
   const [drag, setDrag] = useState<Drag | null>(null);
   const [ruler, setRuler] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editorTab, setEditorTab] = useState<string | undefined>();
+  // La guía de la primera partida abre el editor en una pestaña concreta
+  useEffect(() => {
+    const open = (e: Event) => {
+      setEditorTab((e as CustomEvent<string>).detail);
+      setEditorOpen(true);
+    };
+    window.addEventListener('forjamesa:editor', open);
+    return () => window.removeEventListener('forjamesa:editor', open);
+  }, []);
   const [mapsOpen, setMapsOpen] = useState(false);
   const aim = useAim();
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
@@ -877,7 +887,11 @@ export default function MapBoard({ state, dispatch, pings, sendPing, campaignId,
           state={state}
           dispatch={dispatch}
           campaignId={campaignId}
-          onClose={() => setEditorOpen(false)}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditorTab(undefined);
+          }}
+          startTab={editorTab}
           tool={editing?.id ?? null}
           onTool={(t) => setTool(t ?? 'select')}
           brush={brush}

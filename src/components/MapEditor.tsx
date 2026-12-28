@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CampaignView, MapState } from '../../shared/types.ts';
 import { PROPS } from '../../shared/props.ts';
 import { SCENES, TERRAINS, terrainUrl, type TerrainCategory } from '../../shared/terrains.ts';
@@ -47,6 +47,7 @@ export default function MapEditor({
   paintTerrain,
   onPaintPick,
   onStopPaint,
+  startTab,
 }: {
   state: CampaignView;
   dispatch: Dispatch;
@@ -62,8 +63,12 @@ export default function MapEditor({
   paintTerrain: string | null;
   onPaintPick: (id: string) => void;
   onStopPaint: () => void;
+  startTab?: string;
 }) {
   const [tab, setTab] = useState<Tab>('terrenos');
+  useEffect(() => {
+    if (startTab) setTab(startTab as Tab);
+  }, [startTab]);
   const tabs: { id: Tab; label: string }[] = [
     { id: 'terrenos', label: 'Terrenos' },
     { id: 'escenas', label: 'Escenas' },

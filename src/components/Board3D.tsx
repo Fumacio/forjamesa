@@ -701,7 +701,8 @@ export default function Board3D(props: Board3DProps) {
       }
       renderLabels(labels);
 
-      renderer.render(scene, camera);
+      // Tapado por otra vista (celular): los dados siguen su curso, pero no se dibuja
+      if (host.checkVisibility?.({ visibilityProperty: true }) !== false) renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(loop);
 
