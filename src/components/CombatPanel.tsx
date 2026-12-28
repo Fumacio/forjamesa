@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CampaignView, Token, TokenKind } from '../../shared/types.ts';
 import { encounterDifficulty, TOKEN_COLORS } from '../../shared/rules.ts';
 import type { Dispatch } from '../lib/useCampaign.ts';
-import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, tokenIcon } from './ui.tsx';
+import { Avatar, classIcon, HpBar, Icon, Modal, NumberField, Popover, tokenIcon } from './ui.tsx';
 import TokenCard, { canControl } from './TokenCard.tsx';
 import TurnTrack from './TurnTrack.tsx';
 import { ask } from '../lib/dialogs.tsx';
@@ -50,9 +50,18 @@ export default function CombatPanel({
         )}
         <span className="spacer" />
         {isGm && (
-          <button className="btn small ghost" onClick={() => setAdding(true)} title="Añadir combatiente">
-            Añadir
-          </button>
+          <>
+            <button className="btn small ghost" onClick={() => setAdding(true)} title="Añadir combatiente">
+              Añadir
+            </button>
+            <Popover label="Reglas del combate" button="⚙">
+              <label className="check">
+                <input type="checkbox" checked={!combat.free} onChange={(e) => dispatch({ type: 'combat/free', free: !e.target.checked })} />
+                <span>Limitar acciones y movimiento</span>
+              </label>
+              <p className="muted small">Cada ficha gasta acción, adicional, reacción y movimiento. Sin el límite, todo vale.</p>
+            </Popover>
+          </>
         )}
       </div>
 
@@ -84,11 +93,6 @@ export default function CombatPanel({
             </>
           )}
         </div>
-      )}
-      {isGm && list.length > 0 && (
-        <label className="check rules-toggle" title="Activadas: cada ficha gasta acción, adicional, reacción y movimiento. Desactivadas: sin límites.">
-          <input type="checkbox" checked={!combat.free} onChange={(e) => dispatch({ type: 'combat/free', free: !e.target.checked })} /> Limitar acciones y movimiento
-        </label>
       )}
       {combat.active && combat.free && !isGm && <p className="muted small rules-toggle">Modo libre: sin límite de acciones ni de movimiento.</p>}
       {myTurn && (

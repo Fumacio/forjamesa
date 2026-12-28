@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Character, Token } from '../../shared/types.ts';
 import { monsterLook } from '../../shared/monsterLook.ts';
 
@@ -126,6 +126,31 @@ export function Avatar({ name, color, imageUrl, icon, size = 32 }: { name: strin
     >
       {!imageUrl && (icon ? <Icon name={icon} size={size * 0.62} /> : <span style={{ fontSize: size * 0.38 }}>{initials(name)}</span>)}
     </div>
+  );
+}
+
+/** Botón que abre un cuadro chico al lado; se cierra con Esc o tocando afuera. */
+export function Popover({ label, button, children }: { label: string; button: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', out, true);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', out, true);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <span className="popover" ref={ref}>
+      <button className="btn small ghost" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        {button}
+      </button>
+      {open && <div className="popover-box sheet-paper">{children}</div>}
+    </span>
   );
 }
 

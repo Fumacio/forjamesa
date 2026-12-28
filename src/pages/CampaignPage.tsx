@@ -25,10 +25,12 @@ interface DockPrefs {
   sideSide: Side; // Iniciativa y chat
   panelMin: boolean;
   sideMin: boolean;
+  chatPct: number; // parte del costado que ocupa el chat
+  chatBig: boolean; // historial ampliado: la iniciativa muestra solo los controles
 }
 const DOCK_KEY = 'forjamesa.paneles';
 const readDock = (): DockPrefs => {
-  const def: DockPrefs = { panelSide: 'left', sideSide: 'right', panelMin: false, sideMin: false };
+  const def: DockPrefs = { panelSide: 'left', sideSide: 'right', panelMin: false, sideMin: false, chatPct: 55, chatBig: false };
   try {
     return { ...def, ...JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}') };
   } catch {
@@ -297,7 +299,7 @@ export default function CampaignPage() {
               </button>
             </div>
           ) : (
-            <aside key="side" className={`sidebar at-${dock.sideSide}`}>
+            <aside key="side" className={`sidebar at-${dock.sideSide} ${dock.chatBig ? 'chat-big' : ''}`} style={{ ['--chat' as string]: `${dock.chatPct}%` }}>
               <div className="dock-bar">
                 <span>Iniciativa y chat</span>
                 <span className="spacer" />
@@ -309,7 +311,8 @@ export default function CampaignPage() {
                 </button>
               </div>
               <CombatPanel state={state} dispatch={dispatch} onFocus={focusToken} selected={selected} />
-              <ChatPanel state={state} dispatch={dispatch} target={state.tokens.find((t) => t.id === selected) ?? null} />
+              {!dock.chatBig && <SplitHandle pct={dock.chatPct} onChange={(chatPct) => setDock({ chatPct })} />}
+              <ChatPanel state={state} dispatch={dispatch} target={state.tokens.find((t) => t.id === selected) ?? null} big={dock.chatBig} onBig={(chatBig) => setDock({ chatBig })} />
             </aside>
           );
           // El panel queda pegado al mapa; iniciativa y chat, hacia el borde
@@ -421,6 +424,36 @@ export default function CampaignPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Barra entre la iniciativa y el chat: se arrastra (o se mueve con las flechas) para repartir el alto. */
+function SplitHandle({ pct, onChange }: { pct: number; onChange: (n: number) => void }) {
+  const clamp = (n: number) => Math.round(Math.max(30, Math.min(80, n)));
+  return (
+    <div
+      className="split-handle"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Repartir el alto entre iniciativa y chat"
+      aria-valuenow={pct}
+      aria-valuemin={30}
+      aria-valuemax={80}
+      tabIndex={0}
+      title="Arrastra para agrandar el chat o la iniciativa"
+      onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const r = e.currentTarget.parentElement!.getBoundingClientRect();
+        onChange(clamp(((r.bottom - e.clientY) / r.height) * 100));
+      }}
+      onKeyDown={(e) => {
+        const d = e.key === 'ArrowUp' ? 5 : e.key === 'ArrowDown' ? -5 : 0;
+        if (!d) return;
+        e.preventDefault();
+        onChange(clamp(pct + d));
+      }}
+    />
   );
 }
 
