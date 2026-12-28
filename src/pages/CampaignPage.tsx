@@ -19,6 +19,7 @@ import ReactionPrompt from '../components/ReactionPrompt.tsx';
 import Mascota from '../components/Mascota.tsx';
 import { useTurnAlert } from '../lib/turnAlert.ts';
 import { playDice } from '../lib/sfx.ts';
+import { useTableSounds } from '../lib/tableSounds.ts';
 import BackupModal from '../components/BackupModal.tsx';
 import { LootPanel } from '../components/Inventory.tsx';
 import AmbiencePanel,{ useAmbience } from '../components/AmbiencePanel.tsx';
@@ -112,6 +113,7 @@ export default function CampaignPage() {
       if (alert.sound) playDice(Math.max(1, d.dice.length || 2));
     }
   }, [conn.dice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useTableSounds(state, conn.fx, conn.pops, alert.sound);
   const focusToken = (tokenId: string) => {
     setSelected(tokenId);
     setFocus({ id: tokenId, n: Date.now() });
@@ -256,7 +258,7 @@ export default function CampaignPage() {
         className="btn ghost small icon-btn"
         onClick={() => alert.setSound(!alert.sound)}
         aria-pressed={alert.sound}
-        title={alert.sound ? 'Sonidos activados (dados y aviso de turno)' : 'Sonidos desactivados'}
+        title={alert.sound ? 'Sonidos activados (dados, golpes, conjuros y aviso de turno)' : 'Sonidos desactivados'}
       >
         {alert.sound ? '🔔' : '🔕'}
         {phone && (alert.sound ? ' Sonidos activados' : ' Sonidos desactivados')}
@@ -485,7 +487,8 @@ export default function CampaignPage() {
                 ['Esc', 'Quitar selección y regla, o cancelar lo que estás apuntando'],
                 ['Clic derecho en una ficha', 'Menú: daño, estados, luz, ocultar, duplicar, quitar'],
                 ['Ctrl + clic / Ctrl + arrastrar', 'Elegir varias fichas a la vez y moverlas juntas'],
-                ['Clic en una puerta', 'Abrirla o cerrarla (los jugadores, con su ficha al lado)'],
+                ['Clic en una puerta', 'Abrirla o cerrarla (los jugadores, con su ficha al lado). Con llave: forzarla o usar una ganzúa'],
+                ['Clic en una trampa', 'Intentar desactivarla, con la ficha al lado'],
                 ...(isGm
                   ? [
                       ['N / B', 'Turno siguiente / anterior'],
@@ -512,6 +515,7 @@ export default function CampaignPage() {
           <p className="small">
             Para atacar o lanzar un conjuro: elígelo en la barra de abajo y haz clic en el enemigo en el mapa. Las áreas se colocan con un clic y se confirman con «Lanzar».
             En combate cada ficha tiene una acción, una acción adicional, una reacción y su velocidad en pies. Lo gastado vuelve al empezar su próximo turno. Las reacciones no hay que buscarlas: si puedes usar una (un ataque de oportunidad, Escudo, Contrahechizo…), se abre una ventana antes de que pase y decides si gastarla.
+            Las trampas y puertas secretas se notan al acercarse, según la Percepción pasiva, o con «Buscar» en Más acciones.
             {isGm && ' Puedes devolver algo con un clic en su marca, o desactivar «Limitar acciones y movimiento» en Iniciativa.'}
           </p>
           <p className="muted small">

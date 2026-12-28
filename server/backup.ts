@@ -57,7 +57,7 @@ export function importCampaign(raw: unknown, uploads: string): Campaign {
   const map = (m: unknown) => {
     const x = { ...base.map, ...((m && typeof m === 'object' ? m : {}) as Campaign['map']) };
     const size = (v: unknown, d: number) => Math.min(120, Math.max(5, Math.round(Number(v)) || d));
-    return { ...x, cols: size(x.cols, 30), rows: size(x.rows, 20), revealed: Array.isArray(x.revealed) ? x.revealed : [], walls: list<NonNullable<Campaign['map']['walls']>[number]>(x.walls) };
+    return { ...x, cols: size(x.cols, 30), rows: size(x.rows, 20), revealed: Array.isArray(x.revealed) ? x.revealed : [], walls: list<NonNullable<Campaign['map']['walls']>[number]>(x.walls), traps: list<NonNullable<Campaign['map']['traps']>[number]>(x.traps) };
   };
   const combat = (v: unknown) => ({ ...base.combat, ...((v && typeof v === 'object' ? v : {}) as Campaign['combat']) });
   const tokens = (v: unknown) => list<Campaign['tokens'][number]>(v).map((t) => ({ ...t, conditions: Array.isArray(t.conditions) ? t.conditions : [], owner: String(t.owner ?? ''), name: String(t.name ?? 'Ficha') }));

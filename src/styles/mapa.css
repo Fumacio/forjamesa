@@ -148,13 +148,18 @@
 .lv-foot { align-items: center; position: sticky; bottom: 0; padding: 8px 0; background: var(--vellum); }
 .amb-anchor { position: relative; }
 .icon-btn.playing { color: var(--gilt-2); }
-.ambience { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 320px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 8px; color: var(--ink); text-align: left; }
-.amb-mine { display: flex; align-items: center; gap: 8px; font: 13px var(--ui); }
-.amb-mine input { flex: 1; }
-.amb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 50vh; overflow: auto; }
+.ambience { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 340px; max-height: calc(100dvh - 72px); overflow: auto; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift); display: flex; flex-direction: column; gap: 8px; color: var(--ink); text-align: left; }
+.ambience .amb-mine { display: flex; flex-direction: row; align-items: center; gap: 8px; font: 13px var(--ui); }
+.amb-mine > span { width: 52px; }
+.amb-mine input { flex: 1; min-width: 0; }
+.amb-mine .btn { min-width: 74px; }
+.ambience p { margin: 0; }
+.amb-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.amb-list li.on { grid-column: 1 / -1; }
 .amb-list li { display: flex; align-items: center; gap: 6px; }
 .amb-list input[type='range'] { flex: 1; min-width: 60px; }
-.amb-toggle { flex: 0 0 auto; min-width: 150px; text-align: left; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 5px; background: var(--vellum-3); font: 14px var(--ui); color: var(--ink); cursor: pointer; }
+.amb-list li:not(.on) .amb-toggle { flex: 1; }
+.amb-toggle { flex: 0 0 auto; min-width: 0; text-align: left; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 5px; background: var(--vellum-3); font: 14px var(--ui); color: var(--ink); cursor: pointer; }
 .amb-list li.on .amb-toggle { background: var(--verdigris); border-color: var(--verdigris); color: #f3ead2; }
 .topbar .ambience, .topbar .ambience label, .topbar .ambience span { color: var(--ink); }
 .topbar .ambience .btn { background: var(--vellum-3); color: var(--ink); border: 1px solid var(--rule); }

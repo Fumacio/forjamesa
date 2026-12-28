@@ -320,6 +320,7 @@ export interface MapState {
   vision?: boolean;
   light?: 'dia' | 'penumbra' | 'oscuridad';
   traps?: Trap[];
+  sound?: MapSound;
   explored?: string[]; // casillas que el grupo ya vio
 }
 
@@ -347,7 +348,13 @@ export interface Encounter {
 }
 
 export interface Ambience {
+  before?: { id: string; volume: number }[]; // lo que sonaba antes del combate
   tracks: { id: string; volume: number }[]; // id de un ambiente propio o de un archivo subido
+}
+/** Mezcla que cada mapa pone sola: al llegar el grupo y al empezar un combate. */
+export interface MapSound {
+  llegar?: Ambience['tracks'];
+  combate?: Ambience['tracks'];
 }
 export interface SoundFile {
   id: string;
@@ -519,6 +526,7 @@ export type Action =
   | { type: 'loot/split'; characterIds: string[] }
   | { type: 'item/give'; from: string; id: string; to: string; qty?: number }
   | { type: 'sound/set'; tracks: Ambience['tracks'] }
+  | { type: 'sound/scene'; when: keyof MapSound; tracks: Ambience['tracks'] }
   | { type: 'sound/add'; name: string; url: string }
   | { type: 'sound/remove'; id: string }
   | { type: 'history/undo' }
@@ -540,7 +548,7 @@ export type Action =
   | { type: 'turn/undoMove'; tokenId: string }
   | { type: 'feature/use'; characterId: string; feature: string; targets?: string[]; amount?: number; whisper?: boolean; skin?: string }
   | { type: 'resource/set'; characterId: string; resource: string; used: number }
-  | { type: 'map/update'; patch: Partial<Omit<MapState, 'revealed'>> }
+  | { type: 'map/update'; patch: Partial<Omit<MapState, 'revealed' | 'sound' | 'traps'>> }
   | { type: 'fog/paint'; cells: string[]; reveal: boolean }
   | { type: 'fog/all'; reveal: boolean }
   | { type: 'journal/update'; text?: string; shared?: boolean }

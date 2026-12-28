@@ -20,7 +20,7 @@ import { hasFeature, mindSharpener, resourceLeft, rollSave, useResource, type Tu
 import { endEffect, endTurn, settle, startTurn, useEffect } from './effects.ts';
 import { askFor, askReaction, PAUSABLE, play } from './play.ts';
 import { pop, resetPops } from './pops.ts';
-import { explore, freeNear, onPartyMap, tableAction } from './table.ts';
+import { battleMusic, explore, freeNear, onPartyMap, tableAction } from './table.ts';
 import { act, attack, moveToken, useFeature } from './turns.ts';
 import { SCENE_BY_ID, TERRAINS, terrainUrl } from '../shared/terrains.ts';
 import { cleanLook } from '../shared/miniLook.ts';
@@ -571,6 +571,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
         if (t.initiative === null) t.initiative = rollInit(c, t, rng);
       }
       const sorted = initiativeOrder(c);
+      battleMusic(c, true);
       c.combat = { active: true, round: 1, turnTokenId: sorted[0].id, log: [], free: c.combat.free, manual: c.combat.manual };
       for (const t of sorted) {
         t.turn = freshTurn();
@@ -600,6 +601,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       requireGm(actor);
       const xp = c.tokens.filter((t) => t.inCombat && isFoe(t) && t.hp === 0).reduce((a, t) => a + t.xp, 0);
       const pcs = c.tokens.filter((t) => t.inCombat && t.kind === 'pc').length;
+      battleMusic(c, false);
       c.combat = { active: false, round: 0, turnTokenId: null, log: c.combat.log, free: c.combat.free, manual: c.combat.manual };
       for (const t of c.tokens) delete t.turn;
       // Lo que dura minutos se acaba con la pelea; las horas de compañía de un familiar, no
@@ -1053,6 +1055,7 @@ function buildView(c: Campaign, actor: Actor, online: Actor[]): CampaignView {
       ...c.map,
       walls: c.map.walls?.map((w) => (w.secret ? { ...w, door: undefined, secret: undefined, open: undefined, locked: undefined, dc: undefined } : w.dc ? { ...w, dc: undefined } : w)),
       traps: c.map.traps?.filter((x) => x.seen).map(publicTrap),
+      sound: undefined,
     },
     // Lo que lanzó alguien oculto no se anuncia, salvo la zona que queda a la vista
     effects: c.effects?.filter((e) => !e.caster || !hiddenIds.has(e.caster) || !!e.zone).map((e) => (e.caster && hiddenIds.has(e.caster) ? { ...e, by: '', caster: null, dc: 0, atk: 0 } : e)),

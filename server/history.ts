@@ -23,9 +23,11 @@ const snapshot = (c: Campaign) => {
   return JSON.stringify(copy);
 };
 function load(c: Campaign, data: string) {
+  const { mapId, map: { sound } } = c;
   const kept = Object.fromEntries(KEEP.map((k) => [k, c[k]]));
   for (const k of Object.keys(c)) delete (c as unknown as Record<string, unknown>)[k];
   Object.assign(c, JSON.parse(data), kept);
+  if (c.mapId === mapId) c.map.sound = sound;
 }
 
 function describe(c: Campaign, a: Action): string {

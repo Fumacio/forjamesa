@@ -1,10 +1,11 @@
 // Ventanita de sonido: el DM elige ambientes y música para todos; cada uno ajusta su volumen.
 import { API_URL } from '../lib/api';
 import { useEffect, useRef, useState } from 'react';
-import type { CampaignView } from '../../shared/types.ts';
+import type { CampaignView, MapSound } from '../../shared/types.ts';
 import { gmFetch, type Dispatch } from '../lib/useCampaign.ts';
 import { PRESETS, readPrefs, savePrefs, syncAmbience } from '../lib/ambience.ts';
 import { ask, notify } from '../lib/dialogs.tsx';
+import { playSfx, setSfxVolume, sfxVolume } from '../lib/sfx.ts';
 
 /** Hace sonar lo que toca. Va montado siempre, aunque la ventanita esté cerrada. */
 export function useAmbience(state: CampaignView | null) {
@@ -34,7 +35,11 @@ export default function AmbiencePanel({ state, dispatch, campaignId, gmKey, pref
   onClose: () => void;
 }) {
   const isGm = state.me.isGm;
-  const tracks = state.ambience?.tracks ?? [];
+  // El DM puede preparar tres mezclas: la que suena ya y las que cada mapa pone sola
+  const [when, setWhen] = useState<'ahora' | keyof MapSound>('ahora');
+  const [fx, setFx] = useState(sfxVolume);
+  const tracks = (when === 'ahora' ? state.ambience?.tracks : state.map.sound?.[when]) ?? [];
+  const mapName = state.mapList?.find((m) => m.active)?.name ?? 'este mapa';
   const sounds = state.sounds ?? [];
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +56,7 @@ export default function AmbiencePanel({ state, dispatch, campaignId, gmKey, pref
     };
   }, [onClose]);
   const vol = (id: string) => tracks.find((t) => t.id === id)?.volume;
-  const set = (list: { id: string; volume: number }[]) => dispatch({ type: 'sound/set', tracks: list });
+  const set = (list: { id: string; volume: number }[]) => dispatch(when === 'ahora' ? { type: 'sound/set', tracks: list } : { type: 'sound/scene', when, tracks: list });
   const toggle = (id: string) => set(vol(id) === undefined ? [...tracks, { id, volume: 0.6 }].slice(-6) : tracks.filter((t) => t.id !== id));
   const level = (id: string, v: number) => set(tracks.map((t) => (t.id === id ? { ...t, volume: v } : t)));
   const upload = async (f: File) => {
@@ -94,14 +99,51 @@ export default function AmbiencePanel({ state, dispatch, campaignId, gmKey, pref
         </button>
       </div>
       <label className="amb-mine">
-        <span>Tu volumen</span>
-        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value), muted: false })} aria-label="Tu volumen" />
+        <span>Música</span>
+        <input type="range" min={0} max={1} step={0.05} value={prefs.volume} onChange={(e) => update({ volume: Number(e.target.value), muted: false })} aria-label="Tu volumen de música y ambiente" />
         <button className="btn tiny" onClick={() => update({ muted: !prefs.muted })}>
           {prefs.muted ? 'Activar' : 'Silenciar'}
         </button>
       </label>
+      <label className="amb-mine">
+        <span>Efectos</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={fx}
+          onChange={(e) => {
+            setFx(Number(e.target.value));
+            setSfxVolume(Number(e.target.value));
+          }}
+          onPointerUp={() => playSfx('golpe')}
+          aria-label="Tu volumen de golpes, conjuros y dados"
+        />
+        <button className="btn tiny" onClick={() => playSfx((['espada', 'fuego', 'cura', 'rayo', 'critico', 'abrir'] as const)[Math.floor(Math.random() * 6)])}>
+          Probar
+        </button>
+      </label>
+      {isGm && (
+        <div className="me-mode" role="radiogroup" aria-label="Cuándo suena">
+          {([['ahora', 'Ahora'], ['llegar', 'Al llegar'], ['combate', 'En combate']] as const).map(([id, name]) => (
+            <button key={id} role="radio" aria-checked={when === id} className={when === id ? 'on' : ''} onClick={() => setWhen(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {!isGm && !tracks.length && <p className="muted small">Ahora no suena nada.</p>}
-      {isGm && <p className="muted small">Lo que actives lo oyen todos. Puedes mezclar hasta 6.</p>}
+      {isGm && (
+        <p className="muted small">
+          {when === 'ahora' ? 'Lo que actives lo oyen todos. Puedes mezclar hasta 6.' : when === 'llegar' ? `Empieza sola cuando lleves al grupo a «${mapName}».` : `Empieza sola con cada combate en «${mapName}», y al terminar vuelve lo de antes.`}
+        </p>
+      )}
+      {isGm && when !== 'ahora' && !tracks.length && !!state.ambience?.tracks.length && (
+        <button className="btn small" onClick={() => set(state.ambience!.tracks)}>
+          Copiar lo que suena ahora
+        </button>
+      )}
       <ul className="amb-list">
         {PRESETS.map((p) => row(p.id, `${p.icon} ${p.name}`))}
         {sounds.map((s) =>
@@ -120,7 +162,7 @@ export default function AmbiencePanel({ state, dispatch, campaignId, gmKey, pref
         <div className="row gap">
           {tracks.length > 0 && (
             <button className="btn small ghost" onClick={() => set([])}>
-              Parar todo
+              {when === 'ahora' ? 'Parar todo' : 'Quitar todo'}
             </button>
           )}
           <span className="spacer" />

@@ -8,6 +8,8 @@
 .phone .topbar .popover-box { color: var(--ink); width: 236px; gap: 4px; align-items: stretch; z-index: 60; }
 .phone .topbar .popover-box .btn { width: 100%; justify-content: flex-start; min-height: 42px; color: var(--ink); text-align: left; }
 .phone .amb-anchor { position: static; display: block; }
+.phone .topbar .ambience .btn { width: auto; min-height: 40px; justify-content: center; }
+.phone .topbar .ambience .amb-toggle { min-height: 40px; }
 .phone .ambience { position: fixed; top: 50px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 120px); overflow: auto; }
 .phone .content { overflow: hidden; }
 .phone .table-layout.docked { display: flex; flex-direction: column; height: 100%; min-height: 0; }

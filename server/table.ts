@@ -1,6 +1,6 @@
 // Lo que el DM prepara sobre la mesa: mapas, encuentros, grupos de fichas, paredes, botín y ambiente.
 import { nanoid } from 'nanoid';
-import type { Action, Campaign, MapState, SavedMap, Token, Wall } from '../shared/types.ts';
+import type { Action, Ambience, Campaign, MapState, SavedMap, Token, Wall } from '../shared/types.ts';
 import { addItem, cleanCoins, cleanItem, COINS } from '../shared/items.ts';
 import { addCondition } from './combat.ts';
 import { visibleCells } from '../shared/vision.ts';
@@ -22,6 +22,17 @@ const int = (n: unknown, min: number, max: number) => Math.min(max, Math.max(min
 export const blankMap = (): MapState => ({
   background: '/textures/mazmorra.jpg', bgTile: 4, cols: 30, rows: 20, cellPx: 64, showGrid: true, fogEnabled: false, revealed: [], feetPerCell: 5,
 });
+
+// ---------- Sonido ----------
+
+const cleanTracks = (list: unknown): Ambience['tracks'] =>
+  (Array.isArray(list) ? list : []).slice(0, 6).map((t) => ({ id: String(t?.id ?? '').slice(0, 40), volume: Math.max(0, Math.min(1, Number(t?.volume) || 0)) }));
+
+/** La música de combate del mapa entra con la iniciativa y al terminar vuelve lo que sonaba. */
+export function battleMusic(c: Campaign, on: boolean) {
+  if (on && c.map.sound?.combate?.length) c.ambience = { tracks: c.map.sound.combate, before: c.ambience?.before ?? c.ambience?.tracks ?? [] };
+  else if (!on && c.ambience?.before) c.ambience = { tracks: c.ambience.before };
+}
 
 // ---------- Mapas ----------
 
@@ -220,6 +231,7 @@ export function tableAction(c: Campaign, a: Action, d: TableDeps): boolean {
         if (old) Object.assign(old, { conditions: t.conditions, condRounds: t.condRounds, deathSaves: t.deathSaves, light: t.light });
         else c.tokens.push({ ...t, ...freeNear(c, center, t.size), turn: undefined, initiative: null });
       }
+      if (c.map.sound?.llegar?.length) c.ambience = { tracks: c.map.sound.llegar };
       d.say(`🗺 El grupo llega a: ${c.mapName}.`);
       return true;
     }
@@ -329,7 +341,15 @@ export function tableAction(c: Campaign, a: Action, d: TableDeps): boolean {
     // ---------- Ambiente ----------
     case 'sound/set': {
       d.requireGm();
-      c.ambience = { tracks: a.tracks.slice(0, 6).map((t) => ({ id: String(t.id).slice(0, 40), volume: Math.max(0, Math.min(1, Number(t.volume) || 0)) })) };
+      c.ambience = { tracks: cleanTracks(a.tracks) };
+      return true;
+    }
+    case 'sound/scene': {
+      d.requireGm();
+      if (a.when !== 'llegar' && a.when !== 'combate') return d.fail('Momento desconocido');
+      const tracks = cleanTracks(a.tracks);
+      const { [a.when]: _, ...rest } = c.map.sound ?? {};
+      c.map.sound = tracks.length ? { ...rest, [a.when]: tracks } : rest;
       return true;
     }
     case 'sound/add': {
@@ -341,7 +361,9 @@ export function tableAction(c: Campaign, a: Action, d: TableDeps): boolean {
     case 'sound/remove': {
       d.requireGm();
       c.sounds = c.sounds?.filter((s) => s.id !== a.id);
-      if (c.ambience) c.ambience.tracks = c.ambience.tracks.filter((t) => t.id !== a.id);
+      const without = (list?: Ambience['tracks']) => list?.filter((t) => t.id !== a.id);
+      if (c.ambience) c.ambience = { tracks: without(c.ambience.tracks)!, before: without(c.ambience.before) };
+      for (const map of [c.map, ...(c.maps ?? []).map((m) => m.map)]) if (map.sound) map.sound = { llegar: without(map.sound.llegar), combate: without(map.sound.combate) };
       return true;
     }
     default:

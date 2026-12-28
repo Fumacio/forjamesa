@@ -11,7 +11,11 @@ export const PRESETS: { id: string; name: string; icon: string }[] = [
   { id: 'mar', name: 'Mar', icon: '🌊' },
   { id: 'mazmorra', name: 'Mazmorra', icon: '🕯' },
   { id: 'taberna', name: 'Taberna', icon: '🍺' },
-  { id: 'combate', name: 'Tambores de combate', icon: '🥁' },
+  { id: 'combate', name: 'Tambores', icon: '🥁' },
+  { id: 'musica-calma', name: 'Viaje tranquilo', icon: '🎵' },
+  { id: 'musica-misterio', name: 'Misterio', icon: '🎵' },
+  { id: 'musica-epica', name: 'Batalla épica', icon: '🎵' },
+  { id: 'musica-triste', name: 'Lamento', icon: '🎵' },
 ];
 
 const PREFS = 'forjamesa.ambiente';
@@ -145,7 +149,58 @@ function build(c: AudioContext, id: string, out: GainNode): () => void {
     lfo(0.07, 280, bp.frequency);
     lfo(0.11, vol * 0.5, g.gain);
   };
+  /** Música que se compone sola: acordes largos y notas sueltas de la misma escala. */
+  const music = (o: { bar: number; chords: number[][]; notes: number; wave: OscillatorType; bright: number; drums?: boolean }) => {
+    const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+    const soft = filter('lowpass', o.bright);
+    soft.connect(out);
+    const voice = (t: number, n: number, dur: number, vol: number, attack: number, wave: OscillatorType) => {
+      const osc = c.createOscillator();
+      osc.type = wave;
+      osc.frequency.value = hz(n);
+      osc.detune.value = Math.random() * 10 - 5;
+      const g = gain(0);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + attack);
+      g.gain.setValueAtTime(vol, t + Math.max(attack, dur * 0.6));
+      g.gain.linearRampToValueAtTime(0, t + dur);
+      osc.connect(g).connect(soft);
+      osc.start(t);
+      osc.stop(t + dur + 0.1);
+    };
+    let n = 0;
+    let at = c.currentTime + 0.1;
+    const tick = () => {
+      // Con la pestaña de fondo el reloj se atrasa: se retoma sin amontonar compases
+      if (at < c.currentTime) at = c.currentTime + 0.1;
+      const chord = o.chords[n++ % o.chords.length];
+      chord.forEach((k) => voice(at, k, o.bar * 1.15, 0.09, o.bar * 0.25, o.wave));
+      voice(at, chord[0] - 12, o.bar * 1.1, 0.16, 0.2, 'sine');
+      for (let i = 0; i < o.notes; i++)
+        if (Math.random() < 0.7) voice(at + (o.bar / o.notes) * i, chord[Math.floor(Math.random() * chord.length)] + (Math.random() < 0.4 ? 24 : 12), o.bar / 3, 0.09, 0.02, 'triangle');
+      if (o.drums)
+        for (let i = 0; i < 8; i++) {
+          if (i % 4 === 0 || i === 3) blip(at + (o.bar / 8) * i, 115, 42, 0.4, 0.55);
+          if (i === 2 || i === 6) burst(at + (o.bar / 8) * i, 0.12, 0.16, filter('highpass', 2200));
+        }
+      at += o.bar;
+      timers.push(window.setTimeout(tick, Math.max(50, (at - c.currentTime - 0.3) * 1000)));
+    };
+    tick();
+  };
   switch (id) {
+    case 'musica-calma':
+      music({ bar: 4.8, chords: [[48, 55, 60, 64], [45, 52, 57, 60], [41, 53, 57, 60], [43, 50, 55, 59]], notes: 6, wave: 'triangle', bright: 1600 });
+      break;
+    case 'musica-misterio':
+      music({ bar: 7, chords: [[45, 52, 56, 60], [44, 51, 56, 59], [45, 51, 57, 60], [41, 48, 56, 59]], notes: 3, wave: 'sine', bright: 900 });
+      break;
+    case 'musica-epica':
+      music({ bar: 2.4, chords: [[45, 52, 57, 60], [41, 48, 53, 57], [48, 55, 60, 64], [43, 50, 55, 59]], notes: 8, wave: 'sawtooth', bright: 1300, drums: true });
+      break;
+    case 'musica-triste':
+      music({ bar: 5.6, chords: [[45, 52, 57, 60], [50, 53, 57, 62], [40, 52, 55, 59], [45, 52, 57, 64]], notes: 4, wave: 'triangle', bright: 1200 });
+      break;
     case 'lluvia':
       rain(0.6);
       break;

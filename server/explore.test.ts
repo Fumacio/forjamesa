@@ -109,3 +109,21 @@ test('destapar una sala respeta paredes y puertas cerradas', () => {
   go({ type: 'fog/room', x: 1, y: 1 });
   assert.equal(c.map.revealed.length, 9);
 });
+
+test('cada mapa pone su música al llegar y en combate, y luego vuelve la de antes', () => {
+  const { c, go } = table();
+  const ids = () => c.ambience?.tracks.map((t) => t.id).join();
+  go({ type: 'sound/set', tracks: [{ id: 'bosque', volume: 0.5 }] });
+  go({ type: 'sound/scene', when: 'combate', tracks: [{ id: 'combate', volume: 0.6 }] });
+  assert.equal(ids(), 'bosque');
+  go({ type: 'combat/start' });
+  assert.equal(ids(), 'combate');
+  assert.equal(viewFor(c, ana, []).map.sound, undefined);
+  go({ type: 'combat/end' });
+  assert.equal(ids(), 'bosque');
+  go({ type: 'maps/add', name: 'Cripta' });
+  go({ type: 'sound/scene', when: 'llegar', tracks: [{ id: 'mazmorra', volume: 0.4 }] });
+  assert.equal(ids(), 'bosque'); // el DM solo la está preparando
+  go({ type: 'maps/switch', id: c.mapId!, bring: true });
+  assert.equal(ids(), 'mazmorra');
+});
