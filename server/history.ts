@@ -3,7 +3,7 @@ import type { Action, Campaign } from '../shared/types.ts';
 
 // El chat, el diario y la música no se deshacen: se conserva siempre lo actual
 const KEEP = ['id', 'name', 'description', 'joinCode', 'createdAt', 'updatedAt', 'journal', 'chat', 'sounds', 'ambience'] as const;
-const IGNORED = /^(chat|journal|sound|history|campaign)\//;
+const IGNORED = /^(chat|journal|sound|history|campaign)\/|^character\/fav$/;
 const JOINED = new Set(['character/upsert', 'monster/upsert', 'token/update', 'terrain/paint', 'fog/paint', 'map/update', 'walls/add', 'encounter/save', 'loot/update']);
 const LIMIT = 30;
 
@@ -24,10 +24,12 @@ const snapshot = (c: Campaign) => {
 };
 function load(c: Campaign, data: string) {
   const { mapId, map: { sound } } = c;
+  const favs = new Map(c.characters.map((x) => [x.id, x.favs]));
   const kept = Object.fromEntries(KEEP.map((k) => [k, c[k]]));
   for (const k of Object.keys(c)) delete (c as unknown as Record<string, unknown>)[k];
   Object.assign(c, JSON.parse(data), kept);
   if (c.mapId === mapId) c.map.sound = sound;
+  for (const x of c.characters) if (favs.has(x.id)) x.favs = favs.get(x.id); // los favoritos son de cada jugador
 }
 
 function describe(c: Campaign, a: Action): string {

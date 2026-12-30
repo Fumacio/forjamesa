@@ -3,6 +3,11 @@
 .act-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 7px 10px 8px; border: 1px solid var(--rule); border-left: 4px solid color-mix(in srgb, var(--res, var(--verdigris)) 75%, var(--ink-soft)); border-radius: 6px; background: var(--vellum-3); color: var(--ink); cursor: pointer; min-height: 44px; padding-top: 5px; padding-bottom: 6px; transition: background-color 120ms ease, border-color 120ms ease; }
 @media (hover: hover) and (pointer: fine) { .act-card:hover { background: color-mix(in srgb, var(--verdigris) 12%, var(--vellum-3)); border-color: var(--verdigris); } }
 .act-card:active { transform: translateY(1px); }
+.act-wrap { position: relative; display: grid; min-width: 0; }
+.act-wrap > .act-card { min-width: 0; padding-right: 38px; }
+.act-fav { position: absolute; top: 0; right: 0; bottom: 0; width: 36px; padding: 0; border: 0; background: none; font: 19px/1 var(--ui); color: var(--ink-soft); cursor: pointer; }
+.act-fav.on { color: #b07a1c; }
+@media (hover: hover) and (pointer: fine) { .act-fav:hover { color: #b07a1c; } }
 .act-title { display: flex; align-items: center; gap: 6px; width: 100%; }
 .act-title b { font: 17px/1.15 var(--display); }
 .act-title small { margin-left: auto; font: 600 13px var(--ui); color: var(--ink-soft); white-space: nowrap; }

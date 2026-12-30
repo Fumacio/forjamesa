@@ -61,6 +61,8 @@
 .phone .toast { bottom: 76px; }
 .phone .mascota-show, .phone .chat-big-btn { display: none; }
 .phone .qb-tabs [role='tab'] { padding: 6px 6px 7px; font-size: 16px; white-space: nowrap; }
+.phone .tab-word { display: none; }
+.phone .qb-tabs [role='tab']:first-child { min-width: 40px; }
 .phone .qb-tabs > [role='tablist'] { width: 100%; justify-content: space-between; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .phone .aim-go { position: sticky; bottom: -8px; padding: 6px 0; background: var(--vellum); }

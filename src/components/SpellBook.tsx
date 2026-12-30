@@ -74,7 +74,7 @@ export default function SpellBook({ character: c, editable, onChange, onCast }: 
                 <summary>
                   {lv === 0 || entry.always ? (
                     <span className="sb-fixed" title={lv === 0 ? 'Los trucos siempre están listos' : 'Siempre preparado por su subclase'}>
-                      {lv === 0 ? '∞' : '★'}
+                      {lv === 0 ? '∞' : '✓'}
                     </span>
                   ) : (
                     <input

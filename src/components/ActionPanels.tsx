@@ -1,5 +1,5 @@
 // Pestañas de la barra: atacar, más acciones y rasgos. Cada una muestra tarjetas; al elegir una se apunta.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CampaignView, Character, RollMode, Token } from '../../shared/types.ts';
 import { ABILITY_LABEL } from '../../shared/rules.ts';
 import { critDamage, formatMod } from '../../shared/dice.ts';
@@ -11,8 +11,27 @@ import type { Dispatch } from '../lib/useCampaign.ts';
 import { CostMark } from './TurnTrack.tsx';
 import AimPanel from './AimPanel.tsx';
 
+/** Favoritos del personaje activo. Sin valor (monstruos) no hay estrella. */
+export const Favs = createContext<{ list: string[]; toggle: (key: string) => void } | null>(null);
+// Por nombre y no por id: así siguen marcados al volver a importar la ficha
+export const attackKey = (a: AttackOption) => `a:${norm(a.name)}`;
+
 /** Botón grande de dos líneas: qué es, y debajo los números o lo que hace. */
-export function Card({ cost, title, detail, note, off, color, onClick, badge, icon }: {
+export function Card({ fav, ...p }: CardProps & { fav?: string }) {
+  const favs = useContext(Favs);
+  if (!fav || !favs) return <CardButton {...p} />;
+  const on = favs.list.includes(fav);
+  return (
+    <div className="act-wrap">
+      <CardButton {...p} />
+      <button className={`act-fav ${on ? 'on' : ''}`} aria-pressed={on} aria-label={`${p.title}: favorito`} title={on ? 'Quitar de favoritos' : 'Agregar a favoritos'} onClick={() => favs.toggle(fav)}>
+        {on ? '★' : '☆'}
+      </button>
+    </div>
+  );
+}
+
+interface CardProps {
   cost?: Cost;
   title: string;
   detail?: string;
@@ -22,7 +41,8 @@ export function Card({ cost, title, detail, note, off, color, onClick, badge, ic
   badge?: string;
   icon?: ReactNode;
   onClick: () => void;
-}) {
+}
+function CardButton({ cost, title, detail, note, off, color, onClick, badge, icon }: CardProps) {
   return (
     <button className={`act-card ${off ? 'off' : ''} ${icon ? 'with-icon' : ''}`} style={color ? { ['--res' as string]: color } : undefined} title={off ?? detail} onClick={onClick}>
       {icon}
@@ -64,23 +84,26 @@ export function AttackTab({ state, token, attacks, onOpen, onRoll }: { state: Ca
   if (!attacks.length) return <p className="muted small">Sin ataques. Agrégalos desde la ficha.</p>;
   return (
     <div className="act-grid">
-      {attacks.map((a) => {
-        const as = token && autoCost(state, token, a);
-        const strict = !!token && limited(state, token);
-        return (
-        <Card
-          key={a.id}
-          cost={a.legend ? 'libre' : strict ? (as ?? (a.bonus ? 'adicional' : 'accion')) : undefined}
-          title={a.name}
-          badge={a.legend ? `legendaria ${a.legend}` : formatMod(a.toHit)}
-          detail={[a.damage && `${a.damage} ${a.damageType}`, `${a.max > a.reach ? `${a.reach}/${a.max}` : a.reach} pies`].filter(Boolean).join(' · ')}
-          note={token && reachNote(state, token, a.max)}
-          off={strict && !as ? whyCost(state, token, a.bonus ? 'adicional' : 'accion', a) : null}
-          onClick={() => (token ? onOpen(a.id) : onRoll(a))}
-        />
-        );
-      })}
+      {attacks.map((a) => (
+        <AttackCard key={a.id} {...{ state, token }} attack={a} onClick={() => (token ? onOpen(a.id) : onRoll(a))} />
+      ))}
     </div>
+  );
+}
+export function AttackCard({ state, token, attack: a, onClick }: { state: CampaignView; token?: Token; attack: AttackOption; onClick: () => void }) {
+  const as = token && autoCost(state, token, a);
+  const strict = !!token && limited(state, token);
+  return (
+    <Card
+      fav={attackKey(a)}
+      cost={a.legend ? 'libre' : strict ? (as ?? (a.bonus ? 'adicional' : 'accion')) : undefined}
+      title={a.name}
+      badge={a.legend ? `legendaria ${a.legend}` : formatMod(a.toHit)}
+      detail={[a.damage && `${a.damage} ${a.damageType}`, `${a.max > a.reach ? `${a.reach}/${a.max}` : a.reach} pies`].filter(Boolean).join(' · ')}
+      note={token && reachNote(state, token, a.max)}
+      off={strict && !as ? whyCost(state, token, a.bonus ? 'adicional' : 'accion', a) : null}
+      onClick={onClick}
+    />
   );
 }
 
@@ -185,6 +208,11 @@ export function whyNotAct(state: CampaignView, token: Token, id: string): string
 const whyNotBasic = (state: CampaignView, token: Token, id: string) =>
   id === 'levantarse' || id === 'muerte' ? null : id === 'agarrar' || id === 'empujar' ? whyNotAttack(state, token, 'accion') : whyNot(state, token, 'accion');
 
+export function ActCard({ state, token, act, onClick }: { state: CampaignView; token: Token; act: BasicAct; onClick: () => void }) {
+  const cost = limited(state, token) ? (moveOf(state, token, act.id)?.cost ?? (act.id === 'levantarse' ? 'libre' : 'accion')) : undefined;
+  return <Card fav={`b:${act.id}`} cost={cost} title={act.name} detail={act.text} off={whyNotAct(state, token, act.id)} onClick={onClick} />;
+}
+
 export function ActPanel({ state, token, act, whisper, dispatch, onBack }: { state: CampaignView; token: Token; act: BasicAct; whisper: boolean; dispatch: Dispatch; onBack: () => void }) {
   const m = moveOf(state, token, act.id);
   const [area] = useState(() => m?.area ?? null);
@@ -218,35 +246,24 @@ export function FeatureTab({ state, character, features, token, whisper, dispatc
   dispatch: Dispatch;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const res = resourcesOf(character);
   const usable = features.filter((f) => f.cost);
   const passive = features.filter((f) => !f.cost);
   const open = features.find((f) => f.id === openId);
-  const blocked = (f: Feature): string | null => {
-    const r = f.resource ? res.find((x) => x.id === f.resource) : undefined;
-    if (f.resource && !r) return 'Todavía no tiene ese recurso';
-    if (r && r.left < (f.use ?? 1)) return `No queda ${r.name.toLowerCase()}`;
-    if (token && limited(state, token) && PROMPTED_FEATURES.includes(f.id)) return 'La mesa lo ofrece o lo aplica sola cuando toca';
-    return token && f.cost ? whyNot(state, token, f.cost) : null;
-  };
-  if (open) return <FeatureUse key={open.id} {...{ state, character, token, whisper, dispatch }} feature={open} why={open.cost ? blocked(open) : null} onBack={() => setOpenId(null)} />;
+  if (open) return <FeatureUse key={open.id} {...{ state, character, token, whisper, dispatch }} feature={open} onBack={() => setOpenId(null)} />;
   return (
     <>
       {!features.length && <p className="muted small">Sin rasgos. Agrégalos desde la ficha.</p>}
       <div className="act-grid">
-        {usable.map((f) => {
-          const r = f.resource ? res.find((x) => x.id === f.resource) : undefined;
-          // El nombre del recurso sobra cuando es el del propio rasgo
-          const price = r && (norm(r.name) === f.id ? `${r.left} de ${r.total}` : f.effect?.kind === 'pool' ? `quedan ${r.left}` : `${f.use ?? 1} ${r.name.toLowerCase()}`);
-          return <Card key={f.id} cost={f.cost} title={f.name} badge={price || undefined} detail={f.text} off={blocked(f)} color={r?.color} onClick={() => setOpenId(f.id)} />;
-        })}
+        {usable.map((f) => (
+          <FeatureCard key={f.id} {...{ state, character, token }} feature={f} onClick={() => setOpenId(f.id)} />
+        ))}
       </div>
       {passive.length > 0 && (
         <details className="qb-passive">
           <summary>Rasgos pasivos ({passive.length})</summary>
           <div className="act-grid">
             {passive.map((f) => (
-              <Card key={f.id} title={f.name} detail={f.text} onClick={() => setOpenId(f.id)} />
+              <FeatureCard key={f.id} {...{ state, character, token }} feature={f} onClick={() => setOpenId(f.id)} />
             ))}
           </div>
         </details>
@@ -255,17 +272,33 @@ export function FeatureTab({ state, character, features, token, whisper, dispatc
   );
 }
 
-function FeatureUse({ state, character, token, feature: f, why, whisper, dispatch, onBack }: {
+function featureOff(state: CampaignView, character: Character, token: Token | undefined, f: Feature): string | null {
+  if (!f.cost) return null;
+  const r = f.resource ? resourcesOf(character).find((x) => x.id === f.resource) : undefined;
+  if (f.resource && !r) return 'Todavía no tiene ese recurso';
+  if (r && r.left < (f.use ?? 1)) return `No queda ${r.name.toLowerCase()}`;
+  if (token && limited(state, token) && PROMPTED_FEATURES.includes(f.id)) return 'La mesa lo ofrece o lo aplica sola cuando toca';
+  return token ? whyNot(state, token, f.cost) : null;
+}
+
+export function FeatureCard({ state, character, token, feature: f, onClick }: { state: CampaignView; character: Character; token?: Token; feature: Feature; onClick: () => void }) {
+  const r = f.cost && f.resource ? resourcesOf(character).find((x) => x.id === f.resource) : undefined;
+  // El nombre del recurso sobra cuando es el del propio rasgo
+  const price = r && (norm(r.name) === f.id ? `${r.left} de ${r.total}` : f.effect?.kind === 'pool' ? `quedan ${r.left}` : `${f.use ?? 1} ${r.name.toLowerCase()}`);
+  return <Card fav={`r:${f.id}`} cost={f.cost} title={f.name} badge={price || undefined} detail={f.text} off={featureOff(state, character, token, f)} color={r?.color} onClick={onClick} />;
+}
+
+export function FeatureUse({ state, character, token, feature: f, whisper, dispatch, onBack }: {
   state: CampaignView;
   character: Character;
   token?: Token;
   feature: Feature;
-  why: string | null;
   whisper: boolean;
   dispatch: Dispatch;
   onBack: () => void;
 }) {
   const e = f.effect;
+  const why = featureOff(state, character, token, f);
   const who = e && 'who' in e ? e.who : e?.kind === 'pool' ? 'uno' : 'yo';
   const range = (e && 'range' in e && e.range) || 5;
   const [amount, setAmount] = useState(5);

@@ -241,6 +241,9 @@ function doRoll(c: Campaign, actor: Actor, expression: string, rng: Rng, label?:
   }
 }
 
+const MAX_FAVS = 40;
+const cleanFavs = (list: unknown): string[] => (Array.isArray(list) ? [...new Set(list.map((k) => String(k).slice(0, 120)).filter((k) => /^[asrb]:./.test(k)))].slice(0, MAX_FAVS) : []);
+
 /**
  * Aplica una acción sobre la campaña (muta `c`). Lanza ActionError si no está permitida.
  * Devuelve true si hay que persistir/emitir.
@@ -339,6 +342,7 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       ch.look = cleanLook(incoming.look);
       if (ch.attacksPerAction !== undefined) ch.attacksPerAction = clampInt(ch.attacksPerAction, 0, 8, 0);
       ch.resUsed = existing?.resUsed;
+      ch.favs = existing ? existing.favs : cleanFavs(incoming.favs);
       if (ch.slots) ch.slots = Array.from({ length: 9 }, (_, i) => clampInt(ch.slots![i], 0, 9, 0));
       // Los espacios gastados no se tocan desde la ficha: podría estar desactualizada
       ch.slotsUsed = existing?.slotsUsed;
@@ -390,6 +394,18 @@ function run(c: Campaign, action: Action, actor: Actor, rng: Rng): boolean {
       c.characters = c.characters.filter((x) => x.id !== action.id);
       c.tokens = c.tokens.filter((t) => !(t.kind === 'pc' && t.refId === action.id));
       for (const m of c.maps ?? []) m.tokens = m.tokens.filter((t) => !(t.kind === 'pc' && t.refId === action.id));
+      break;
+    }
+
+    case 'character/fav': {
+      const ch = c.characters.find((x) => x.id === action.characterId);
+      if (!ch) throw new ActionError('Personaje no encontrado');
+      if (!actor.isGm && (ch.player === '' || ch.player.toLowerCase() !== actor.name.toLowerCase())) throw new ActionError('No es tu personaje');
+      const key = cleanFavs([action.key])[0];
+      if (!key) throw new ActionError('Eso no se puede marcar como favorito');
+      const rest = (ch.favs ?? []).filter((k) => k !== key);
+      if (action.on && rest.length >= MAX_FAVS) throw new ActionError(`Caben hasta ${MAX_FAVS} favoritos`);
+      ch.favs = action.on ? [...rest, key] : rest;
       break;
     }
 

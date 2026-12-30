@@ -513,7 +513,7 @@ export default function CampaignPage() {
             </tbody>
           </table>
           <p className="small">
-            Para atacar o lanzar un conjuro: elígelo en la barra de abajo y haz clic en el enemigo en el mapa. Las áreas se colocan con un clic y se confirman con «Lanzar».
+            Para atacar o lanzar un conjuro: elígelo en la barra de abajo y haz clic en el enemigo en el mapa. Con la ☆ de cada tarjeta la tienes a mano en la pestaña Favoritos. Las áreas se colocan con un clic y se confirman con «Lanzar».
             En combate cada ficha tiene una acción, una acción adicional, una reacción y su velocidad en pies. Lo gastado vuelve al empezar su próximo turno. Las reacciones no hay que buscarlas: si puedes usar una (un ataque de oportunidad, Escudo, Contrahechizo…), se abre una ventana antes de que pase y decides si gastarla.
             Las trampas y puertas secretas se notan al acercarse, según la Percepción pasiva, o con «Buscar» en Más acciones.
             {isGm && ' Puedes devolver algo con un clic en su marca, o desactivar «Limitar acciones y movimiento» en Iniciativa.'}

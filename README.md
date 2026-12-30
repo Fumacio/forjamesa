@@ -28,7 +28,7 @@ Mesa virtual para jugar campañas y combates de **D&D 5e** desde el navegador, e
 - **Vaciar el mapa** (Editor de mapas → Ajustes): quita fichas, atrezo y terreno pintado, conservando hojas de personaje y bestiario.
 - **Comodidad en partida** (ideas tomadas de Foundry VTT, Roll20, Owlbear Rodeo y Fantasy Grounds):
   - Los personajes y las criaturas se arrastran desde su lista al mapa, en 2D y en 3D, y caen en la casilla donde se sueltan.
-  - Barra de acciones sobre el tablero con lo que le queda del turno, sus recursos y pestañas de acciones, conjuros, rasgos y pruebas, más un interruptor de ventaja/desventaja.
+  - Barra de acciones sobre el tablero con lo que le queda del turno, sus recursos y pestañas de acciones, conjuros, rasgos y pruebas, más un interruptor de ventaja/desventaja. Con la ☆ de cada tarjeta se arma una pestaña *Favoritos* por personaje.
   - Charlotte, la mascota de la mesa, baila abajo a la izquierda. Viene oculta; se muestra con el botón de la patita.
   - La cámara sigue el turno; un clic en la iniciativa centra la ficha. Atajo `C` para centrar.
   - Aviso de "¡Es tu turno!" con sonido opcional y título de pestaña parpadeante.

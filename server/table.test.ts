@@ -234,3 +234,18 @@ test('copia de seguridad: ida y vuelta con imágenes, y copias automáticas', ()
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('favoritos: los marca el dueño, se guardan sin repetir y la ficha no los pisa', () => {
+  const { go, fails, ch } = table();
+  const fav = (key: string, on = true) => ({ type: 'character/fav' as const, characterId: ch().id, key, on });
+  go(fav('r:forma de terror'), ana);
+  go(fav('s:descarga-sobrenatural'), ana);
+  go(fav('r:forma de terror'), ana);
+  assert.deepEqual(ch().favs, ['s:descarga-sobrenatural', 'r:forma de terror']);
+  go({ type: 'character/upsert', character: { ...ch(), favs: [] } }, ana);
+  assert.equal(ch().favs!.length, 2);
+  fails(fav('x:nada'), /favorito/, ana);
+  fails(fav('b:esquivar'), /No es tu personaje/, { ...ana, name: 'Beto' });
+  go(fav('r:forma de terror', false), ana);
+  assert.deepEqual(ch().favs, ['s:descarga-sobrenatural']);
+});

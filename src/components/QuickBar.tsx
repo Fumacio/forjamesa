@@ -14,7 +14,8 @@ import { canControl } from './TokenCard.tsx';
 import { EffectAim, EffectBar, effectsOf } from './EffectBar.tsx';
 import SpellBar from './SpellBar.tsx';
 import TurnTrack, { Resources } from './TurnTrack.tsx';
-import { ActPanel, AttackPanel, AttackTab, Card, FeatureTab, moveOf, needsTarget, whyNotAct, type BasicAct } from './ActionPanels.tsx';
+import { ActCard, ActPanel, AttackPanel, AttackTab, Favs, FeatureTab, needsTarget, type BasicAct } from './ActionPanels.tsx';
+import FavTab from './FavTab.tsx';
 import { usePrivateRoll } from '../lib/rollPrefs.ts';
 
 const read = (key: string, ok: string[], fallback: string) => {
@@ -35,12 +36,12 @@ const save = (key: string, v: string) => {
 const REACTION_NAME: Record<string, string> = { oportunidad: 'ataque de oportunidad', defensa: 'defensa', contrahechizo: 'contrahechizo', respuesta: 'responder al daño', absorber: 'absorber elementos', centinela: 'Centinela', palabras: 'palabras cortantes', legendaria: 'resistencia legendaria', genio: 'destello de genio', despejamentes: 'Despejamentes' };
 const MODE_KEY = 'forjamesa.modoTirada';
 const TAB_KEY = 'forjamesa.barra';
-type Tab = 'atacar' | 'conjuros' | 'rasgos' | 'mas' | 'pruebas';
+type Tab = 'favoritos' | 'atacar' | 'conjuros' | 'rasgos' | 'mas' | 'pruebas';
 
 /** Barra de acciones: qué puede hacer la ficha activa y qué le queda del turno. */
 export default function QuickBar({ state, dispatch, selected, onFocus }: { state: CampaignView; dispatch: Dispatch; selected: string | null; onFocus: (id: string) => void }) {
   const [mode, setModeState] = useState(() => read(MODE_KEY, ['ventaja', 'desventaja'], 'normal') as RollMode);
-  const [tab, setTabState] = useState(() => read(TAB_KEY, ['conjuros', 'rasgos', 'mas', 'pruebas'], 'atacar') as Tab);
+  const [tab, setTabState] = useState(() => read(TAB_KEY, ['favoritos', 'conjuros', 'rasgos', 'mas', 'pruebas'], 'atacar') as Tab);
   const priv = usePrivateRoll();
   const [checks, setChecks] = useState<'prueba' | 'salvacion'>('prueba');
   const [collapsed, setCollapsed] = useState(false);
@@ -126,6 +127,7 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
   const book = character ?? (token && casterOf(state, token));
   const aimed = effectsOf(state, token).find((e) => e.id === aimFx);
   const tabs: [Tab, string][] = [
+    ...(character ? ([['favoritos', 'Favoritos']] as [Tab, string][]) : []),
     ['atacar', 'Atacar'],
     ...(book?.spells?.length ? ([['conjuros', 'Conjuros']] as [Tab, string][]) : []),
     ...(character ? ([['rasgos', 'Rasgos']] as [Tab, string][]) : []),
@@ -144,7 +146,9 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
   const down = token?.kind === 'pc' && token.hp === 0;
   // ¿Queda algo por hacer? Si no, el botón de terminar se destaca
   const nothingLeft = myTurn && strict && !!whyNotAttack(state, token!, 'accion') && !!whyNot(state, token!, 'adicional') && !movementLeft(state, token!);
-  const runAct = (a: BasicAct) => (token && needsTarget(state, token, a.id) ? setOpenId(`b:${a.id}`) : token && dispatch({ type: 'turn/act', tokenId: token.id, act: a.id, whisper }));
+  const runAct = (a: BasicAct, open: () => void) => (token && needsTarget(state, token, a.id) ? open() : token && dispatch({ type: 'turn/act', tokenId: token.id, act: a.id, whisper }));
+  const rollAttack = (a: (typeof attacks)[number]) => roll(d20(a.toHit), `${a.name} — ataque${modeLabel}`);
+  const favs = character && { list: character.favs ?? [], toggle: (key: string) => dispatch({ type: 'character/fav', characterId: character!.id, key, on: !character!.favs?.includes(key) }) };
 
   // Resultado de lo último que hizo esta ficha (sin repetir la frase que lo anuncia si hay desenlace)
   const mine = outcome && (outcome.who === token?.id || outcome.who === character?.id) ? outcome.lines : [];
@@ -226,8 +230,9 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
           <div className="qb-tabs">
             <div role="tablist" aria-label="Tipo de acción">
               {tabs.map(([t, label]) => (
-                <button key={t} role="tab" aria-selected={current === t} className={current === t ? 'on' : ''} onClick={() => setTab(t)}>
-                  {label}
+                <button key={t} role="tab" aria-selected={current === t} aria-label={label} className={current === t ? 'on' : ''} onClick={() => setTab(t)}>
+                  {t === 'favoritos' ? '★' : label.split(' ')[0]}
+                  {(t === 'favoritos' || t === 'mas') && <span className="tab-word"> {t === 'mas' ? 'acciones' : label}</span>}
                 </button>
               ))}
             </div>
@@ -245,12 +250,14 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
               ))}
             </div>
           </div>
+          <Favs.Provider value={favs ?? null}>
           <div className="qb-body">
+            {current === 'favoritos' && character && <FavTab key={character.id} {...{ state, character, token, attacks, features, acts, mode, whisper, dispatch, runAct }} onRoll={rollAttack} />}
             {current === 'atacar' &&
               (token && openAttack ? (
                 <AttackPanel key={openAttack.id} {...{ state, token, mode, whisper, dispatch }} attack={openAttack} onBack={back} />
               ) : (
-                <AttackTab {...{ state, token, attacks }} onOpen={(id) => setOpenId(`a:${id}`)} onRoll={(a) => roll(d20(a.toHit), `${a.name} — ataque${modeLabel}`)} />
+                <AttackTab {...{ state, token, attacks }} onOpen={(id) => setOpenId(`a:${id}`)} onRoll={rollAttack} />
               ))}
             {current === 'conjuros' && book && <SpellBar {...{ state, dispatch, token, mode, whisper }} character={book} />}
             {current === 'rasgos' && character && (
@@ -266,7 +273,7 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
               ) : (
                 <div className="act-grid">
                   {acts.map((a) => (
-                    <Card key={a.id} cost={strict ? (moveOf(state, token, a.id)?.cost ?? (a.id === 'levantarse' ? 'libre' : 'accion')) : undefined} title={a.name} detail={a.text} off={whyNotAct(state, token, a.id)} onClick={() => runAct(a)} />
+                    <ActCard key={a.id} {...{ state, token }} act={a} onClick={() => runAct(a, () => setOpenId(`b:${a.id}`))} />
                   ))}
                 </div>
               ))}
@@ -318,6 +325,7 @@ export default function QuickBar({ state, dispatch, selected, onFocus }: { state
               </>
             )}
           </div>
+          </Favs.Provider>
         </>
       )}
 

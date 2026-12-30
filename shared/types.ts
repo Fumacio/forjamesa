@@ -74,6 +74,8 @@ export interface Character {
   items?: Item[];
   coins?: Coins;
   darkvision?: number; // pies de visión en la oscuridad; sin valor = la de su raza
+  /** Tarjetas favoritas de la barra: a:ataque, s:conjuro, r:rasgo o b:acción. Las cambia character/fav, no la ficha. */
+  favs?: string[];
 }
 
 export interface Item {
@@ -482,6 +484,7 @@ export type Action =
   | { type: 'campaign/update'; name?: string; description?: string }
   | { type: 'character/upsert'; character: Character }
   | { type: 'character/delete'; id: string }
+  | { type: 'character/fav'; characterId: string; key: string; on: boolean }
   | { type: 'homebrew/save'; kind: import('./homebrew.ts').HbKind; entry: { id?: string } & Record<string, unknown> }
   | { type: 'homebrew/delete'; kind: import('./homebrew.ts').HbKind; id: string }
   | { type: 'monster/upsert'; monster: Monster }
